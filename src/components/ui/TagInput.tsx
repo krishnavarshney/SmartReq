@@ -75,7 +75,7 @@ export const TagInput: React.FC<TagInputProps> = ({ tags, onTagsChange, placehol
         }}
         aria-label={rest['aria-label'] ?? 'Add value'}
         placeholder={tags.length === 0 ? placeholder : ''}
-        className="h-6 min-w-[120px] flex-1 bg-transparent px-1.5 font-mono text-xs outline-none placeholder:font-sans placeholder:text-muted-foreground/70"
+        className="h-6 min-w-[120px] flex-1 bg-transparent px-1.5 font-mono text-xs outline-hidden placeholder:font-sans placeholder:text-muted-foreground/70"
       />
     </div>
   );

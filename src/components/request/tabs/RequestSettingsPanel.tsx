@@ -17,7 +17,7 @@ const Row: React.FC<{ title: string; description: React.ReactNode; htmlFor?: str
       </label>
       <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
     </div>
-    <div className="flex-shrink-0 pt-0.5">{children}</div>
+    <div className="shrink-0 pt-0.5">{children}</div>
   </div>
 );
 

@@ -138,7 +138,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Tabs value={current} onValueChange={setActiveTab} className="flex h-full min-h-0 flex-col">
-        <div className="flex h-10 flex-shrink-0 items-end gap-1 border-b border-border pl-1 pr-2">
+        <div className="flex h-10 shrink-0 items-end gap-1 border-b border-border pl-1 pr-2">
           <TabsList className="no-scrollbar h-full min-w-0 flex-1 overflow-x-auto overflow-y-hidden !border-b-0" aria-label="Request settings">
             {tabs.map((tab) => (
               <TabsTrigger key={tab} value={tab} badge={badge(tab)} title={tab === 'Pre-request Script' ? 'Pre-request script' : undefined}>

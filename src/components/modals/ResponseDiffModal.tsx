@@ -455,7 +455,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
                     )}
                 </div>
                 {currentTimestamp && previous && (
-                    <div className="flex-shrink-0 border-t border-border px-5 py-1.5 text-meta text-muted-foreground">
+                    <div className="shrink-0 border-t border-border px-5 py-1.5 text-meta text-muted-foreground">
                         Comparing {formatWhen(selectedLog?.timestamp)} (left) with {formatWhen(currentTimestamp)} (right)
                     </div>
                 )}

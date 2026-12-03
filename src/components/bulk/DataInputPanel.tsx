@@ -237,7 +237,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
   const tableWidth = INDEX_WIDTH + columns.length * COL_WIDTH + ACTION_WIDTH;
 
   const header = (
-    <div className="flex h-10 flex-shrink-0 items-center gap-2 border-b border-border px-3">
+    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
       {!compactHeader && (
         <>
           <StepBadge n={1} />
@@ -312,11 +312,11 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
   const noticeBanner = notice && (
     <div
       role={notice.tone === 'error' ? 'alert' : 'status'}
-      className={`mx-3 mt-3 flex flex-shrink-0 items-start gap-2 rounded-md px-3 py-2 text-xs ${
+      className={`mx-3 mt-3 flex shrink-0 items-start gap-2 rounded-md px-3 py-2 text-xs ${
         notice.tone === 'error' ? 'bg-destructive-bg text-destructive-text' : 'bg-warning-bg text-warning-text'
       }`}
     >
-      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="font-medium">{notice.title}</p>
         {notice.details?.map((d, i) => (
@@ -548,7 +548,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
                       onKeyDown={(e) => onCellKeyDown(e, rowIndex, ci)}
                       aria-label={`Row ${rowIndex + 1}, ${column}`}
                       spellCheck={false}
-                      className="block h-8 w-full truncate bg-transparent px-2.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/50 hover:bg-accent/40 focus:bg-background focus:shadow-[inset_0_0_0_1.5px_hsl(var(--ring))]"
+                      className="block h-8 w-full truncate bg-transparent px-2.5 font-mono text-xs text-foreground outline-hidden placeholder:text-muted-foreground/50 hover:bg-accent/40 focus:bg-background focus:shadow-[inset_0_0_0_1.5px_hsl(var(--ring))]"
                     />
                   </td>
                 ))}
@@ -576,7 +576,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
       <button
         type="button"
         onClick={addRow}
-        className="sticky left-0 flex h-8 w-full items-center gap-1.5 px-3 text-xs text-muted-foreground hover:bg-accent/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="sticky left-0 flex h-8 w-full items-center gap-1.5 px-3 text-xs text-muted-foreground hover:bg-accent/40 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <Plus className="h-3.5 w-3.5" /> Add row
       </button>
@@ -584,7 +584,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
   );
 
   const newColumnBar = newColumn !== null && (
-    <div className="flex flex-shrink-0 items-center gap-2 border-b border-border bg-muted/40 px-3 py-2">
+    <div className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/40 px-3 py-2">
       <label htmlFor="bulk-new-col" className="whitespace-nowrap text-xs text-muted-foreground">
         New column
       </label>
@@ -611,7 +611,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
   );
 
   const variableStrip = variableCheck && variableCheck.variables.length > 0 && mode === 'grid' && (
-    <div className="flex flex-shrink-0 flex-wrap items-center gap-1.5 border-t border-border px-3 py-2">
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-border px-3 py-2">
       <span className="mr-1 text-meta font-medium uppercase tracking-wide text-muted-foreground">Variables</span>
       {variableCheck.fromData.map((v) => {
         const empties = variableCheck.emptyCounts.get(v.key);
@@ -712,7 +712,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
 export const StepBadge: React.FC<{ n: number; done?: boolean }> = ({ n, done }) => (
   <span
     aria-hidden="true"
-    className={`flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full text-meta font-semibold tabular-nums ${
+    className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-meta font-semibold tabular-nums ${
       done ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground ring-1 ring-inset ring-border'
     }`}
   >

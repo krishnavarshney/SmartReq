@@ -1,4 +1,5 @@
 import React from 'react';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../shadcn/sheet';
 import { Resizable } from 're-resizable';
 import { LogEntry, RequestItem } from '../../types';
 import { LogPanel } from './LogPanel';
@@ -59,7 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onLogClick, openRequestInTab, 
   );
 
   const rail = (
-    <nav aria-label="Sidebar" className="flex w-12 flex-shrink-0 flex-col items-center gap-1 border-r border-border bg-card py-2">
+    <nav aria-label="Sidebar" className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-border bg-card py-2">
       {NAV.map(({ panel, label, icon: Icon }) => {
         const active = isSidebarOpen && sidebarPanel === panel;
         return (
@@ -86,22 +87,29 @@ export const Sidebar: React.FC<SidebarProps> = ({ onLogClick, openRequestInTab, 
 
   if (isMobile) {
     return (
-      <aside
-        aria-hidden={!isSidebarOpen}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[min(340px,88vw)] bg-card shadow-popover transition-transform duration-200 ease-out motion-reduce:transition-none ${
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-        // `inert` keeps the off-screen drawer out of the tab order.
-        inert={!isSidebarOpen}
-      >
-        {rail}
-        <div className="min-w-0 flex-1">{panelContent}</div>
-      </aside>
+      // shadcn Sheet: overlay, focus trap, Escape and focus restore come from Radix.
+      <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
+        <SheetContent
+          side="left"
+          showCloseButton={false}
+          // Focus the drawer itself, not its first rail button (which would pop that button's tooltip and eat the first Escape).
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement | null)?.focus();
+          }}
+          className="flex w-[min(340px,88vw)] flex-row gap-0 bg-card p-0 data-[state=closed]:duration-200 data-[state=open]:duration-300 data-[state=open]:ease-[cubic-bezier(0.32,0.72,0,1)] sm:max-w-none"
+        >
+          <SheetTitle className="sr-only">Sidebar</SheetTitle>
+          <SheetDescription className="sr-only">Collections, environments and history</SheetDescription>
+          {rail}
+          <div className="min-w-0 flex-1">{panelContent}</div>
+        </SheetContent>
+      </Sheet>
     );
   }
 
   return (
-    <aside className="flex flex-shrink-0">
+    <aside className="flex shrink-0">
       {rail}
       {isSidebarOpen && (
         <Resizable

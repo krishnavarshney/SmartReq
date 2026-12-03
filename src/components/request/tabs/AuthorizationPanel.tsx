@@ -320,7 +320,7 @@ export const AuthorizationPanel: React.FC<AuthorizationPanelProps> = ({ auth, on
                 </Button>
               ) : (
                 <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                  <Info className="mt-px h-3.5 w-3.5 flex-shrink-0" />
+                  <Info className="mt-px h-3.5 w-3.5 shrink-0" />
                   Browser redirect flows aren't supported yet. Complete the {oauth2.grantType === 'implicit' ? 'implicit' : 'authorization code'} flow with your provider and paste the access token above.
                 </p>
               )}

@@ -300,7 +300,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
   if (!response || !currentLog) {
     return shell(
       <>
-        <div className="flex h-10 flex-shrink-0 items-center border-b border-border px-3">
+        <div className="flex h-10 shrink-0 items-center border-b border-border px-3">
           <span className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Response</span>
         </div>
         <EmptyState
@@ -329,7 +329,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
   const receivedAt = currentLog.timestamp ? new Date(currentLog.timestamp) : null;
 
   const statusBar = (
-    <div className="flex h-10 flex-shrink-0 items-center gap-1 border-b border-border pl-3 pr-1.5">
+    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border pl-3 pr-1.5">
       <Badge tone={tone} className="mr-1.5 !h-6 !px-2 !text-xs" title={receivedAt ? `Received ${receivedAt.toLocaleString()}` : undefined}>
         {statusLabel(response.status, response.statusText)}
       </Badge>
@@ -418,7 +418,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
   const typeLabel = describeContentType(contentType, kind);
 
   const bodyToolbar = kind !== 'empty' && (
-    <div className="flex h-10 flex-shrink-0 items-center gap-1 border-b border-border px-2">
+    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2">
       {formats.length > 1 ? (
         <SegmentedControl
           size="sm"
@@ -489,7 +489,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
   );
 
   const findBar = showFind && (
-    <div className="flex h-10 flex-shrink-0 items-center gap-1 border-b border-border bg-muted/30 px-2">
+    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border bg-muted/30 px-2">
       <div className="relative min-w-0 flex-1">
         <Input
           ref={searchInputRef}
@@ -594,7 +594,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
     <>
       {statusBar}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col">
-        <div className="no-scrollbar flex-shrink-0 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_hsl(var(--border))]">
+        <div className="no-scrollbar shrink-0 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_hsl(var(--border))]">
           <TabsList aria-label="Response sections" className="!border-b-0 px-1.5 [&>button]:!mb-0">
             <TabsTrigger value="body">Body</TabsTrigger>
             <TabsTrigger value="headers" badge={headerCount || undefined}>

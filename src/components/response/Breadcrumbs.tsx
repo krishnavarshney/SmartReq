@@ -15,7 +15,7 @@ const isIndex = (s: string) => /^\d+$/.test(s);
 export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ path, onPathClick, onRootClick, trailing }) => {
   const crumb = 'h-6 max-w-[12rem] truncate rounded px-1.5 font-mono text-xs focus-ring';
   return (
-    <div className="flex h-9 flex-shrink-0 items-center gap-2 border-b border-border px-2">
+    <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-2">
       <nav aria-label="JSON path" className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
         <button
           type="button"
@@ -29,13 +29,13 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ path, onPathClick, onR
           const last = index === path.length - 1;
           return (
             <React.Fragment key={index}>
-              <ChevronRight className="h-3 w-3 flex-shrink-0 text-muted-foreground/60" aria-hidden="true" />
+              <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-hidden="true" />
               <button
                 type="button"
                 onClick={() => onPathClick(index)}
                 aria-current={last ? 'location' : undefined}
                 title={segment}
-                className={`${crumb} flex-shrink-0 ${last ? 'font-medium text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`}
+                className={`${crumb} shrink-0 ${last ? 'font-medium text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}`}
               >
                 {isIndex(segment) ? `[${segment}]` : segment}
               </button>
@@ -43,7 +43,7 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ path, onPathClick, onR
           );
         })}
       </nav>
-      {trailing && <div className="flex flex-shrink-0 items-center gap-2 text-meta tabular-nums text-muted-foreground">{trailing}</div>}
+      {trailing && <div className="flex shrink-0 items-center gap-2 text-meta tabular-nums text-muted-foreground">{trailing}</div>}
     </div>
   );
 };

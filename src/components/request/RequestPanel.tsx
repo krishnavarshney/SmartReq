@@ -77,7 +77,7 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
           <Select value={method} onValueChange={(value) => onMethodChange(value as HttpMethod)}>
             <SelectTrigger
               aria-label="HTTP method"
-              className={`!h-full w-[70px] flex-shrink-0 !rounded-r-none !border-0 !border-r !border-border bg-transparent pl-2.5 pr-2 font-mono text-xs font-semibold sm:w-[96px] ${getMethodClass(method)} focus-visible:!ring-0`}
+              className={`!h-full w-[70px] shrink-0 !rounded-r-none !border-0 !border-r !border-border bg-transparent pl-2.5 pr-2 font-mono text-xs font-semibold sm:w-[96px] ${getMethodClass(method)} focus-visible:!ring-0`}
             >
               <SelectValue />
             </SelectTrigger>
@@ -106,7 +106,7 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
       </div>
       {resolved !== null && (
         <div className="mt-1.5 flex min-w-0 items-center gap-1.5 pl-1 text-meta text-muted-foreground" title={resolved}>
-          <span className="flex-shrink-0">Resolves to</span>
+          <span className="shrink-0">Resolves to</span>
           <span className="truncate font-mono text-foreground/80">{resolved || ' '}</span>
         </div>
       )}

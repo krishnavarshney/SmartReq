@@ -109,14 +109,14 @@ export function DataTable<T>({
                     <button
                       type="button"
                       onClick={() => toggleSort(col.key)}
-                      className={`group flex h-8 w-full items-center gap-1 px-3 uppercase tracking-wide hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${headerFlow(col.align)} ${active ? 'text-foreground' : ''}`}
+                      className={`group flex h-8 w-full items-center gap-1 px-3 uppercase tracking-wide hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${headerFlow(col.align)} ${active ? 'text-foreground' : ''}`}
                       title={`Sort by ${col.label ?? (typeof col.header === 'string' ? col.header : col.key)}`}
                     >
                       <span className="truncate">{col.header}</span>
                       {active ? (
-                        sort!.direction === 'asc' ? <ArrowUp className="h-3 w-3 flex-shrink-0" /> : <ArrowDown className="h-3 w-3 flex-shrink-0" />
+                        sort!.direction === 'asc' ? <ArrowUp className="h-3 w-3 shrink-0" /> : <ArrowDown className="h-3 w-3 shrink-0" />
                       ) : (
-                        <ChevronsUpDown className="h-3 w-3 flex-shrink-0 opacity-0 group-hover:opacity-60" />
+                        <ChevronsUpDown className="h-3 w-3 shrink-0 opacity-0 group-hover:opacity-60" />
                       )}
                     </button>
                   ) : (
@@ -154,7 +154,7 @@ export function DataTable<T>({
                     : undefined
                 }
                 style={{ height: rowHeight }}
-                className={`group outline-none ${onRowClick ? 'cursor-pointer' : ''} ${active ? 'bg-primary/10' : 'hover:bg-accent/60'} focus-visible:bg-accent focus-visible:shadow-[inset_2px_0_0_hsl(var(--primary))]`}
+                className={`group outline-hidden ${onRowClick ? 'cursor-pointer' : ''} ${active ? 'bg-primary/10' : 'hover:bg-accent/60'} focus-visible:bg-accent focus-visible:shadow-[inset_2px_0_0_hsl(var(--primary))]`}
               >
                 {columns.map((col) => (
                   <td key={col.key} className={`truncate border-b border-border/60 px-3 align-middle ${alignClass(col.align)} ${col.className ?? ''}`}>

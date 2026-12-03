@@ -3,13 +3,92 @@
 @import '@fontsource/ibm-plex-mono/500.css';
 @import '@fontsource/ibm-plex-mono/600.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* Skill packs under .claude/ contain HTML/JS that must not be scanned for classes. */
+@source not '../../.claude';
+
+/* Theme switching uses a class on <html> (.dark / .light), not the media query. */
+@custom-variant dark (&:where(.dark, .dark *));
+/* `touch:` applies on coarse pointers (phones, tablets) to enlarge tap targets. */
+@custom-variant touch (@media (pointer: coarse));
+@custom-variant hover-device (@media (hover: hover) and (pointer: fine));
+
+/*
+ * Tokens are HSL triplets (see :root below) exposed to Tailwind here.
+ * `inline` keeps the var() reference at the use site so .light/.dark swaps work,
+ * and opacity modifiers (bg-primary/10) resolve through color-mix().
+ */
+@theme inline {
+  --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* One type scale: meta 11, xs 12, body 13, title 15, display 20. */
+  --text-meta: 11px;
+  --text-meta--line-height: 16px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-body: 13px;
+  --text-body--line-height: 20px;
+  --text-title: 15px;
+  --text-title--line-height: 22px;
+  --text-display: 20px;
+  --text-display--line-height: 28px;
+  --text-display--letter-spacing: -0.01em;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-success: hsl(var(--success));
+  --color-warning: hsl(var(--warning));
+  --color-info: hsl(var(--info));
+  --color-success-text: var(--success-text);
+  --color-success-bg: var(--success-bg);
+  --color-warning-text: var(--warning-text);
+  --color-warning-bg: var(--warning-bg);
+  --color-info-text: var(--info-text);
+  --color-info-bg: var(--info-bg);
+  --color-destructive-text: var(--destructive-text);
+  --color-destructive-bg: var(--destructive-bg);
+  --color-method-get: hsl(var(--method-get));
+  --color-method-post: hsl(var(--method-post));
+  --color-method-put: hsl(var(--method-put));
+  --color-method-patch: hsl(var(--method-patch));
+  --color-method-delete: hsl(var(--method-delete));
+  --color-method-other: hsl(var(--method-other));
+
+  --animate-shimmer: shimmer 1.5s infinite;
+  --animate-button-glow: button-glow 2s ease-in-out infinite;
+}
 
 /*
  * Design tokens.
- * Colors are HSL triplets consumed as hsl(var(--token)) by tailwind.config.js.
+ * Colors are HSL triplets consumed as hsl(var(--token)) via @theme above.
  * Dark is the default; `.light` on <html> swaps the palette.
  */
 @layer base {
@@ -167,6 +246,14 @@
   h3 {
     text-wrap: balance;
   }
+  /* Tailwind v4 dropped the pointer cursor on buttons; keep it for clickable controls. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  [role='option'],
+  [role='menuitem'] {
+    cursor: pointer;
+  }
   ::selection {
     background: hsl(var(--info) / 0.3);
   }
@@ -184,7 +271,7 @@
 }
 
 .status-pill {
-  @apply w-2 h-2 rounded-full flex-shrink-0;
+  @apply w-2 h-2 rounded-full shrink-0;
 }
 
 /* Syntax highlighting */
@@ -246,7 +333,7 @@ mark.active-match {
 
 /* Legacy input class, kept for components that still use it. */
 .themed-input {
-  @apply bg-background border border-input rounded-md text-sm text-foreground placeholder:text-muted-foreground transition-colors focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-ring;
+  @apply bg-background border border-input rounded-md text-body text-foreground placeholder:text-muted-foreground transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring/40 focus:border-ring;
 }
 
 /* Scrollbars */
@@ -317,55 +404,70 @@ mark.active-match {
   to { opacity: 1; transform: translateY(0); }
 }
 
-@layer utilities {
-  .motion-base {
-    transition-timing-function: var(--ease-standard);
-  }
-  .animate-fade-in {
-    animation: fade-in var(--motion-medium) var(--ease-standard) both;
-  }
-  .animate-scale-in {
-    animation: scale-in var(--motion-medium) var(--ease-out) both;
-  }
-  .animate-popover-in {
-    animation: popover-in 150ms var(--ease-out) both;
-  }
-  .animate-slide-up-and-fade {
-    animation: slide-up-and-fade var(--motion-fast) var(--ease-standard) both;
-  }
+@utility motion-base {
+  transition-timing-function: var(--ease-out);
+}
 
-  .focus-ring {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background;
-  }
+@utility animate-fade-in {
+  animation: fade-in var(--motion-medium) var(--ease-out) both;
+}
 
-  /* Elevation */
-  .elev-0 { box-shadow: none; }
-  .elev-1 { box-shadow: 0 1px 2px 0 hsl(var(--shadow-color) / 0.12); }
-  .elev-2 { box-shadow: 0 6px 16px -8px hsl(var(--shadow-color) / 0.3), 0 1px 2px 0 hsl(var(--shadow-color) / 0.1); }
-  .elev-3 {
+@utility animate-scale-in {
+  animation: scale-in var(--motion-medium) var(--ease-out) both;
+}
+
+/* Popovers grow out of their trigger: set transform-origin inline to the trigger side. */
+@utility animate-popover-in {
+  animation: popover-in 150ms var(--ease-out) both;
+}
+
+@utility animate-slide-up-and-fade {
+  animation: slide-up-and-fade var(--motion-fast) var(--ease-out) both;
+}
+
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
     box-shadow:
-      0 0 0 1px hsl(var(--shadow-color) / 0.05),
-      0 24px 48px -12px hsl(var(--shadow-color) / 0.45),
-      0 8px 16px -8px hsl(var(--shadow-color) / 0.25);
+      0 0 0 1px hsl(var(--background)),
+      0 0 0 3px hsl(var(--ring));
   }
+}
 
-  /* Formerly translucent "glass" surfaces; now solid for legibility. */
-  .glass-surface {
-    @apply bg-popover border border-border;
-  }
-  .glass-surface-lite {
-    @apply bg-background border border-border;
-  }
+/* Elevation */
+@utility elev-0 {
+  box-shadow: none;
+}
+@utility elev-1 {
+  box-shadow: 0 1px 2px 0 hsl(var(--shadow-color) / 0.12);
+}
+@utility elev-2 {
+  box-shadow:
+    0 6px 16px -8px hsl(var(--shadow-color) / 0.3),
+    0 1px 2px 0 hsl(var(--shadow-color) / 0.1);
+}
+@utility elev-3 {
+  box-shadow:
+    0 0 0 1px hsl(var(--shadow-color) / 0.05),
+    0 24px 48px -12px hsl(var(--shadow-color) / 0.45),
+    0 8px 16px -8px hsl(var(--shadow-color) / 0.25);
+}
 
-  .no-scrollbar {
-    scrollbar-width: none;
-  }
-  .no-scrollbar::-webkit-scrollbar {
+/* Formerly translucent "glass" surfaces; now solid for legibility. */
+@utility glass-surface {
+  background-color: hsl(var(--popover));
+  border: 1px solid hsl(var(--border));
+}
+@utility glass-surface-lite {
+  background-color: hsl(var(--background));
+  border: 1px solid hsl(var(--border));
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
     display: none;
-  }
-
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
   }
 }
 

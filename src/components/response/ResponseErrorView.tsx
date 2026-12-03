@@ -111,7 +111,7 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
         <div className="h-full min-h-0 overflow-auto">
             <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 py-8 sm:py-10 animate-fade-in">
                 <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-destructive/25 bg-destructive-bg text-destructive-text">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-destructive/25 bg-destructive-bg text-destructive-text">
                         <Icon className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
@@ -131,7 +131,7 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
                     )}
                     <div className="flex items-start justify-between gap-3 px-3 py-2.5">
                         <p className="min-w-0 break-words font-mono text-xs text-destructive-text">{message}</p>
-                        <span className="flex-shrink-0 font-mono text-meta tabular-nums text-muted-foreground">after {formatDuration(response.duration)}</span>
+                        <span className="shrink-0 font-mono text-meta tabular-nums text-muted-foreground">after {formatDuration(response.duration)}</span>
                     </div>
                 </div>
 
@@ -139,7 +139,7 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
                     <ul className="space-y-2 text-body leading-relaxed text-muted-foreground">
                         {hints.map((h, i) => (
                             <li key={i} className="flex gap-2.5">
-                                <span className="mt-[9px] h-1 w-1 flex-shrink-0 rounded-full bg-muted-foreground/60" aria-hidden="true" />
+                                <span className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-muted-foreground/60" aria-hidden="true" />
                                 <span>{h}</span>
                             </li>
                         ))}

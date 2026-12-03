@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '../shadcn/field';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../shadcn/input-group';
 import { Monitor, Moon, Sun, Eye, EyeOff, KeyRound, Palette, Database, Keyboard, Info, Upload } from 'lucide-react';
 import { Download, Trash2, ExternalLink, LayoutHorizontal, LayoutVertical } from '../icons';
-import { Button, IconButton } from '../ui/Button';
+import { Button } from '../ui/Button';
 import { Modal, ConfirmDialog } from '../ui/Modal';
-import { Input } from '../ui/Input';
 import { Badge } from '../ui/Badge';
-import { Kbd, Tooltip } from '../ui/Tooltip';
+import { Kbd } from '../ui/Tooltip';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { setApiKey } from '../../utils/apiKey';
@@ -31,16 +32,19 @@ const Section: React.FC<{ title: string; description?: React.ReactNode; children
   children,
   aside,
 }) => (
-  <section className="border-b border-border py-5 first:pt-0 last:border-b-0 last:pb-0">
+  // shadcn FieldSet: a real <fieldset>/<legend>, so each group is announced with its title.
+  <FieldSet className="gap-0 border-b border-border py-5 first:pt-0 last:border-b-0 last:pb-0">
     <div className="mb-3 flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="text-body font-semibold text-foreground">{title}</h3>
-        {description && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>}
+        <FieldLegend variant="label" className="mb-0 text-body font-semibold text-foreground">
+          {title}
+        </FieldLegend>
+        {description && <FieldDescription className="mt-0.5 text-xs leading-relaxed">{description}</FieldDescription>}
       </div>
       {aside}
     </div>
     {children}
-  </section>
+  </FieldSet>
 );
 
 const storageBytes = (): number => {
@@ -156,7 +160,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
     <>
       <Modal show={show} onClose={onClose} size="3xl" title="Settings" flush>
         <Tabs value={section} onValueChange={setSection} orientation={isMobile ? 'horizontal' : 'vertical'} variant="pills" className="flex h-full min-h-0 flex-col sm:min-h-[440px] sm:flex-row">
-          <div className="flex-shrink-0 border-b border-border p-2 sm:w-48 sm:border-b-0 sm:border-r">
+          <div className="shrink-0 border-b border-border p-2 sm:w-48 sm:border-b-0 sm:border-r">
             <TabsList aria-label="Settings sections" className="no-scrollbar overflow-x-auto">
               {nav.map((n) => (
                 <TabsTrigger key={n.value} value={n.value} icon={n.icon}>
@@ -211,28 +215,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
                     if (keyDirty) saveKey();
                   }}
                 >
-                  <div className="relative min-w-0 flex-1">
-                    <Input
-                      type={showKey ? 'text' : 'password'}
-                      value={keyDraft}
-                      onChange={(e) => setKeyDraft(e.target.value)}
-                      placeholder="AIza…"
-                      aria-label="Gemini API key"
-                      autoComplete="off"
-                      spellCheck={false}
-                      className="pr-9 font-mono"
-                    />
-                    <Tooltip content={showKey ? 'Hide key' : 'Show key'}>
-                      <IconButton
-                        size="xs"
-                        aria-label={showKey ? 'Hide key' : 'Show key'}
-                        onClick={() => setShowKey((s) => !s)}
-                        className="!absolute right-1 top-1/2 -translate-y-1/2"
-                      >
-                        {showKey ? <EyeOff /> : <Eye />}
-                      </IconButton>
-                    </Tooltip>
-                  </div>
+                  <Field className="min-w-0 flex-1 gap-1">
+                    <FieldLabel htmlFor="settings-gemini-key" className="sr-only">
+                      Gemini API key
+                    </FieldLabel>
+                    {/* shadcn Input Group: the show/hide toggle lives inside the field. */}
+                    <InputGroup className="h-8 shadow-none touch:h-10">
+                      <InputGroupInput
+                        id="settings-gemini-key"
+                        type={showKey ? 'text' : 'password'}
+                        value={keyDraft}
+                        onChange={(e) => setKeyDraft(e.target.value)}
+                        placeholder="AIza…"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="font-mono text-body md:text-body"
+                      />
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupButton size="icon-xs" aria-label={showKey ? 'Hide key' : 'Show key'} aria-pressed={showKey} onClick={() => setShowKey((s) => !s)}>
+                          {showKey ? <EyeOff /> : <Eye />}
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
                   <div className="flex gap-2">
                     <Button type="submit" disabled={!keyDirty || !keyDraft.trim()} className="flex-1 sm:flex-none">
                       Save key

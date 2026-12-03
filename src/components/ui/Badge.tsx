@@ -1,5 +1,7 @@
 import React from 'react';
+import { Badge as ShadBadge } from '../shadcn/badge';
 import { StatusTone, toneBadgeClass } from '../../utils/http-ui';
+import { cn } from '../../lib/utils';
 
 interface BadgeProps {
   tone?: StatusTone | 'primary';
@@ -10,12 +12,21 @@ interface BadgeProps {
   title?: string;
 }
 
-export const Badge: React.FC<BadgeProps> = ({ tone = 'neutral', children, className = '', dot, title }) => {
-  const toneClass = tone === 'primary' ? 'bg-primary/10 text-primary' : toneBadgeClass(tone);
-  return (
-    <span title={title} className={`inline-flex h-5 items-center gap-1 whitespace-nowrap rounded px-1.5 text-meta font-semibold tabular-nums ${toneClass} ${className}`}>
-      {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
-      {children}
-    </span>
-  );
-};
+/**
+ * shadcn Badge carrying the app's semantic status tones. Squarer and denser than
+ * shadcn's default pill so it sits in table rows and tab strips.
+ */
+export const Badge: React.FC<BadgeProps> = ({ tone = 'neutral', children, className, dot, title }) => (
+  <ShadBadge
+    variant="secondary"
+    title={title}
+    className={cn(
+      'h-5 rounded px-1.5 py-0 text-meta font-semibold tabular-nums',
+      tone === 'primary' ? 'bg-primary/10 text-primary' : toneBadgeClass(tone),
+      className
+    )}
+  >
+    {dot && <span className="size-1.5 rounded-full bg-current" />}
+    {children}
+  </ShadBadge>
+);

@@ -71,7 +71,7 @@ const RunDot: React.FC<{ run?: FlowRun }> = ({ run }) => {
   if (!run) return null;
   const cls = run.status === 'running' ? 'bg-info animate-pulse' : run.status === 'passed' ? 'bg-success' : run.status === 'failed' ? 'bg-destructive' : 'bg-muted-foreground';
   const label = run.status === 'running' ? 'Running' : run.status === 'passed' ? 'Last run passed' : run.status === 'failed' ? 'Last run failed' : 'Last run stopped';
-  return <span role="img" aria-label={label} title={label} className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${cls}`} />;
+  return <span role="img" aria-label={label} title={label} className={`h-1.5 w-1.5 shrink-0 rounded-full ${cls}`} />;
 };
 
 interface FlowActionsProps {
@@ -132,7 +132,7 @@ const RenameInput: React.FC<{ initial: string; onCommit: (name: string) => void;
           onCancel();
         }
       }}
-      className={`h-7 min-w-0 rounded-md border border-ring bg-background px-1.5 text-body text-foreground outline-none ring-2 ring-ring/25 ${className}`}
+      className={`h-7 min-w-0 rounded-md border border-ring bg-background px-1.5 text-body text-foreground outline-hidden ring-2 ring-ring/25 ${className}`}
     />
   );
 };
@@ -350,8 +350,8 @@ export const FlowWorkspace: React.FC = () => {
   /* ---------------- render ---------------- */
 
   const flowList = (
-    <aside aria-label="Flows" className="flex w-60 flex-shrink-0 flex-col border-r border-border bg-card">
-      <div className="flex h-10 flex-shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
+    <aside aria-label="Flows" className="flex w-60 shrink-0 flex-col border-r border-border bg-card">
+      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
         <h2 className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Flows</h2>
         <Tooltip content="New flow" side="bottom">
           <IconButton size="sm" aria-label="New flow" onClick={createFlow}>
@@ -386,7 +386,7 @@ export const FlowWorkspace: React.FC = () => {
                           active ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
                         }`}
                       >
-                        <Workflow className={`h-3.5 w-3.5 flex-shrink-0 ${active ? 'text-primary' : ''}`} />
+                        <Workflow className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-primary' : ''}`} />
                         <span className="min-w-0 flex-1 truncate">{flow.name}</span>
                         <RunDot run={runs[flow.id]} />
                         <span className="text-meta tabular-nums text-muted-foreground group-hover:hidden group-focus-within:hidden">{flow.nodes.length}</span>
@@ -469,7 +469,7 @@ export const FlowWorkspace: React.FC = () => {
     center = (
       <div className="flex h-full min-h-0 flex-col">
         {/* Title row */}
-        <div className="flex h-10 flex-shrink-0 items-center gap-2 border-b border-border bg-card px-2 sm:px-3">
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-card px-2 sm:px-3">
           {isMobile && renamingId === activeFlow.id ? (
             <RenameInput initial={activeFlow.name} onCommit={(n) => renameFlow(activeFlow.id, n)} onCancel={() => setRenamingId(null)} className="w-full max-w-[220px]" />
           ) : isMobile ? (
@@ -506,11 +506,11 @@ export const FlowWorkspace: React.FC = () => {
             </h2>
           )}
           {!isMobile && (
-            <span className="flex-shrink-0 text-xs text-muted-foreground">
+            <span className="shrink-0 text-xs text-muted-foreground">
               {activeFlow.nodes.length} {activeFlow.nodes.length === 1 ? 'step' : 'steps'}
             </span>
           )}
-          <div className="ml-auto flex flex-shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <FlowActions
               flow={activeFlow}
               onRename={() => setRenamingId(activeFlow.id)}
@@ -538,7 +538,7 @@ export const FlowWorkspace: React.FC = () => {
         </div>
 
         {/* Toolbar */}
-        <div className="flex min-h-10 flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-card px-2 py-1.5 sm:px-3">
+        <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-card px-2 py-1.5 sm:px-3">
           <SegmentedControl
             size="sm"
             aria-label="View"
@@ -572,7 +572,7 @@ export const FlowWorkspace: React.FC = () => {
               </span>
             )}
           </div>
-          <label className="flex flex-shrink-0 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
             <Switch
               size="sm"
               checked={activeFlow.stopOnFailure !== false}
@@ -647,7 +647,7 @@ export const FlowWorkspace: React.FC = () => {
           enable={{ left: true }}
           handleStyles={{ left: { width: 8, left: -4, zIndex: 20 } }}
           handleClasses={{ left: 'transition-colors hover:bg-primary/40 active:bg-primary/60' }}
-          className="flex flex-shrink-0 flex-col border-l border-border"
+          className="flex shrink-0 flex-col border-l border-border"
         >
           {inspector}
         </Resizable>

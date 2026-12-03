@@ -17,7 +17,7 @@ interface SummaryDashboardProps {
 
 const ChartCard: React.FC<{ title: string; meta?: React.ReactNode; children: React.ReactNode; className?: string }> = ({ title, meta, children, className = '' }) => (
   <div className={`flex min-w-0 flex-col rounded-lg border border-border bg-card ${className}`}>
-    <div className="flex h-10 flex-shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+    <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
       <h3 className="text-body font-semibold text-foreground">{title}</h3>
       {meta && <div className="truncate text-xs text-muted-foreground">{meta}</div>}
     </div>

@@ -56,7 +56,9 @@ npm test
 npm run build      # production bundle in dist/
 ```
 
-Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 3, Vitest. Fonts (IBM Plex Sans, IBM Plex Mono) are self-hosted.
+Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 4, shadcn/ui (Radix), Sonner, Vitest. Fonts (IBM Plex Sans, IBM Plex Mono) are self-hosted.
+
+UI components: `src/components/shadcn/` holds shadcn/ui sources as published upstream (only import paths adapted, plus two marked fixes). `src/components/ui/` holds the app's primitives built on them, with the app's density, tokens and APIs. To update a shadcn component, copy it again from the shadcn repo and re-apply the import paths.
 
 ## License
 

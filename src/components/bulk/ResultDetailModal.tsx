@@ -201,7 +201,7 @@ export const ResultDetailModal: React.FC<ResultDetailModalProps> = ({ result, on
         </div>
       ) : (
         <div className="flex h-[calc(92vh-11rem)] min-h-[320px] flex-col">
-          <div className="flex-shrink-0 border-b border-border px-3 py-2">
+          <div className="shrink-0 border-b border-border px-3 py-2">
             <SegmentedControl
               size="sm"
               aria-label="Detail view"

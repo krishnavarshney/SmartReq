@@ -129,10 +129,10 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                   className="min-w-0 flex-1 rounded text-left focus-ring after:absolute after:inset-0 after:content-['']"
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    {method && <span className={`w-9 flex-shrink-0 font-mono text-meta font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>}
+                    {method && <span className={`w-9 shrink-0 font-mono text-meta font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>}
                     <span className="truncate text-body font-medium text-foreground">{step.name}</span>
                     {step.linked && (
-                      <Link2 className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" aria-label="Linked to a saved request" />
+                      <Link2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Linked to a saved request" />
                     )}
                   </span>
                   <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">
@@ -168,7 +168,7 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                     </span>
                   )}
                 </button>
-                <div className="relative z-10 flex flex-shrink-0 items-center gap-1">
+                <div className="relative z-10 flex shrink-0 items-center gap-1">
                   {stepRun?.response && (
                     <span className="flex items-center gap-1.5">
                       <Badge tone={getStatusTone(stepRun.response.status)}>{stepRun.response.status || 'ERR'}</Badge>

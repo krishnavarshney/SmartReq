@@ -1,4 +1,5 @@
 import React from 'react';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from './shadcn/item';
 import { v4 as uuidv4 } from 'uuid';
 import { FilePlus, FolderPlus, Import, ChevronRight } from './icons';
 import { Play } from 'lucide-react';
@@ -17,6 +18,7 @@ interface WelcomeScreenProps {
 
 const EXAMPLE_URL = 'https://jsonplaceholder.typicode.com/users/1';
 
+/** One start action, as a shadcn Item rendered as a button. */
 const ActionRow: React.FC<{
   icon: React.ReactNode;
   title: string;
@@ -25,25 +27,24 @@ const ActionRow: React.FC<{
   primary?: boolean;
   onClick: () => void;
 }> = ({ icon, title, description, hint, primary, onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-accent focus-ring"
-  >
-    <span
-      className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border [&_svg]:h-4 [&_svg]:w-4 ${
-        primary ? 'border-primary/30 bg-primary/10 text-primary' : 'border-border bg-muted/60 text-muted-foreground group-hover:text-foreground'
-      }`}
-    >
-      {icon}
-    </span>
-    <span className="min-w-0 flex-1">
-      <span className="block text-body font-medium text-foreground">{title}</span>
-      <span className="block truncate text-xs text-muted-foreground">{description}</span>
-    </span>
-    {hint && <span className="hidden flex-shrink-0 items-center gap-1 sm:flex">{hint}</span>}
-    <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground/60 transition-colors group-hover:text-muted-foreground" />
-  </button>
+  <Item asChild size="sm" className="group w-full gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-accent focus-ring">
+    <button type="button" onClick={onClick}>
+      <ItemMedia
+        variant="icon"
+        className={primary ? 'border-primary/30 bg-primary/10 text-primary' : 'bg-muted/60 text-muted-foreground group-hover:text-foreground'}
+      >
+        {icon}
+      </ItemMedia>
+      <ItemContent className="min-w-0 gap-0">
+        <ItemTitle className="text-body">{title}</ItemTitle>
+        <ItemDescription className="truncate text-xs">{description}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        {hint && <span className="hidden shrink-0 items-center gap-1 sm:flex">{hint}</span>}
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-muted-foreground" />
+      </ItemActions>
+    </button>
+  </Item>
 );
 
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, onCreateCollection, onImport }) => {
@@ -119,18 +120,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
           </h2>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {MODES.map((m) => (
-              <button
-                key={m.value}
-                type="button"
-                onClick={() => (m.value === 'single' ? onCreateRequest() : setMode(m.value))}
-                className="flex items-start gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-input hover:bg-accent/50 focus-ring"
-              >
-                <span className="mt-0.5 text-primary [&_svg]:h-4 [&_svg]:w-4">{m.icon}</span>
-                <span className="min-w-0">
-                  <span className="block text-body font-medium text-foreground">{m.label}</span>
-                  <span className="block text-xs text-muted-foreground">{m.hint}</span>
-                </span>
-              </button>
+              <Item key={m.value} asChild variant="outline" size="sm" className="items-start gap-2.5 bg-card px-3 py-2.5 text-left hover:border-input hover:bg-accent/50 focus-ring">
+                <button type="button" onClick={() => (m.value === 'single' ? onCreateRequest() : setMode(m.value))}>
+                  <ItemMedia className="mt-0.5 mb-0 text-primary [&_svg]:size-4">{m.icon}</ItemMedia>
+                  <ItemContent className="min-w-0 gap-0">
+                    <ItemTitle className="text-body">{m.label}</ItemTitle>
+                    <ItemDescription className="text-xs">{m.hint}</ItemDescription>
+                  </ItemContent>
+                </button>
+              </Item>
             ))}
           </div>
         </section>

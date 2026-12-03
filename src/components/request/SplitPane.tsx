@@ -132,7 +132,7 @@ export const SplitPane: React.FC<SplitPaneProps> = ({
           persist(defaultRatio);
         }}
         onKeyDown={onKeyDown}
-        className={`group relative z-10 flex-shrink-0 touch-none outline-none ${horizontal ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize'} bg-border`}
+        className={`group relative z-10 shrink-0 touch-none outline-hidden ${horizontal ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize'} bg-border`}
       >
         {/* Wider invisible hit area */}
         <span aria-hidden="true" className={`absolute ${horizontal ? '-left-1.5 -right-1.5 inset-y-0' : '-top-1.5 -bottom-1.5 inset-x-0'}`} />

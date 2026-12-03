@@ -41,7 +41,7 @@ const filterNodes = <T extends RequestNode | Collection>(nodes: T[], q: string):
   }, []);
 
 const PanelHeader: React.FC<{ title: string; children?: React.ReactNode }> = ({ title, children }) => (
-  <div className="flex h-10 flex-shrink-0 items-center justify-between gap-2 border-b border-border pl-3 pr-1.5">
+  <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border pl-3 pr-1.5">
     <h2 className="truncate text-body font-semibold text-foreground">{title}</h2>
     <div className="flex items-center gap-0.5">{children}</div>
   </div>
@@ -153,7 +153,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
       </PanelHeader>
 
       {!isEmpty && (
-        <div className="flex-shrink-0 px-2 pb-1 pt-2">
+        <div className="shrink-0 px-2 pb-1 pt-2">
           <div className="relative">
             <Input
               size="sm"

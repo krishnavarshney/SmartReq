@@ -230,7 +230,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
         <TabsContent value="file" className="flex flex-col gap-2">
           {file ? (
             <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-3">
-              <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground">
                 <FileJson className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
@@ -303,7 +303,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
 
       {error && (
         <div role="alert" className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive-bg px-3 py-2 text-body text-destructive-text">
-          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>
       )}

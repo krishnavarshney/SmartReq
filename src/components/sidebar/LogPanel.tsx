@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import type { MenuItemComponent } from '../ui/menu';
 import { LogEntry } from '../../types';
 import { Input } from '../ui/Input';
 import { EmptyState } from '../ui/EmptyState';
@@ -90,7 +91,7 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
       <>
         {host && <span className="min-w-0 truncate">{host}</span>}
         {host && <span aria-hidden="true">·</span>}
-        <span className="flex-shrink-0 tabular-nums">{formatDuration(log.response.duration || 0)}</span>
+        <span className="shrink-0 tabular-nums">{formatDuration(log.response.duration || 0)}</span>
       </>
     );
   } else {
@@ -105,7 +106,7 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
     );
   }
 
-  const menu = (Item: React.ComponentType<React.ButtonHTMLAttributes<HTMLButtonElement> & { destructive?: boolean }>, Sep: React.ComponentType) => (
+  const menu = (Item: MenuItemComponent, Sep: React.ComponentType) => (
     <>
       <Item onClick={onOpen}>
         <ExternalLink /> {log.mode === 'single' ? 'Open in new tab' : 'Load bulk run'}
@@ -133,23 +134,23 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
             type="button"
             onClick={onOpen}
             title={`${method} ${logUrl(log)}\n${new Date(ts).toLocaleString()}`}
-            className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {log.mode === 'single' ? (
-              <span className={`w-[34px] flex-shrink-0 pt-[3px] font-mono text-meta font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>
+              <span className={`w-[34px] shrink-0 pt-[3px] font-mono text-meta font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>
             ) : (
-              <span className="w-[34px] flex-shrink-0 pt-px">
+              <span className="w-[34px] shrink-0 pt-px">
                 <span className="inline-flex h-4 items-center rounded bg-primary/10 px-1 text-meta font-semibold uppercase tracking-wide text-primary">Bulk</span>
               </span>
             )}
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{path}</span>
-                <span className="flex-shrink-0 group-hover:invisible group-has-[[aria-expanded=true]]:invisible">{right}</span>
+                <span className="shrink-0 group-hover:invisible group-has-[[aria-expanded=true]]:invisible">{right}</span>
               </span>
               <span className="mt-0.5 flex items-center gap-1.5 text-meta text-muted-foreground">
                 {meta}
-                <span className="ml-auto flex-shrink-0 pl-2 tabular-nums">{timeLabel(ts, now)}</span>
+                <span className="ml-auto shrink-0 pl-2 tabular-nums">{timeLabel(ts, now)}</span>
               </span>
             </span>
           </button>
@@ -207,7 +208,7 @@ export const LogPanel: React.FC<LogPanelProps> = ({ onLogClick }) => {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-10 flex-shrink-0 items-center justify-between gap-2 border-b border-border pl-3 pr-1.5">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border pl-3 pr-1.5">
         <h2 className="truncate text-body font-semibold text-foreground">
           History
           {logs.length > 0 && <span className="ml-1.5 text-xs font-normal tabular-nums text-muted-foreground">{logs.length}</span>}
@@ -220,7 +221,7 @@ export const LogPanel: React.FC<LogPanelProps> = ({ onLogClick }) => {
       </div>
 
       {logs.length > 0 && (
-        <div className="flex-shrink-0 px-2 pb-1 pt-2">
+        <div className="shrink-0 px-2 pb-1 pt-2">
           <div className="relative">
             <Input
               size="sm"

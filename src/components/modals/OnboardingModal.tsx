@@ -117,7 +117,7 @@ export const OnboardingModal: React.FC = () => {
       <div className="flex flex-col gap-4" aria-live="polite">
         <div key={step} className="animate-fade-in">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-primary [&_svg]:h-[18px] [&_svg]:w-[18px]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-primary [&_svg]:h-[18px] [&_svg]:w-[18px]">
               {current.icon}
             </span>
             <div>
@@ -131,7 +131,7 @@ export const OnboardingModal: React.FC = () => {
           <ul className="mt-3 space-y-1.5">
             {current.points.map((p, i) => (
               <li key={i} className="flex items-start gap-2 text-body text-foreground/90">
-                <span className="mt-[7px] h-1 w-1 flex-shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />
+                <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />
                 <span className="leading-5">{p}</span>
               </li>
             ))}

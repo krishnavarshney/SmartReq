@@ -1,5 +1,6 @@
-import React, { useId } from 'react';
-import { motion } from 'framer-motion';
+import React from 'react';
+import { ToggleGroup, ToggleGroupItem } from '../shadcn/toggle-group';
+import { cn } from '../../lib/utils';
 
 interface SegmentedControlProps {
   options: { value: string; label: React.ReactNode; icon?: React.ReactNode }[];
@@ -10,36 +11,31 @@ interface SegmentedControlProps {
   'aria-label'?: string;
 }
 
-export const SegmentedControl: React.FC<SegmentedControlProps> = ({ options, value, onChange, size = 'md', className = '', ...rest }) => {
-  const id = useId();
-  const h = size === 'sm' ? 'h-6 touch:h-9 text-xs px-2' : 'h-7 touch:h-9 text-body px-2.5';
-  return (
-    <div role="radiogroup" aria-label={rest['aria-label']} className={`inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}>
-      {options.map((option) => {
-        const active = value === option.value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(option.value)}
-            className={`relative flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors focus-ring ${h} ${
-              active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {active && (
-              <motion.span
-                layoutId={`seg-${id}`}
-                className="absolute inset-0 rounded-md bg-card shadow-[0_1px_2px_rgb(0_0_0/0.15)] ring-1 ring-border"
-                transition={{ type: 'spring', stiffness: 500, damping: 40 }}
-              />
-            )}
-            {option.icon && <span className="relative z-10 flex [&_svg]:h-3.5 [&_svg]:w-3.5">{option.icon}</span>}
-            <span className="relative z-10">{option.label}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-};
+/**
+ * Single-choice segmented control on shadcn's Toggle Group (Radix roving focus,
+ * arrow keys). Selecting the active segment again keeps it selected.
+ */
+export const SegmentedControl: React.FC<SegmentedControlProps> = ({ options, value, onChange, size = 'md', className, ...rest }) => (
+  <ToggleGroup
+    type="single"
+    value={value}
+    onValueChange={(v) => v && onChange(v)}
+    aria-label={rest['aria-label']}
+    spacing={2}
+    className={cn('gap-0.5 rounded-lg bg-muted p-0.5', className)}
+  >
+    {options.map((option) => (
+      <ToggleGroupItem
+        key={option.value}
+        value={option.value}
+        className={cn(
+          'gap-1.5 rounded-md font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_2px_rgb(0_0_0/0.15)] data-[state=on]:ring-1 data-[state=on]:ring-border [&_svg]:size-3.5',
+          size === 'sm' ? 'h-6 min-w-0 px-2 text-xs touch:h-9' : 'h-7 min-w-0 px-2.5 text-body touch:h-9'
+        )}
+      >
+        {option.icon}
+        {option.label}
+      </ToggleGroupItem>
+    ))}
+  </ToggleGroup>
+);

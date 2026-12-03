@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { MotionConfig } from 'framer-motion';
+import { AppTooltipProvider } from './src/components/ui/Tooltip';
 import App from './src/App';
 import { ToastProvider } from './src/context/ToastContext';
 import './src/styles/index.css';
@@ -20,8 +20,7 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    {/* Honor the OS reduced-motion setting for Framer Motion springs and layout animations. */}
-    <MotionConfig reducedMotion="user">
+    <AppTooltipProvider>
     <ToastProvider>
       <ThemeProvider>
         <AppContextProvider>
@@ -37,6 +36,6 @@ root.render(
         </AppContextProvider>
       </ThemeProvider>
     </ToastProvider>
-    </MotionConfig>
+    </AppTooltipProvider>
   </React.StrictMode>
 );

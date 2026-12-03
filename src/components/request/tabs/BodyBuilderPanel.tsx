@@ -163,7 +163,7 @@ export const BodyBuilderPanel: React.FC<BodyBuilderPanelProps> = ({ request, onR
         <div className="space-y-2">
           {dependencyRules.map((rule) => (
             <div key={rule.key} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
-              <span className="min-w-0 flex-shrink-0 truncate font-mono text-xs text-foreground">{rule.key}</span>
+              <span className="min-w-0 shrink-0 truncate font-mono text-xs text-foreground">{rule.key}</span>
               <span className="text-xs text-muted-foreground">=</span>
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-info-text">{rule.template}</span>
               <IconButton

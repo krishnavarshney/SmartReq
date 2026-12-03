@@ -1,4 +1,6 @@
 import React from 'react';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '../shadcn/empty';
+import { cn } from '../../lib/utils';
 
 interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -11,24 +13,23 @@ interface EmptyStateProps {
 }
 
 /**
- * Empty, error and "nothing yet" states. The icon sits inline with the title
- * rather than in a tile above it: the stacked icon-tile card is the stock
- * template of generated UIs and spends vertical space on decoration. The
- * action, when present, gets the visual weight instead.
+ * Empty, error and "nothing yet" states on shadcn's Empty. Deliberately not using
+ * EmptyMedia's icon tile: the icon sits inline with the title so the action, not
+ * decoration, carries the weight (the stacked tile is the stock generated-UI card).
  */
-export const EmptyState: React.FC<EmptyStateProps> = ({ icon, title, message, children, className = '', compact = false }) => (
-  <div className={`flex h-full items-center justify-center ${compact ? 'p-4' : 'p-8'} ${className}`}>
-    <div className={`flex max-w-sm flex-col items-center text-center ${compact ? 'gap-1' : 'gap-1.5'}`}>
+export const EmptyState: React.FC<EmptyStateProps> = ({ icon, title, message, children, className, compact = false }) => (
+  <Empty className={cn('h-full gap-3 border-0', compact ? 'p-4 md:p-4' : 'p-8 md:p-8', className)}>
+    <EmptyHeader className={compact ? 'gap-1' : 'gap-1.5'}>
       {title ? (
-        <h3 className={`flex items-center gap-2 font-medium text-foreground ${compact ? 'text-xs' : 'text-body'}`}>
-          {icon && <span className="flex text-muted-foreground [&_svg]:h-4 [&_svg]:w-4">{icon}</span>}
+        <EmptyTitle className={cn('flex items-center gap-2 font-medium tracking-normal', compact ? 'text-xs' : 'text-body')}>
+          {icon && <span className="flex text-muted-foreground [&_svg]:size-4">{icon}</span>}
           {title}
-        </h3>
+        </EmptyTitle>
       ) : (
-        icon && <span className="flex text-muted-foreground [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
+        icon && <span className="flex text-muted-foreground [&_svg]:size-4">{icon}</span>
       )}
-      <p className={`text-muted-foreground ${compact ? 'text-xs' : 'text-body'}`}>{message}</p>
-      {children && <div className={`flex flex-wrap items-center justify-center gap-2 ${compact ? 'mt-2' : 'mt-3'}`}>{children}</div>}
-    </div>
-  </div>
+      <EmptyDescription className={compact ? 'text-xs' : 'text-body'}>{message}</EmptyDescription>
+    </EmptyHeader>
+    {children && <EmptyContent className="w-auto max-w-none flex-row flex-wrap justify-center gap-2">{children}</EmptyContent>}
+  </Empty>
 );

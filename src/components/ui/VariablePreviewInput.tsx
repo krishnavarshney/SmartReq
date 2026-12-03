@@ -339,7 +339,7 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           aria-expanded={isOpen}
           aria-controls={isOpen ? listId : undefined}
           aria-activedescendant={isOpen && active >= 0 ? `${listId}-${active}` : undefined}
-          className={`relative block h-full w-full bg-transparent px-2.5 font-mono text-body text-transparent caret-foreground outline-none selection:bg-primary/30 selection:text-transparent placeholder:font-sans placeholder:text-muted-foreground/70 ${inputClassName}`}
+          className={`relative block h-full w-full bg-transparent px-2.5 font-mono text-body text-transparent caret-foreground outline-hidden selection:bg-primary/30 selection:text-transparent placeholder:font-sans placeholder:text-muted-foreground/70 ${inputClassName}`}
           {...props}
         />
       </div>
@@ -371,11 +371,11 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
                 <>
                   <span className={`rounded-[3px] px-1 font-mono text-xs ${VARIABLE_TONE[s.source]}`}>{s.name}</span>
                   <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{s.detail}</span>
-                  <span className="flex-shrink-0 text-meta text-muted-foreground">{VARIABLE_SOURCE_LABEL[s.source]}</span>
+                  <span className="shrink-0 text-meta text-muted-foreground">{VARIABLE_SOURCE_LABEL[s.source]}</span>
                 </>
               ) : (
                 <>
-                  <History className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+                  <History className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{s.url}</span>
                 </>
               )}

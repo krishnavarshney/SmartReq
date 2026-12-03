@@ -49,7 +49,7 @@ export const stepStatusLabel = (s: StepRunStatus) => STATUS_LABEL[s];
 
 /** Numbered circle that turns into a status glyph once the step has run. */
 export const StepMarker: React.FC<{ index: number; status?: StepRunStatus; className?: string }> = ({ index, status, className = '' }) => {
-  const base = `flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-meta font-semibold tabular-nums ${className}`;
+  const base = `flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-meta font-semibold tabular-nums ${className}`;
   const label = status ? `Step ${index + 1}: ${STATUS_LABEL[status]}` : `Step ${index + 1}`;
   switch (status) {
     case 'running':

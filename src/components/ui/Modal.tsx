@@ -1,6 +1,35 @@
-import React, { useEffect, useId, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { X } from '../icons';
+import React, { useEffect, useRef } from 'react';
+
+/**
+ * Our dialogs open from state rather than a Radix trigger, so Radix has nothing
+ * to return focus to on close. Remember what had focus when the dialog opened
+ * and put it back.
+ */
+const useRestoreFocus = (open: boolean) => {
+  const previous = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (open) previous.current = document.activeElement as HTMLElement | null;
+  }, [open]);
+  return (e: Event) => {
+    const el = previous.current;
+    if (el && document.contains(el)) {
+      e.preventDefault();
+      el.focus({ preventScroll: true });
+    }
+  };
+};
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../shadcn/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../shadcn/alert-dialog';
+import { cn } from '../../lib/utils';
 
 type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | '6xl' | 'full';
 
@@ -24,24 +53,22 @@ interface ModalProps {
 }
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
-  sm: 'max-w-sm',
-  md: 'max-w-md',
-  lg: 'max-w-lg',
-  xl: 'max-w-xl',
-  '2xl': 'max-w-2xl',
-  '3xl': 'max-w-3xl',
-  '4xl': 'max-w-4xl',
-  '5xl': 'max-w-5xl',
-  '6xl': 'max-w-6xl',
-  full: 'max-w-[min(1400px,calc(100vw-2rem))]',
+  sm: 'sm:max-w-sm',
+  md: 'sm:max-w-md',
+  lg: 'sm:max-w-lg',
+  xl: 'sm:max-w-xl',
+  '2xl': 'sm:max-w-2xl',
+  '3xl': 'sm:max-w-3xl',
+  '4xl': 'sm:max-w-4xl',
+  '5xl': 'sm:max-w-5xl',
+  '6xl': 'sm:max-w-6xl',
+  full: 'sm:max-w-[min(1400px,calc(100vw-2rem))]',
 };
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
-
-// Track stacked modals so only the top one reacts to Escape.
-const modalStack: string[] = [];
-
+/**
+ * shadcn (Radix) Dialog with the app's header/body/footer layout. Radix handles
+ * focus trapping and restore, Escape, stacking, scroll lock and aria wiring.
+ */
 export const Modal: React.FC<ModalProps> = ({
   show,
   onClose,
@@ -52,130 +79,49 @@ export const Modal: React.FC<ModalProps> = ({
   icon,
   footer,
   flush = false,
-  className = '',
+  className,
   dismissible = true,
 }) => {
-  const id = useId();
-  const titleId = `${id}-title`;
-  const descId = `${id}-desc`;
-  const panelRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!show) return;
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    modalStack.push(id);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    // Focus first meaningful control, falling back to the panel itself.
-    const raf = requestAnimationFrame(() => {
-      const panel = panelRef.current;
-      if (!panel || panel.contains(document.activeElement)) return;
-      const autofocus = panel.querySelector<HTMLElement>('[autofocus], [data-autofocus]');
-      const first = autofocus ?? panel.querySelector<HTMLElement>(`[data-modal-body] ${FOCUSABLE}`) ?? panel;
-      first.focus({ preventScroll: true });
-    });
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (modalStack[modalStack.length - 1] !== id) return;
-      if (event.key === 'Escape' && dismissible) {
-        event.stopPropagation();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key === 'Tab' && panelRef.current) {
-        const nodes = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-          (n) => n.offsetParent !== null || n === document.activeElement
-        );
-        if (nodes.length === 0) {
-          event.preventDefault();
-          return;
-        }
-        const first = nodes[0];
-        const last = nodes[nodes.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('keydown', onKeyDown, true);
-      const idx = modalStack.lastIndexOf(id);
-      if (idx >= 0) modalStack.splice(idx, 1);
-      if (modalStack.length === 0) document.body.style.overflow = prevOverflow;
-      previouslyFocused?.focus?.({ preventScroll: true });
-    };
-  }, [show, id, dismissible]);
-
-  if (!show) return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/50 backdrop-blur-[2px] animate-fade-in"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && dismissible) onClose();
-      }}
+  const restoreFocus = useRestoreFocus(show);
+  return (
+  <Dialog open={show} onOpenChange={(open) => !open && dismissible && onClose()}>
+    <DialogContent
+      onCloseAutoFocus={restoreFocus}
+      showCloseButton={dismissible && !!title}
+      onInteractOutside={(e) => !dismissible && e.preventDefault()}
+      onEscapeKeyDown={(e) => !dismissible && e.preventDefault()}
+      className={cn(
+        'flex max-h-[min(860px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden rounded-xl bg-popover p-0 text-popover-foreground [&>[data-slot=dialog-close]]:top-3.5 [&>[data-slot=dialog-close]]:right-3.5',
+        SIZE_CLASSES[size],
+        className
+      )}
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={title ? titleId : undefined}
-        aria-describedby={description ? descId : undefined}
-        tabIndex={-1}
-        className={`relative flex w-full max-h-[92vh] sm:max-h-[min(860px,calc(100vh-3rem))] flex-col overflow-hidden bg-popover text-popover-foreground border border-border rounded-t-xl sm:rounded-xl elev-3 animate-scale-in outline-none ${SIZE_CLASSES[size]} ${className}`}
-      >
-        {title ? (
-          <>
-            <div className="flex items-start gap-3 px-5 pt-4 pb-3 border-b border-border flex-shrink-0">
-              {icon && <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-primary [&_svg]:h-4 [&_svg]:w-4">{icon}</div>}
-              <div className="min-w-0 flex-1">
-                <h2 id={titleId} className="text-title font-semibold leading-6 text-foreground">
-                  {title}
-                </h2>
-                {description && (
-                  <p id={descId} className="mt-0.5 text-body text-muted-foreground">
-                    {description}
-                  </p>
-                )}
-              </div>
-              {dismissible && (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close dialog"
-                  className="-mr-1.5 -mt-0.5 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-ring"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            <div data-modal-body className={`min-h-0 flex-1 overflow-auto ${flush ? '' : 'px-5 py-4'}`}>
-              {children}
-            </div>
-            {footer && (
-              <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-card/50 px-5 py-3">
-                {footer}
-              </div>
+      {title ? (
+        <DialogHeader className="flex-row items-start gap-3 border-b border-border px-5 pt-4 pb-3 pr-12 text-left">
+          {icon && (
+            <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground [&_svg]:size-4">{icon}</div>
+          )}
+          <div className="min-w-0 flex-1">
+            <DialogTitle className="text-title leading-6 font-semibold">{title}</DialogTitle>
+            {description ? (
+              <DialogDescription className="mt-0.5 text-body">{description}</DialogDescription>
+            ) : (
+              <DialogDescription className="sr-only">{typeof title === 'string' ? title : 'Dialog'}</DialogDescription>
             )}
-          </>
-        ) : (
-          <div data-modal-body className={`min-h-0 flex-1 overflow-auto ${flush ? '' : 'p-5'}`}>
-            {children}
           </div>
-        )}
+        </DialogHeader>
+      ) : (
+        <>
+          <DialogTitle className="sr-only">Dialog</DialogTitle>
+          <DialogDescription className="sr-only">Dialog</DialogDescription>
+        </>
+      )}
+      <div data-modal-body className={cn('min-h-0 flex-1 overflow-auto', flush ? '' : title ? 'px-5 py-4' : 'p-5')}>
+        {children}
       </div>
-    </div>,
-    document.body
+      {footer && <DialogFooter className="flex-wrap items-center gap-2 border-t border-border bg-card/50 px-5 py-3">{footer}</DialogFooter>}
+    </DialogContent>
+  </Dialog>
   );
 };
 
@@ -190,7 +136,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-/** Replacement for window.confirm. */
+/** shadcn Alert Dialog: replacement for window.confirm. Focus starts on Cancel for destructive actions. */
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   show,
   title,
@@ -200,27 +146,35 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   destructive = false,
   onConfirm,
   onCancel,
-}) => (
-  <Modal show={show} onClose={onCancel} size="sm" title={title}>
-    {description && <div className="text-body text-muted-foreground">{description}</div>}
-    <div className="mt-5 flex justify-end gap-2">
-      <button
-        type="button"
-        onClick={onCancel}
-        className="h-8 rounded-md border border-border bg-secondary px-3 text-body font-medium text-secondary-foreground hover:bg-accent focus-ring"
-      >
-        {cancelLabel}
-      </button>
-      <button
-        type="button"
-        data-autofocus
-        onClick={onConfirm}
-        className={`h-8 rounded-md px-3 text-body font-medium focus-ring ${
-          destructive ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'
-        }`}
-      >
-        {confirmLabel}
-      </button>
-    </div>
-  </Modal>
-);
+}) => {
+  const restoreFocus = useRestoreFocus(show);
+  return (
+  <AlertDialog open={show} onOpenChange={(open) => !open && onCancel()}>
+    <AlertDialogContent onCloseAutoFocus={restoreFocus} className="gap-3 rounded-xl bg-popover p-5 sm:max-w-sm">
+      <AlertDialogHeader className="text-left">
+        <AlertDialogTitle className="text-title">{title}</AlertDialogTitle>
+        {description ? (
+          <AlertDialogDescription asChild>
+            <div className="text-body">{description}</div>
+          </AlertDialogDescription>
+        ) : (
+          <AlertDialogDescription className="sr-only">{title}</AlertDialogDescription>
+        )}
+      </AlertDialogHeader>
+      <AlertDialogFooter className="mt-2">
+        <AlertDialogCancel size="sm" className="text-body">
+          {cancelLabel}
+        </AlertDialogCancel>
+        <AlertDialogAction
+          size="sm"
+          variant={destructive ? 'destructive' : 'default'}
+          className={cn('text-body', destructive && 'text-destructive-foreground dark:bg-destructive')}
+          onClick={onConfirm}
+        >
+          {confirmLabel}
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+  );
+};

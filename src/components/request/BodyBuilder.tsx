@@ -39,7 +39,7 @@ const rawLanguage = (contentType?: string): CodeLanguage => {
 };
 
 const SectionLabel: React.FC<{ children: React.ReactNode; right?: React.ReactNode }> = ({ children, right }) => (
-  <div className="flex h-8 flex-shrink-0 items-center justify-between border-b border-border px-3">
+  <div className="flex h-8 shrink-0 items-center justify-between border-b border-border px-3">
     <span className="text-meta font-medium uppercase tracking-wide text-muted-foreground">{children}</span>
     {right}
   </div>
@@ -169,7 +169,7 @@ export const BodyBuilder: React.FC<BodyBuilderProps> = ({ body, onBodyChange, on
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-10 flex-shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
         <div className="no-scrollbar -mx-1 min-w-0 overflow-x-auto px-1">
           <SegmentedControl options={BODY_TYPES} value={body.type} onChange={(v) => handleTypeChange(v as BodyType)} size="sm" aria-label="Body type" />
         </div>
@@ -194,8 +194,8 @@ export const BodyBuilder: React.FC<BodyBuilderProps> = ({ body, onBodyChange, on
         )}
       </div>
       {noBodyMethod && body.type !== 'none' && (
-        <div role="note" className="flex flex-shrink-0 items-center gap-2 border-b border-border bg-warning-bg px-3 py-1.5 text-xs text-warning-text">
-          <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
+        <div role="note" className="flex shrink-0 items-center gap-2 border-b border-border bg-warning-bg px-3 py-1.5 text-xs text-warning-text">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           Browsers can't send a body with {method}. It is ignored unless you switch to POST, PUT or PATCH.
         </div>
       )}

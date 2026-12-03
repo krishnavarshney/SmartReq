@@ -73,13 +73,13 @@ export const TestResultsPanel: React.FC<TestResultsPanelProps> = ({ results, onG
                     <li key={i} className="border-b border-border/60 px-3 py-2 last:border-b-0">
                         <div className="flex items-start gap-2.5">
                             {r.passed ? (
-                                <CheckCircle2 className="mt-px h-4 w-4 flex-shrink-0 text-success-text" aria-label="Passed" />
+                                <CheckCircle2 className="mt-px h-4 w-4 shrink-0 text-success-text" aria-label="Passed" />
                             ) : (
-                                <XCircle className="mt-px h-4 w-4 flex-shrink-0 text-destructive-text" aria-label="Failed" />
+                                <XCircle className="mt-px h-4 w-4 shrink-0 text-destructive-text" aria-label="Failed" />
                             )}
                             <span className="min-w-0 flex-1 break-words text-body text-foreground">{r.name}</span>
                             <span
-                                className={`flex-shrink-0 rounded px-1.5 text-meta font-semibold uppercase leading-5 tracking-wide ${
+                                className={`shrink-0 rounded px-1.5 text-meta font-semibold uppercase leading-5 tracking-wide ${
                                     r.passed ? 'bg-success-bg text-success-text' : 'bg-destructive-bg text-destructive-text'
                                 }`}
                             >

@@ -312,7 +312,7 @@ export const CodeView: React.FC<CodeViewProps> = ({
       tabIndex={0}
       role="region"
       aria-label={ariaLabel}
-      className={`relative h-full min-h-0 overflow-auto py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50 ${className}`}
+      className={`relative h-full min-h-0 overflow-auto py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50 ${className}`}
     >
       <div className={wrap ? 'w-full' : 'w-max min-w-full'}>
         {chunks.map((chunk, ci) => (

@@ -130,13 +130,13 @@ export const SelectRequestModal: React.FC<SelectRequestModalProps> = ({ onClose,
                     >
                       <span
                         aria-hidden
-                        className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border text-meta font-semibold tabular-nums ${
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-meta font-semibold tabular-nums ${
                           isPicked ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background'
                         }`}
                       >
                         {isPicked && (picked.length > 1 ? order + 1 : <Check className="h-3 w-3" strokeWidth={3} />)}
                       </span>
-                      <span className={`w-9 flex-shrink-0 font-mono text-meta font-semibold ${getMethodClass(item.request.method)}`}>
+                      <span className={`w-9 shrink-0 font-mono text-meta font-semibold ${getMethodClass(item.request.method)}`}>
                         {getMethodShort(item.request.method)}
                       </span>
                       <span className="min-w-0 flex-1">

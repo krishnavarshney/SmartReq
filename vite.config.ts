@@ -1,12 +1,13 @@
 import path from 'path';
 import { defineConfig } from 'vite';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
+import tailwindcss from '@tailwindcss/vite';
 
 // Heavy, rarely-needed libraries get their own chunks so they can be cached
 // independently and loaded lazily where the importing code is lazy.
 const VENDOR_CHUNKS: Record<string, string[]> = {
   react: ['react', 'react-dom', 'scheduler'],
-  motion: ['framer-motion'],
+  radix: ['radix-ui', '@radix-ui', '@floating-ui', 'react-remove-scroll', 'aria-hidden'],
   charts: ['chart.js', 'react-chartjs-2'],
   genai: ['@google/genai'],
   openapi: ['@apidevtools/swagger-parser'],
@@ -16,7 +17,7 @@ const VENDOR_CHUNKS: Record<string, string[]> = {
 };
 
 export default defineConfig({
-  plugins: [nodePolyfills()],
+  plugins: [tailwindcss(), nodePolyfills()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),
@@ -29,6 +30,8 @@ export default defineConfig({
       onwarn(warning, warn) {
         // framer-motion ships "use client" directives that are meaningless in a SPA bundle.
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return;
+        // Follow-on of the same directive in vendored shadcn files: Rollup can't map it to a source line.
+        if (warning.code === 'SOURCEMAP_ERROR' && warning.id?.includes('/components/shadcn/')) return;
         warn(warning);
       },
       output: {

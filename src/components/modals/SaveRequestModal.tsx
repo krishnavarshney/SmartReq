@@ -145,7 +145,7 @@ export const SaveRequestModal: React.FC<SaveRequestModalProps> = ({ onClose, onS
                       d.id === parentId ? 'bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                     }`}
                   >
-                    {d.isCollection ? <FolderKanban className="h-3.5 w-3.5 flex-shrink-0" /> : <Folder className="h-3.5 w-3.5 flex-shrink-0" />}
+                    {d.isCollection ? <FolderKanban className="h-3.5 w-3.5 shrink-0" /> : <Folder className="h-3.5 w-3.5 shrink-0" />}
                     <span className="truncate">{filter ? d.path : d.name}</span>
                   </div>
                 ))}

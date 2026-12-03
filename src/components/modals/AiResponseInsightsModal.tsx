@@ -234,7 +234,7 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
   } else if (state.kind === 'error') {
     body = (
       <div className="flex items-start gap-3 rounded-lg border border-destructive/25 bg-destructive-bg p-3">
-        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-destructive-text" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive-text" />
         <div>
           <p className="text-body font-medium text-destructive-text">Couldn't generate insights</p>
           <p className="mt-0.5 text-body text-muted-foreground">{state.message}</p>

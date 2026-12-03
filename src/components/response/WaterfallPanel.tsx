@@ -82,7 +82,7 @@ export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, total })
               title={PHASE_HINTS[p.name]}
             >
               <span className="flex items-center gap-2 text-xs text-foreground">
-                <span className={`h-2 w-2 flex-shrink-0 rounded-sm ${p.color}`} aria-hidden="true" />
+                <span className={`h-2 w-2 shrink-0 rounded-sm ${p.color}`} aria-hidden="true" />
                 <span className="truncate">{p.name}</span>
               </span>
               <div className="relative h-5">
@@ -107,7 +107,7 @@ export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, total })
         {phases.map((p) =>
           PHASE_HINTS[p.name] ? (
             <div key={p.name} className="flex gap-2">
-              <dt className="flex-shrink-0 text-foreground">{p.name}</dt>
+              <dt className="shrink-0 text-foreground">{p.name}</dt>
               <dd className="text-muted-foreground">{PHASE_HINTS[p.name]}</dd>
             </div>
           ) : null

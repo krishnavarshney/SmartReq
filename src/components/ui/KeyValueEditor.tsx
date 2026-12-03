@@ -143,7 +143,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
         aria-label={`${item.key || 'New'} value`}
         onChange={(e) => onChange(e.target.value)}
         spellCheck={false}
-        className={`${className} bg-transparent px-2 font-mono text-xs text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground/60`}
+        className={`${className} bg-transparent px-2 font-mono text-xs text-foreground outline-hidden placeholder:font-sans placeholder:text-muted-foreground/60`}
       />
     );
 
@@ -239,7 +239,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                         onClick={() => update(item.id, { encode: item.encode === false })}
                         aria-pressed={item.encode !== false}
                         aria-label="URL-encode value"
-                        className={`h-7 flex-shrink-0 rounded-md px-1.5 font-mono text-meta font-semibold focus-ring ${
+                        className={`h-7 shrink-0 rounded-md px-1.5 font-mono text-meta font-semibold focus-ring ${
                           item.encode !== false ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent'
                         }`}
                       >
@@ -339,7 +339,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                 onChange={(e) => set({ key: e.target.value })}
                 list={keyList}
                 spellCheck={false}
-                className={`h-full w-full bg-transparent px-2 font-mono text-xs outline-none placeholder:font-sans placeholder:text-muted-foreground/60 ${
+                className={`h-full w-full bg-transparent px-2 font-mono text-xs outline-hidden placeholder:font-sans placeholder:text-muted-foreground/60 ${
                   warning ? 'text-warning-text' : 'text-foreground'
                 }`}
               />

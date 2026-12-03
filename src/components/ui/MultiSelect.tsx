@@ -51,7 +51,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
           aria-expanded={isOpen}
           aria-controls={listId}
           aria-label={rest['aria-label'] ?? 'Choose options'}
-          className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent focus-ring"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent focus-ring"
         >
           <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`} />
         </button>

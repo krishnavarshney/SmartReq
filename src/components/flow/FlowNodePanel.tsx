@@ -61,7 +61,7 @@ const CopyChip: React.FC<{ text: string; label?: React.ReactNode }> = ({ text, l
       className="inline-flex max-w-full items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-meta text-foreground hover:bg-accent focus-ring"
     >
       <span className="truncate">{label ?? text}</span>
-      {copied ? <Check className="h-3 w-3 flex-shrink-0 text-success-text" /> : <Copy className="h-3 w-3 flex-shrink-0 text-muted-foreground" />}
+      {copied ? <Check className="h-3 w-3 shrink-0 text-success-text" /> : <Copy className="h-3 w-3 shrink-0 text-muted-foreground" />}
     </button>
   );
 };
@@ -85,7 +85,7 @@ const StepRequestEditor: React.FC<{
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex gap-2 p-3">
         <Select value={request.method} onValueChange={(v) => update({ method: v as HttpMethod })}>
-          <SelectTrigger aria-label="HTTP method" className={`w-[92px] flex-shrink-0 font-mono text-xs font-semibold ${getMethodClass(request.method)}`}>
+          <SelectTrigger aria-label="HTTP method" className={`w-[92px] shrink-0 font-mono text-xs font-semibold ${getMethodClass(request.method)}`}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -220,7 +220,7 @@ const ExtractEditor: React.FC<{
             {availableVariables.map((v) => (
               <li key={`${v.stepIndex}-${v.name}`} className="flex min-w-0 items-center gap-2 text-xs">
                 <CopyChip text={`{{${v.name}}}`} />
-                <span className="flex-shrink-0 text-muted-foreground">from step {v.stepIndex + 1}</span>
+                <span className="shrink-0 text-muted-foreground">from step {v.stepIndex + 1}</span>
                 {v.value !== undefined && <span className="truncate font-mono text-muted-foreground">= {v.value}</span>}
               </li>
             ))}
@@ -329,7 +329,7 @@ const StepResult: React.FC<{ stepRun?: StepRun; index: number }> = ({ stepRun, i
         <ul className="space-y-1 rounded-md bg-warning-bg px-2.5 py-2 text-xs text-warning-text">
           {stepRun.warnings.map((w, i) => (
             <li key={i} className="flex gap-1.5">
-              <TriangleAlert className="mt-px h-3.5 w-3.5 flex-shrink-0" />
+              <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
               <span className="break-words">{w}</span>
             </li>
           ))}
@@ -446,13 +446,13 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-card">
-      <div className="flex h-10 flex-shrink-0 items-center gap-2 border-b border-border px-2">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-2">
         {closeStyle === 'back' && (
           <IconButton size="sm" aria-label="Back to steps" onClick={onClose}>
             <ArrowLeft className="h-4 w-4" />
           </IconButton>
         )}
-        <span className="flex-shrink-0 pl-1 text-meta font-medium uppercase tracking-wide text-muted-foreground">Step {index + 1}</span>
+        <span className="shrink-0 pl-1 text-meta font-medium uppercase tracking-wide text-muted-foreground">Step {index + 1}</span>
         {step.linked ? (
           <span className="min-w-0 flex-1 truncate text-body font-medium text-foreground" title={step.name}>
             {step.name}
@@ -470,7 +470,7 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
                 (e.target as HTMLInputElement).blur();
               }
             }}
-            className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-body font-medium text-foreground hover:border-input focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25"
+            className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-body font-medium text-foreground hover:border-input focus:border-ring focus:outline-hidden focus:ring-2 focus:ring-ring/25"
           />
         )}
         {closeStyle === 'panel' && (
@@ -494,7 +494,7 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
         </EmptyState>
       ) : (
         <Tabs value={tab} onValueChange={(v) => onTabChange(v as InspectorTab)} className="flex min-h-0 flex-1 flex-col">
-          <TabsList className="flex-shrink-0 overflow-x-auto px-2">
+          <TabsList className="shrink-0 overflow-x-auto px-2">
             <TabsTrigger value="request">Request</TabsTrigger>
             <TabsTrigger value="extract" badge={extractCount || undefined}>
               Variables
@@ -508,7 +508,7 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                 {step.linked ? (
                   <>
-                    <Link2 className="h-3.5 w-3.5 flex-shrink-0" />
+                    <Link2 className="h-3.5 w-3.5 shrink-0" />
                     <span className="min-w-0 flex-1">Linked to a saved request. Edits here update it everywhere.</span>
                     <span className="flex gap-1">
                       <Button size="xs" variant="ghost" onClick={onOpenInRequestTab}>
