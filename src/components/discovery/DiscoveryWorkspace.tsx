@@ -37,7 +37,7 @@ import { createDefaultRequest } from '../../utils/collection';
 import { MAX_DISCOVERY_REQUESTS, DiscoveryLogEntry, resourceOf } from '../../utils/discovery';
 import { Collection, DiscoveredEndpoint, Folder, RequestItem } from '../../types';
 
-const sectionLabel = 'text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
+const sectionLabel = 'text-meta font-medium uppercase tracking-wide text-muted-foreground';
 
 const pathOf = (url: string) => {
   try {
@@ -98,7 +98,7 @@ const HowItWorks: React.FC = () => (
       { icon: <Wand2 />, title: 'Describe', text: 'Drafts an OpenAPI spec and lets you save every endpoint to a collection.' },
     ].map((s) => (
       <li key={s.title} className="rounded-lg border border-border bg-card p-3">
-        <div className="flex items-center gap-2 text-[13px] font-medium text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-muted-foreground">
+        <div className="flex items-center gap-2 text-body font-medium text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-muted-foreground">
           {s.icon}
           {s.title}
         </div>
@@ -126,7 +126,7 @@ const EndpointRow: React.FC<{ ep: DiscoveredEndpoint; onOpen: () => void }> = ({
           className="flex h-full min-w-0 flex-1 items-center gap-2 rounded text-left focus-ring"
         >
           <ChevronRight className={`h-3.5 w-3.5 flex-shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`} />
-          <span className={`w-10 flex-shrink-0 font-mono text-[11px] font-semibold ${getMethodClass(ep.method)}`}>{ep.method}</span>
+          <span className={`w-10 flex-shrink-0 font-mono text-meta font-semibold ${getMethodClass(ep.method)}`}>{ep.method}</span>
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={ep.url}>
             {pathOf(ep.url)}
           </span>
@@ -152,7 +152,7 @@ const EndpointRow: React.FC<{ ep: DiscoveredEndpoint; onOpen: () => void }> = ({
                 : `This endpoint answered ${res.status} ${res.statusText}.`}
             </p>
           )}
-          {res?.headers['content-type'] && <p className="mb-1.5 font-mono text-[11px] text-muted-foreground">{res.headers['content-type']}</p>}
+          {res?.headers['content-type'] && <p className="mb-1.5 font-mono text-meta text-muted-foreground">{res.headers['content-type']}</p>}
           {body ? (
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-foreground">{body}</pre>
           ) : (

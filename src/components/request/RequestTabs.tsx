@@ -100,12 +100,12 @@ export const RequestTabs: React.FC<RequestTabsProps> = ({ onNewTab }) => {
               }}
               onMouseDown={(e) => e.button === 1 && e.preventDefault()}
               onKeyDown={(e) => !renaming && onTabKeyDown(e, tab, index)}
-              className={`group relative flex min-w-[120px] max-w-[220px] flex-shrink-0 cursor-pointer select-none items-center gap-2 border-r border-border pl-3 pr-1.5 text-[13px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+              className={`group relative flex min-w-[120px] max-w-[220px] flex-shrink-0 cursor-pointer select-none items-center gap-2 border-r border-border pl-3 pr-1.5 text-body outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
                 active ? 'bg-card text-foreground' : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
               }`}
             >
               {active && <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-primary" />}
-              <span className={`flex-shrink-0 font-mono text-[10px] font-semibold ${getMethodClass(tab.request.method)}`}>{getMethodShort(tab.request.method)}</span>
+              <span className={`flex-shrink-0 font-mono text-meta font-semibold ${getMethodClass(tab.request.method)}`}>{getMethodShort(tab.request.method)}</span>
               {renaming ? (
                 <input
                   autoFocus
@@ -119,14 +119,14 @@ export const RequestTabs: React.FC<RequestTabsProps> = ({ onNewTab }) => {
                     if (e.key === 'Escape') setRenamingId(null);
                   }}
                   aria-label="Tab name"
-                  className="h-6 min-w-0 flex-1 rounded border border-ring bg-background px-1 text-[13px] text-foreground outline-none"
+                  className="h-6 min-w-0 flex-1 rounded border border-ring bg-background px-1 text-body text-foreground outline-none"
                 />
               ) : (
                 <span className="min-w-0 flex-1 truncate">
                   {tab.isRenaming ? <TypingAnimator text={tab.name} onComplete={() => updateTab(tab.id, { isRenaming: false })} /> : tab.name}
                 </span>
               )}
-              <span className="relative flex h-5 w-5 flex-shrink-0 items-center justify-center">
+              <span className="relative flex h-5 w-5 flex-shrink-0 items-center justify-center touch:h-8 touch:w-8">
                 {tab.isDirty && (
                   <span aria-label="Unsaved changes" role="img" className="h-1.5 w-1.5 rounded-full bg-primary group-hover:hidden group-focus-within:hidden" />
                 )}

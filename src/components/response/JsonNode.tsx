@@ -57,7 +57,7 @@ const CollapsibleNode: React.FC<{ data: any; isArray: boolean; startExpanded: bo
         <span className="token punctuation">{open}</span>
         {!isExpanded && (
           <>
-            <span className="font-sans text-[11px]">{summary}</span>
+            <span className="font-sans text-meta">{summary}</span>
             <span className="token punctuation">{close}</span>
           </>
         )}

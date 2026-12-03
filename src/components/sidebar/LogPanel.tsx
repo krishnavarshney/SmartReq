@@ -136,10 +136,10 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
             className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {log.mode === 'single' ? (
-              <span className={`w-[34px] flex-shrink-0 pt-[3px] font-mono text-[10px] font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>
+              <span className={`w-[34px] flex-shrink-0 pt-[3px] font-mono text-meta font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>
             ) : (
               <span className="w-[34px] flex-shrink-0 pt-px">
-                <span className="inline-flex h-4 items-center rounded bg-primary/10 px-1 text-[9px] font-semibold uppercase tracking-wide text-primary">Bulk</span>
+                <span className="inline-flex h-4 items-center rounded bg-primary/10 px-1 text-meta font-semibold uppercase tracking-wide text-primary">Bulk</span>
               </span>
             )}
             <span className="min-w-0 flex-1">
@@ -147,7 +147,7 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
                 <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{path}</span>
                 <span className="flex-shrink-0 group-hover:invisible group-has-[[aria-expanded=true]]:invisible">{right}</span>
               </span>
-              <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="mt-0.5 flex items-center gap-1.5 text-meta text-muted-foreground">
                 {meta}
                 <span className="ml-auto flex-shrink-0 pl-2 tabular-nums">{timeLabel(ts, now)}</span>
               </span>
@@ -208,7 +208,7 @@ export const LogPanel: React.FC<LogPanelProps> = ({ onLogClick }) => {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-10 flex-shrink-0 items-center justify-between gap-2 border-b border-border pl-3 pr-1.5">
-        <h2 className="truncate text-[13px] font-semibold text-foreground">
+        <h2 className="truncate text-body font-semibold text-foreground">
           History
           {logs.length > 0 && <span className="ml-1.5 text-xs font-normal tabular-nums text-muted-foreground">{logs.length}</span>}
         </h2>
@@ -258,7 +258,7 @@ export const LogPanel: React.FC<LogPanelProps> = ({ onLogClick }) => {
         ) : (
           groups.map((group) => (
             <section key={group.label} aria-label={group.label}>
-              <h3 className="sticky top-0 z-10 bg-card px-2 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{group.label}</h3>
+              <h3 className="sticky top-0 z-10 bg-card px-2 pb-1 pt-2.5 text-meta font-medium uppercase tracking-wide text-muted-foreground">{group.label}</h3>
               <div className="flex flex-col">
                 {group.items.map((log) => (
                   <LogRow

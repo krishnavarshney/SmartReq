@@ -56,7 +56,7 @@ npm test
 npm run build      # production bundle in dist/
 ```
 
-Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 3, Vitest. Fonts (Inter, JetBrains Mono) are self-hosted.
+Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 3, Vitest. Fonts (IBM Plex Sans, IBM Plex Mono) are self-hosted.
 
 ## License
 

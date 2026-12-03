@@ -5,8 +5,20 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Inter Variable"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono Variable"', '"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        sans: ['"IBM Plex Sans Variable"', '"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+      },
+      // One type scale for the whole app: meta 11, xs 12, body 13, title 15, display 20.
+      fontSize: {
+        meta: ['11px', { lineHeight: '16px' }],
+        xs: ['12px', { lineHeight: '16px' }],
+        body: ['13px', { lineHeight: '20px' }],
+        title: ['15px', { lineHeight: '22px' }],
+        display: ['20px', { lineHeight: '28px', letterSpacing: '-0.01em' }],
+      },
+      transitionTimingFunction: {
+        DEFAULT: 'cubic-bezier(0.23, 1, 0.32, 1)',
+        out: 'cubic-bezier(0.23, 1, 0.32, 1)',
       },
       colors: {
         background: 'hsl(var(--background) / <alpha-value>)',
@@ -84,5 +96,11 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // `touch:` applies on coarse pointers (phones, tablets) to enlarge tap targets.
+    ({ addVariant }) => {
+      addVariant('touch', '@media (pointer: coarse)');
+      addVariant('hover-device', '@media (hover: hover) and (pointer: fine)');
+    },
+  ],
 };

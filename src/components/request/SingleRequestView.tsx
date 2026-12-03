@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useCallback, useState } from 'react';
 import { ApiRequest, SingleRequestLog } from '../../types';
 import { RequestTabs } from './RequestTabs';
 import { RequestPanel } from './RequestPanel';
@@ -15,7 +15,8 @@ import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
 import { Code2, Save, FilePlus } from '../icons';
-import { CodeSnippetModal } from '../modals/CodeSnippetModal';
+// httpsnippet (~330 kB) loads only when the Code dialog opens.
+const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { MOD_KEY } from '../Header';
 
 interface SingleRequestViewProps {
@@ -171,7 +172,11 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
               </section>
             }
           />
-          {isCodeOpen && <CodeSnippetModal request={activeRequest} globals={allVariables} onClose={() => setIsCodeOpen(false)} />}
+          {isCodeOpen && (
+        <Suspense fallback={null}>
+          <CodeSnippetModal request={activeRequest} globals={allVariables} onClose={() => setIsCodeOpen(false)} />
+        </Suspense>
+      )}
         </>
       ) : (
         <EmptyState

@@ -13,7 +13,7 @@ interface ToastContextType {
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 const MAX_TOASTS = 4;
-const EXIT_MS = 180;
+const EXIT_MS = 400; // matches the toast transition in ToastContainer
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);

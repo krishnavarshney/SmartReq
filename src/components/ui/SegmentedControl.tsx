@@ -12,7 +12,7 @@ interface SegmentedControlProps {
 
 export const SegmentedControl: React.FC<SegmentedControlProps> = ({ options, value, onChange, size = 'md', className = '', ...rest }) => {
   const id = useId();
-  const h = size === 'sm' ? 'h-6 text-xs px-2' : 'h-7 text-[13px] px-2.5';
+  const h = size === 'sm' ? 'h-6 touch:h-9 text-xs px-2' : 'h-7 touch:h-9 text-body px-2.5';
   return (
     <div role="radiogroup" aria-label={rest['aria-label']} className={`inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}>
       {options.map((option) => {

@@ -69,7 +69,7 @@ const cloneNode = (node: FlowNode): FlowNode => ({
 
 const RunDot: React.FC<{ run?: FlowRun }> = ({ run }) => {
   if (!run) return null;
-  const cls = run.status === 'running' ? 'bg-primary animate-pulse' : run.status === 'passed' ? 'bg-success' : run.status === 'failed' ? 'bg-destructive' : 'bg-muted-foreground';
+  const cls = run.status === 'running' ? 'bg-info animate-pulse' : run.status === 'passed' ? 'bg-success' : run.status === 'failed' ? 'bg-destructive' : 'bg-muted-foreground';
   const label = run.status === 'running' ? 'Running' : run.status === 'passed' ? 'Last run passed' : run.status === 'failed' ? 'Last run failed' : 'Last run stopped';
   return <span role="img" aria-label={label} title={label} className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${cls}`} />;
 };
@@ -132,7 +132,7 @@ const RenameInput: React.FC<{ initial: string; onCommit: (name: string) => void;
           onCancel();
         }
       }}
-      className={`h-7 min-w-0 rounded-md border border-ring bg-background px-1.5 text-[13px] text-foreground outline-none ring-2 ring-ring/25 ${className}`}
+      className={`h-7 min-w-0 rounded-md border border-ring bg-background px-1.5 text-body text-foreground outline-none ring-2 ring-ring/25 ${className}`}
     />
   );
 };
@@ -352,7 +352,7 @@ export const FlowWorkspace: React.FC = () => {
   const flowList = (
     <aside aria-label="Flows" className="flex w-60 flex-shrink-0 flex-col border-r border-border bg-card">
       <div className="flex h-10 flex-shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
-        <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Flows</h2>
+        <h2 className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Flows</h2>
         <Tooltip content="New flow" side="bottom">
           <IconButton size="sm" aria-label="New flow" onClick={createFlow}>
             <Plus className="h-4 w-4" />
@@ -382,14 +382,14 @@ export const FlowWorkspace: React.FC = () => {
                         }}
                         onDoubleClick={() => setRenamingId(flow.id)}
                         aria-current={active ? 'true' : undefined}
-                        className={`flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-9 text-left text-[13px] focus-ring ${
+                        className={`flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-9 text-left text-body focus-ring ${
                           active ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
                         }`}
                       >
                         <Workflow className={`h-3.5 w-3.5 flex-shrink-0 ${active ? 'text-primary' : ''}`} />
                         <span className="min-w-0 flex-1 truncate">{flow.name}</span>
                         <RunDot run={runs[flow.id]} />
-                        <span className="text-[11px] tabular-nums text-muted-foreground group-hover:hidden group-focus-within:hidden">{flow.nodes.length}</span>
+                        <span className="text-meta tabular-nums text-muted-foreground group-hover:hidden group-focus-within:hidden">{flow.nodes.length}</span>
                       </button>
                       <div className="absolute right-0.5 top-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                         <FlowActions
@@ -455,8 +455,8 @@ export const FlowWorkspace: React.FC = () => {
             { icon: <Play />, title: 'Run and inspect', text: "See each step's status, timing, request and response." },
           ].map((s, i) => (
             <li key={s.title} className="rounded-lg border border-border bg-card p-3">
-              <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[11px] tabular-nums text-muted-foreground">{i + 1}</span>
+              <div className="flex items-center gap-2 text-body font-medium text-foreground">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-meta tabular-nums text-muted-foreground">{i + 1}</span>
                 {s.title}
               </div>
               <p className="mt-1.5 text-xs text-muted-foreground">{s.text}</p>
@@ -499,7 +499,7 @@ export const FlowWorkspace: React.FC = () => {
               </IconButton>
             </>
           ) : (
-            <h2 className="min-w-0 truncate text-[13px] font-semibold text-foreground">
+            <h2 className="min-w-0 truncate text-body font-semibold text-foreground">
               <button type="button" onDoubleClick={() => setRenamingId(activeFlow.id)} className="max-w-full truncate rounded px-1 focus-ring" title="Double-click to rename">
                 {activeFlow.name}
               </button>

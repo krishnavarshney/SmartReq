@@ -23,7 +23,7 @@ const getMessage = (body: unknown): string => {
 };
 
 const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <code className="rounded bg-muted px-1 font-mono text-[12px] text-foreground">{children}</code>
+    <code className="rounded bg-muted px-1 font-mono text-xs text-foreground">{children}</code>
 );
 
 /** Shown when the request never produced an HTTP response (status 0). */
@@ -115,8 +115,8 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
                         <Icon className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
-                        <h3 className="text-[15px] font-semibold text-foreground">{title}</h3>
-                        <p className="mt-0.5 text-[13px] text-muted-foreground">{lead}</p>
+                        <h3 className="text-title font-semibold text-foreground">{title}</h3>
+                        <p className="mt-0.5 text-body text-muted-foreground">{lead}</p>
                     </div>
                 </div>
 
@@ -131,12 +131,12 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
                     )}
                     <div className="flex items-start justify-between gap-3 px-3 py-2.5">
                         <p className="min-w-0 break-words font-mono text-xs text-destructive-text">{message}</p>
-                        <span className="flex-shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">after {formatDuration(response.duration)}</span>
+                        <span className="flex-shrink-0 font-mono text-meta tabular-nums text-muted-foreground">after {formatDuration(response.duration)}</span>
                     </div>
                 </div>
 
                 {hints.length > 0 && (
-                    <ul className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">
+                    <ul className="space-y-2 text-body leading-relaxed text-muted-foreground">
                         {hints.map((h, i) => (
                             <li key={i} className="flex gap-2.5">
                                 <span className="mt-[9px] h-1 w-1 flex-shrink-0 rounded-full bg-muted-foreground/60" aria-hidden="true" />

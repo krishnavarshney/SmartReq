@@ -63,7 +63,7 @@ export const MetricPopover: React.FC<MetricPopoverProps> = ({ children, content,
         onFocus={show}
         onBlur={hide}
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground hover:bg-accent hover:text-foreground focus-ring ${className}`}
+        className={`inline-flex h-7 touch:h-10 items-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground hover:bg-accent hover:text-foreground focus-ring ${className}`}
       >
         {children}
       </button>

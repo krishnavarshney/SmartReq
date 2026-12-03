@@ -34,7 +34,7 @@ const Section: React.FC<{ title: string; description?: React.ReactNode; children
   <section className="border-b border-border py-5 first:pt-0 last:border-b-0 last:pb-0">
     <div className="mb-3 flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="text-[13px] font-semibold text-foreground">{title}</h3>
+        <h3 className="text-body font-semibold text-foreground">{title}</h3>
         {description && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {aside}
@@ -297,7 +297,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
               <Section title="Keyboard shortcuts" description={`${MOD_KEY === '⌘' ? 'Cmd' : 'Ctrl'} works anywhere, including inside text fields.`}>
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {SHORTCUTS.map((s) => (
-                    <li key={s.label} className="flex h-10 items-center justify-between gap-3 px-3 text-[13px]">
+                    <li key={s.label} className="flex h-10 items-center justify-between gap-3 px-3 text-body">
                       <span className="text-foreground">{s.label}</span>
                       <span className="flex gap-1">
                         {s.keys.map((k) => (

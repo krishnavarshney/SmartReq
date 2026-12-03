@@ -1,4 +1,4 @@
-import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 interface TooltipProps {
@@ -10,12 +10,32 @@ interface TooltipProps {
   delay?: number;
 }
 
+/**
+ * "Warm" window: once a tooltip has been shown, moving to a neighbouring
+ * control shows its tooltip instantly and without a fade, so sweeping across a
+ * toolbar doesn't re-pay the delay on every button.
+ */
+const WARM_MS = 500;
+let lastHiddenAt = 0;
+let openCount = 0;
+const isWarm = () => openCount > 0 || Date.now() - lastHiddenAt < WARM_MS;
+
 export const Tooltip: React.FC<TooltipProps> = ({ content, children, side = 'top', shortcut, delay = 350 }) => {
   const id = useId();
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const [isVisible, setIsVisible] = useState(false);
+  const [instant, setInstant] = useState(false);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    openCount += 1;
+    return () => {
+      openCount -= 1;
+      lastHiddenAt = Date.now();
+    };
+  }, [isVisible]);
 
   useLayoutEffect(() => {
     if (!isVisible || !triggerRef.current || !tooltipRef.current) return;
@@ -43,6 +63,12 @@ export const Tooltip: React.FC<TooltipProps> = ({ content, children, side = 'top
 
   const show = () => {
     window.clearTimeout(timer.current);
+    if (isWarm()) {
+      setInstant(true);
+      setIsVisible(true);
+      return;
+    }
+    setInstant(false);
     timer.current = window.setTimeout(() => setIsVisible(true), delay);
   };
   const hide = () => {
@@ -75,7 +101,7 @@ export const Tooltip: React.FC<TooltipProps> = ({ content, children, side = 'top
             role="tooltip"
             id={id}
             style={{ opacity: 0 }}
-            className="pointer-events-none fixed z-[9999] flex max-w-xs items-center gap-2 rounded-md border border-border bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-popover transition-opacity duration-100"
+            className={`pointer-events-none fixed z-[9999] flex max-w-xs items-center gap-2 rounded-md border border-border bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-popover ${instant ? '' : 'transition-opacity duration-100'}`}
           >
             <span>{content}</span>
             {shortcut && <Kbd>{shortcut}</Kbd>}
@@ -88,7 +114,7 @@ export const Tooltip: React.FC<TooltipProps> = ({ content, children, side = 'top
 
 export const Kbd: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
   <kbd
-    className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-border bg-muted px-1 font-sans text-[10px] font-medium text-muted-foreground ${className}`}
+    className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-border bg-muted px-1 font-sans text-meta font-medium text-muted-foreground ${className}`}
   >
     {children}
   </kbd>

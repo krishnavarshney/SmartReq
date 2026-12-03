@@ -119,7 +119,7 @@ const MobileTabLabel: React.FC<{ text: string; meta?: React.ReactNode; warn?: bo
   <span className="flex items-center gap-1.5">
     {active && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" aria-hidden="true" />}
     {text}
-    {meta !== undefined && <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{meta}</span>}
+    {meta !== undefined && <span className="font-mono text-meta tabular-nums text-muted-foreground">{meta}</span>}
     {warn && <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-label="has warnings" />}
   </span>
 );
@@ -169,7 +169,7 @@ export const BulkWorkspace: React.FC<BulkWorkspaceProps> = (props) => {
       {isDesktop && (
         <div className="flex h-10 flex-shrink-0 items-center gap-2 border-b border-border px-3">
           <StepBadge n={2} />
-          <h2 className="text-[13px] font-semibold text-foreground">Request template</h2>
+          <h2 className="text-body font-semibold text-foreground">Request template</h2>
           <p className="min-w-0 truncate text-xs text-muted-foreground">
             Use <code className="font-mono text-foreground">{'{{column}}'}</code> in the URL, params, headers or body.
           </p>

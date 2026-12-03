@@ -40,7 +40,7 @@ const rawLanguage = (contentType?: string): CodeLanguage => {
 
 const SectionLabel: React.FC<{ children: React.ReactNode; right?: React.ReactNode }> = ({ children, right }) => (
   <div className="flex h-8 flex-shrink-0 items-center justify-between border-b border-border px-3">
-    <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{children}</span>
+    <span className="text-meta font-medium uppercase tracking-wide text-muted-foreground">{children}</span>
     {right}
   </div>
 );

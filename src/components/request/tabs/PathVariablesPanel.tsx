@@ -19,7 +19,7 @@ interface PathVariablesPanelProps {
 
 const SectionTitle: React.FC<{ title: string; hint: React.ReactNode }> = ({ title, hint }) => (
   <div className="mb-2">
-    <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
+    <h3 className="text-meta font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
     <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
   </div>
 );
@@ -78,7 +78,7 @@ export const PathVariablesPanel: React.FC<PathVariablesPanelProps> = ({ url, dat
                 <span className={`truncate font-mono text-xs ${v.source === 'unresolved' ? 'italic text-muted-foreground' : 'text-foreground'}`} title={v.value}>
                   {v.source === 'unresolved' ? 'Not defined' : v.value || '(empty)'}
                 </span>
-                <span className={`rounded px-1.5 py-px text-[10px] font-medium ${VARIABLE_TONE[v.source]}`}>{VARIABLE_SOURCE_LABEL[v.source]}</span>
+                <span className={`rounded px-1.5 py-px text-meta font-medium ${VARIABLE_TONE[v.source]}`}>{VARIABLE_SOURCE_LABEL[v.source]}</span>
               </div>
             ))}
           </div>

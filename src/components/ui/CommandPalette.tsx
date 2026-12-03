@@ -137,7 +137,7 @@ const PaletteDialog: React.FC<Omit<CommandPaletteProps, 'open'>> = ({ onClose, i
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-3 pt-[12vh] animate-fade-in sm:px-6"
+      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-3 pt-[12vh] sm:px-6"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -147,7 +147,7 @@ const PaletteDialog: React.FC<Omit<CommandPaletteProps, 'open'>> = ({ onClose, i
         aria-modal="true"
         aria-label="Command palette"
         onKeyDown={onKeyDown}
-        className="flex max-h-[min(560px,72vh)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground elev-3 animate-scale-in"
+        className="flex max-h-[min(560px,72vh)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground elev-3"
       >
         <div className="flex h-12 flex-shrink-0 items-center gap-2.5 border-b border-border px-4">
           <Search className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -163,7 +163,7 @@ const PaletteDialog: React.FC<Omit<CommandPaletteProps, 'open'>> = ({ onClose, i
             aria-autocomplete="list"
             spellCheck={false}
             autoComplete="off"
-            className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            className="h-full min-w-0 flex-1 bg-transparent text-body text-foreground outline-none placeholder:text-muted-foreground"
           />
           <Kbd className="hidden sm:inline-flex">Esc</Kbd>
         </div>
@@ -171,13 +171,13 @@ const PaletteDialog: React.FC<Omit<CommandPaletteProps, 'open'>> = ({ onClose, i
         <div ref={listRef} id={listboxId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {flat.length === 0 ? (
             <div className="flex flex-col items-center gap-1 px-4 py-10 text-center">
-              <p className="text-sm text-foreground">No results for “{query.trim()}”</p>
+              <p className="text-body text-foreground">No results for “{query.trim()}”</p>
               <p className="text-xs text-muted-foreground">Try a request name, a URL fragment, or a command like “import”.</p>
             </div>
           ) : (
             groups.map((group) => (
               <div key={group.name} role="group" aria-labelledby={`${baseId}-g-${group.name}`} className="mb-1 last:mb-0">
-                <div id={`${baseId}-g-${group.name}`} className="px-2.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div id={`${baseId}-g-${group.name}`} className="px-2.5 pb-1 pt-2 text-meta font-medium uppercase tracking-wide text-muted-foreground">
                   {group.name}
                 </div>
                 {group.items.map((item) => {
@@ -194,7 +194,7 @@ const PaletteDialog: React.FC<Omit<CommandPaletteProps, 'open'>> = ({ onClose, i
                       onMouseMove={() => !active && setActiveIndex(i)}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => run(item)}
-                      className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] ${
+                      className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-body ${
                         active ? 'bg-accent text-foreground' : 'text-foreground/90'
                       }`}
                     >
@@ -217,7 +217,7 @@ const PaletteDialog: React.FC<Omit<CommandPaletteProps, 'open'>> = ({ onClose, i
           )}
         </div>
 
-        <div className="hidden h-9 flex-shrink-0 items-center gap-4 border-t border-border bg-card/50 px-4 text-[11px] text-muted-foreground sm:flex">
+        <div className="hidden h-9 flex-shrink-0 items-center gap-4 border-t border-border bg-card/50 px-4 text-meta text-muted-foreground sm:flex">
           <span className="flex items-center gap-1">
             <Kbd>
               <ArrowUp className="h-3 w-3" />

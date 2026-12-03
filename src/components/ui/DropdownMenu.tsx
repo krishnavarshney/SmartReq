@@ -72,7 +72,7 @@ export const DropdownMenuContent = React.forwardRef<HTMLDivElement, React.HTMLAt
   ({ children, className = '', ...props }, ref) => {
     const { isOpen, setIsOpen, triggerRef } = useDropdownMenu();
     const contentRef = useRef<HTMLDivElement>(null);
-    const [position, setPosition] = useState({ top: 0, left: 0, minWidth: 0 });
+    const [position, setPosition] = useState({ top: 0, left: 0, minWidth: 0, origin: 'top right' });
 
     useLayoutEffect(() => {
       if (isOpen && triggerRef.current && contentRef.current) {
@@ -88,7 +88,7 @@ export const DropdownMenuContent = React.forwardRef<HTMLDivElement, React.HTMLAt
             left = 8;
         }
 
-        setPosition({ top, left, minWidth: triggerRect.width });
+        setPosition({ top, left, minWidth: triggerRect.width, origin: `${top < triggerRect.top ? 'bottom' : 'top'} right` });
       }
     }, [isOpen, triggerRef]);
 
@@ -129,8 +129,8 @@ export const DropdownMenuContent = React.forwardRef<HTMLDivElement, React.HTMLAt
         ref={contentRef}
         role="menu"
         onKeyDown={onKeyDown}
-        style={{ top: `${position.top}px`, left: `${position.left}px`, minWidth: `${Math.max(position.minWidth, 160)}px` }}
-        className={`fixed bg-popover text-popover-foreground border border-border rounded-lg shadow-popover z-[60] p-1 animate-scale-in ${className}`}
+        style={{ top: `${position.top}px`, left: `${position.left}px`, minWidth: `${Math.max(position.minWidth, 160)}px`, transformOrigin: position.origin }}
+        className={`fixed bg-popover text-popover-foreground border border-border rounded-lg shadow-popover z-[60] p-1 animate-popover-in ${className}`}
         {...props}
       >
         {children}
@@ -155,7 +155,7 @@ export const DropdownMenuItem = React.forwardRef<HTMLButtonElement, React.Button
           setIsOpen(false);
           triggerRef.current?.focus();
         }}
-        className={`w-full text-left flex items-center gap-2 rounded-md px-2 h-8 text-[13px] outline-none cursor-pointer hover:bg-accent focus-visible:bg-accent disabled:opacity-40 disabled:pointer-events-none [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-muted-foreground ${destructive ? 'text-destructive-text hover:bg-destructive-bg [&_svg]:!text-destructive-text' : ''} ${className}`}
+        className={`w-full text-left flex items-center gap-2 rounded-md px-2 h-8 text-body outline-none cursor-pointer hover:bg-accent focus-visible:bg-accent disabled:opacity-40 disabled:pointer-events-none [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-muted-foreground ${destructive ? 'text-destructive-text hover:bg-destructive-bg [&_svg]:!text-destructive-text' : ''} ${className}`}
       >
         {children}
       </button>
@@ -166,5 +166,5 @@ export const DropdownMenuItem = React.forwardRef<HTMLButtonElement, React.Button
 export const DropdownMenuSeparator: React.FC = () => <div role="separator" className="-mx-1 my-1 h-px bg-border" />;
 
 export const DropdownMenuLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{children}</div>
+  <div className="px-2 pb-1 pt-1.5 text-meta font-medium uppercase tracking-wide text-muted-foreground">{children}</div>
 );

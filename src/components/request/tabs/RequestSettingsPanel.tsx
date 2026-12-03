@@ -12,7 +12,7 @@ interface RequestSettingsPanelProps {
 const Row: React.FC<{ title: string; description: React.ReactNode; htmlFor?: string; children: React.ReactNode }> = ({ title, description, htmlFor, children }) => (
   <div className="flex items-start justify-between gap-6 py-3">
     <div className="min-w-0">
-      <label htmlFor={htmlFor} className="text-[13px] font-medium text-foreground">
+      <label htmlFor={htmlFor} className="text-body font-medium text-foreground">
         {title}
       </label>
       <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>

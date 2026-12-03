@@ -42,7 +42,7 @@ const Field: React.FC<{ label: string; htmlFor?: string; hint?: React.ReactNode;
     </label>
     <div className="min-w-0">
       {children}
-      {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
+      {hint && <p className="mt-1 text-meta text-muted-foreground">{hint}</p>}
     </div>
   </div>
 );
@@ -115,7 +115,7 @@ const JwtSummary: React.FC<{ token: string }> = ({ token }) => {
           </span>
         )}
       </div>
-      <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] text-muted-foreground">{JSON.stringify(decoded.payload, null, 2)}</pre>
+      <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-meta text-muted-foreground">{JSON.stringify(decoded.payload, null, 2)}</pre>
     </div>
   );
 };

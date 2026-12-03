@@ -42,7 +42,7 @@ const filterNodes = <T extends RequestNode | Collection>(nodes: T[], q: string):
 
 const PanelHeader: React.FC<{ title: string; children?: React.ReactNode }> = ({ title, children }) => (
   <div className="flex h-10 flex-shrink-0 items-center justify-between gap-2 border-b border-border pl-3 pr-1.5">
-    <h2 className="truncate text-[13px] font-semibold text-foreground">{title}</h2>
+    <h2 className="truncate text-body font-semibold text-foreground">{title}</h2>
     <div className="flex items-center gap-0.5">{children}</div>
   </div>
 );

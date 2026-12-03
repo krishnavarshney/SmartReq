@@ -234,7 +234,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
                 <FileJson className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-foreground">{file.name}</p>
+                <p className="truncate text-body font-medium text-foreground">{file.name}</p>
                 <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                   <Badge tone={fileFormat === 'unknown' || fileFormat === 'curl' ? 'warning' : 'primary'}>{FORMAT_LABEL[fileFormat]}</Badge>
                   {Math.max(1, Math.round(file.text.length / 1024))} KB
@@ -263,7 +263,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
               }`}
             >
               <UploadCloud className="h-6 w-6 text-muted-foreground" />
-              <span className="text-[13px] text-foreground">
+              <span className="text-body text-foreground">
                 <span className="font-medium text-primary">Choose a file</span> or drop it here
               </span>
               <span className="text-xs text-muted-foreground">OpenAPI / Swagger (.json, .yaml) or Postman collection (.json)</span>
@@ -302,7 +302,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
       </Tabs>
 
       {error && (
-        <div role="alert" className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive-bg px-3 py-2 text-[13px] text-destructive-text">
+        <div role="alert" className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive-bg px-3 py-2 text-body text-destructive-text">
           <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>

@@ -10,9 +10,9 @@ interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, '
 }
 
 const SIZES: Record<InputSize, string> = {
-  sm: 'h-7 px-2 text-xs',
-  md: 'h-8 px-2.5 text-sm',
-  lg: 'h-10 px-3 text-sm',
+  sm: 'h-7 px-2 text-xs touch:h-10',
+  md: 'h-8 px-2.5 text-body touch:h-10',
+  lg: 'h-10 px-3 text-body touch:h-11',
 };
 
 export const inputBaseClass =

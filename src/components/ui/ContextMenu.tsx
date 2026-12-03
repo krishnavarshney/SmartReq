@@ -66,7 +66,10 @@ export const ContextMenuContent = React.forwardRef<HTMLDivElement, React.HTMLAtt
       const { innerWidth, innerHeight } = window;
       const left = Math.max(8, Math.min(position.left, innerWidth - menu.offsetWidth - 8));
       const top = Math.max(8, Math.min(position.top, innerHeight - menu.offsetHeight - 8));
-      setStyle({ top: `${top}px`, left: `${left}px` });
+      // Grow from the click point; flip the origin when the menu was pushed to the other side.
+      const originX = left < position.left ? 'right' : 'left';
+      const originY = top < position.top ? 'bottom' : 'top';
+      setStyle({ top: `${top}px`, left: `${left}px`, transformOrigin: `${originY} ${originX}` });
     }, [isOpen, position]);
 
     useEffect(() => {
@@ -125,7 +128,7 @@ export const ContextMenuContent = React.forwardRef<HTMLDivElement, React.HTMLAtt
         role="menu"
         onKeyDown={onKeyDown}
         onContextMenu={(e) => e.preventDefault()}
-        className={`fixed z-[60] min-w-[180px] rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover animate-scale-in ${className}`}
+        className={`fixed z-[60] min-w-[180px] rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover animate-popover-in ${className}`}
         {...props}
       >
         {children}
@@ -150,12 +153,12 @@ export const ContextMenuItem = React.forwardRef<HTMLButtonElement, React.ButtonH
           returnFocusRef.current?.focus?.({ preventScroll: true });
           onClick?.(e);
         }}
-        className={`flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[13px] outline-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-40 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:flex-shrink-0 ${
+        className={`flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-body outline-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-40 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:flex-shrink-0 ${
           destructive ? 'text-destructive-text hover:bg-destructive-bg focus-visible:bg-destructive-bg' : '[&_svg]:text-muted-foreground'
         } ${className}`}
       >
         {children}
-        {shortcut && <span className="ml-auto pl-4 text-[11px] text-muted-foreground">{shortcut}</span>}
+        {shortcut && <span className="ml-auto pl-4 text-meta text-muted-foreground">{shortcut}</span>}
       </button>
     );
   }

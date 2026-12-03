@@ -33,6 +33,12 @@ export default defineConfig({
       },
       output: {
         manualChunks(id) {
+          // Rollup's CommonJS interop helpers and the Node polyfills are shared by
+          // several lazy chunks; left alone they land in whichever chunk used them
+          // first (curl), which then gets pulled into the initial load.
+          if (id.includes('commonjsHelpers') || /node_modules\/(vite-plugin-node-polyfills|buffer|process|path-browserify|base64-js|ieee754)\//.test(id)) {
+            return 'shims';
+          }
           if (!id.includes('node_modules')) return undefined;
           for (const [chunk, pkgs] of Object.entries(VENDOR_CHUNKS)) {
             if (pkgs.some((p) => id.includes(`/node_modules/${p}/`))) return chunk;

@@ -24,7 +24,7 @@ const STATE_LABEL: Record<BulkRunState, string> = {
 
 const STATE_DOT: Record<BulkRunState, string> = {
   idle: 'bg-muted-foreground',
-  running: 'bg-primary animate-pulse',
+  running: 'bg-info animate-pulse',
   paused: 'bg-warning',
   finished: 'bg-success',
   stopped: 'bg-muted-foreground',

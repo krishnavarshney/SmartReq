@@ -292,7 +292,7 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
   return (
     <div ref={wrapperRef} className={`relative min-w-0 ${className}`}>
       <div className="relative h-full w-full overflow-hidden">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center overflow-hidden px-2.5 font-mono text-[13px]">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center overflow-hidden px-2.5 font-mono text-body">
           <span ref={mirrorRef} className="whitespace-pre text-foreground will-change-transform">
             {segments.map((seg, i) =>
               seg.kind === 'var' && seg.variable ? (
@@ -339,7 +339,7 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           aria-expanded={isOpen}
           aria-controls={isOpen ? listId : undefined}
           aria-activedescendant={isOpen && active >= 0 ? `${listId}-${active}` : undefined}
-          className={`relative block h-full w-full bg-transparent px-2.5 font-mono text-[13px] text-transparent caret-foreground outline-none selection:bg-primary/30 selection:text-transparent placeholder:font-sans placeholder:text-muted-foreground/70 ${inputClassName}`}
+          className={`relative block h-full w-full bg-transparent px-2.5 font-mono text-body text-transparent caret-foreground outline-none selection:bg-primary/30 selection:text-transparent placeholder:font-sans placeholder:text-muted-foreground/70 ${inputClassName}`}
           {...props}
         />
       </div>
@@ -352,7 +352,7 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
           className="fixed z-[70] max-h-72 overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover animate-fade-in"
         >
-          <div className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          <div className="px-2 pb-1 pt-1.5 text-meta font-medium uppercase tracking-wide text-muted-foreground">
             {menu?.kind === 'variable' ? 'Variables' : 'Recent URLs'}
           </div>
           {suggestions.map((s, i) => (
@@ -365,13 +365,13 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setActive(i)}
               onClick={() => apply(s)}
-              className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] ${i === active ? 'bg-accent text-accent-foreground' : ''}`}
+              className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body ${i === active ? 'bg-accent text-accent-foreground' : ''}`}
             >
               {s.type === 'variable' ? (
                 <>
                   <span className={`rounded-[3px] px-1 font-mono text-xs ${VARIABLE_TONE[s.source]}`}>{s.name}</span>
                   <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{s.detail}</span>
-                  <span className="flex-shrink-0 text-[11px] text-muted-foreground">{VARIABLE_SOURCE_LABEL[s.source]}</span>
+                  <span className="flex-shrink-0 text-meta text-muted-foreground">{VARIABLE_SOURCE_LABEL[s.source]}</span>
                 </>
               ) : (
                 <>
@@ -394,7 +394,7 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           >
             <div className="flex items-center gap-2">
               <span className="font-mono font-medium">{hovered.variable.name}</span>
-              <span className={`rounded px-1.5 py-px text-[10px] font-medium ${VARIABLE_TONE[hovered.variable.source]}`}>
+              <span className={`rounded px-1.5 py-px text-meta font-medium ${VARIABLE_TONE[hovered.variable.source]}`}>
                 {VARIABLE_SOURCE_LABEL[hovered.variable.source]}
               </span>
             </div>

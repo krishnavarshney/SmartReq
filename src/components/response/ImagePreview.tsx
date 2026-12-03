@@ -25,7 +25,7 @@ export const ImagePreview: React.FC<ImagePreviewProps> = ({ src, contentType, si
                 }}
             >
                 {failed ? (
-                    <p className="text-sm text-muted-foreground">The image data could not be decoded.</p>
+                    <p className="text-body text-muted-foreground">The image data could not be decoded.</p>
                 ) : (
                     <img
                         src={src}
@@ -37,7 +37,7 @@ export const ImagePreview: React.FC<ImagePreviewProps> = ({ src, contentType, si
                     />
                 )}
             </div>
-            <div className="flex h-7 flex-shrink-0 items-center gap-3 border-t border-border px-3 font-mono text-[11px] tabular-nums text-muted-foreground">
+            <div className="flex h-7 flex-shrink-0 items-center gap-3 border-t border-border px-3 font-mono text-meta tabular-nums text-muted-foreground">
                 <span>{mime || 'image'}</span>
                 {dims && <span>{dims.w} × {dims.h} px</span>}
                 {size ? <span>{formatBytes(size)}</span> : null}

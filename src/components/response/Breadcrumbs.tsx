@@ -43,7 +43,7 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ path, onPathClick, onR
           );
         })}
       </nav>
-      {trailing && <div className="flex flex-shrink-0 items-center gap-2 text-[11px] tabular-nums text-muted-foreground">{trailing}</div>}
+      {trailing && <div className="flex flex-shrink-0 items-center gap-2 text-meta tabular-nums text-muted-foreground">{trailing}</div>}
     </div>
   );
 };

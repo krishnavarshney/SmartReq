@@ -58,7 +58,7 @@ const CopyChip: React.FC<{ text: string; label?: React.ReactNode }> = ({ text, l
         });
       }}
       aria-label={`Copy ${text}`}
-      className="inline-flex max-w-full items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground hover:bg-accent focus-ring"
+      className="inline-flex max-w-full items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-meta text-foreground hover:bg-accent focus-ring"
     >
       <span className="truncate">{label ?? text}</span>
       {copied ? <Check className="h-3 w-3 flex-shrink-0 text-success-text" /> : <Copy className="h-3 w-3 flex-shrink-0 text-muted-foreground" />}
@@ -188,7 +188,7 @@ const ExtractEditor: React.FC<{
                   </IconButton>
                 </div>
                 {(value !== undefined || ranWithout || duplicates.has(ex.name.trim())) && (
-                  <p className="mt-1.5 truncate px-0.5 font-mono text-[11px]">
+                  <p className="mt-1.5 truncate px-0.5 font-mono text-meta">
                     {duplicates.has(ex.name.trim()) ? (
                       <span className="text-destructive-text">Another variable has this name; the later one wins.</span>
                     ) : value !== undefined ? (
@@ -439,7 +439,7 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
       <span
         aria-label={stepStatusLabel(stepRun.status)}
         className={`h-1.5 w-1.5 rounded-full ${
-          stepRun.status === 'passed' ? 'bg-success' : stepRun.status === 'failed' ? 'bg-destructive' : stepRun.status === 'running' ? 'bg-primary' : 'bg-muted-foreground'
+          stepRun.status === 'passed' ? 'bg-success' : stepRun.status === 'failed' ? 'bg-destructive' : stepRun.status === 'running' ? 'bg-info' : 'bg-muted-foreground'
         }`}
       />
     ) : undefined;
@@ -452,9 +452,9 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
             <ArrowLeft className="h-4 w-4" />
           </IconButton>
         )}
-        <span className="flex-shrink-0 pl-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Step {index + 1}</span>
+        <span className="flex-shrink-0 pl-1 text-meta font-medium uppercase tracking-wide text-muted-foreground">Step {index + 1}</span>
         {step.linked ? (
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground" title={step.name}>
+          <span className="min-w-0 flex-1 truncate text-body font-medium text-foreground" title={step.name}>
             {step.name}
           </span>
         ) : (
@@ -470,7 +470,7 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
                 (e.target as HTMLInputElement).blur();
               }
             }}
-            className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-[13px] font-medium text-foreground hover:border-input focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25"
+            className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-body font-medium text-foreground hover:border-input focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25"
           />
         )}
         {closeStyle === 'panel' && (

@@ -17,11 +17,11 @@ export const Checkbox: React.FC<CheckboxProps> = ({ checked, onCheckedChange, cl
     aria-checked={checked}
     disabled={disabled}
     onClick={() => onCheckedChange(!checked)}
-    className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-[4px] border transition-colors focus-ring disabled:opacity-40 ${
+    className={`relative flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-[4px] border transition-colors focus-ring disabled:opacity-40 before:absolute before:-inset-1.5 touch:before:-inset-3 ${
       checked ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background hover:border-muted-foreground'
     } ${className}`}
     {...props}
   >
-    <Check className={`h-3 w-3 transition-transform duration-150 ${checked ? 'scale-100' : 'scale-0'}`} strokeWidth={3} />
+    <Check className={`h-3 w-3 transition-[transform,opacity] duration-150 ease-out ${checked ? 'scale-100 opacity-100' : 'scale-90 opacity-0'}`} strokeWidth={3} />
   </button>
 );

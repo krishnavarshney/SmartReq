@@ -41,7 +41,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
               </span>
             ))
           ) : (
-            <span className="px-1.5 text-sm text-muted-foreground/70">{placeholder}</span>
+            <span className="px-1.5 text-body text-muted-foreground/70">{placeholder}</span>
           )}
         </div>
         <button
@@ -61,7 +61,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
         <div id={listId} role="listbox" aria-multiselectable="true" className="absolute top-full z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-popover animate-fade-in">
           {options.length > 0 ? (
             options.map((option) => (
-              <label key={option} role="option" aria-selected={selected.includes(option)} className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] hover:bg-accent">
+              <label key={option} role="option" aria-selected={selected.includes(option)} className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-body hover:bg-accent">
                 <Checkbox checked={selected.includes(option)} onCheckedChange={() => toggleOption(option)} />
                 <span className="font-mono text-xs">{option}</span>
               </label>

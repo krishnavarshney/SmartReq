@@ -121,11 +121,11 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({ value, children, badge
 
   let shape: string;
   if (vertical) {
-    shape = `h-8 w-full justify-start rounded-md px-2.5 ${isActive ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}`;
+    shape = `h-8 touch:h-10 w-full justify-start rounded-md px-2.5 ${isActive ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'}`;
   } else if (variant === 'pills') {
-    shape = `h-7 rounded-md px-2.5 ${isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`;
+    shape = `h-7 touch:h-9 rounded-md px-2.5 ${isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`;
   } else {
-    shape = `h-9 px-2.5 -mb-px ${isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`;
+    shape = `h-9 touch:h-10 px-2.5 -mb-px ${isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`;
   }
 
   return (
@@ -140,7 +140,7 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({ value, children, badge
       title={title}
       data-state={isActive ? 'active' : 'inactive'}
       onClick={() => onValueChange(value)}
-      className={`group relative flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-40 ${shape} ${className}`}
+      className={`group relative flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap text-body font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-40 ${shape} ${className}`}
     >
       {!vertical && variant === 'pills' && isActive && (
         <motion.span
@@ -160,10 +160,10 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({ value, children, badge
       <span className={`relative z-10 ${vertical ? 'flex-1 truncate text-left' : ''}`}>{children}</span>
       {showBadge &&
         (isNodeBadge ? (
-          <span className="relative z-10 text-[11px] font-medium">{badge}</span>
+          <span className="relative z-10 text-meta font-medium">{badge}</span>
         ) : (
           <span
-            className={`relative z-10 min-w-[18px] max-w-[80px] truncate rounded px-1 py-px text-center text-[10px] font-semibold tabular-nums ${
+            className={`relative z-10 min-w-[18px] max-w-[80px] truncate rounded px-1 py-px text-center text-meta font-semibold tabular-nums ${
               isActive ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'
             }`}
           >
@@ -193,7 +193,7 @@ export const TabsContent: React.FC<TabContentProps> = ({ value, children, classN
       id={`${context.baseId}-panel-${slug(value)}`}
       aria-labelledby={`${context.baseId}-tab-${slug(value)}`}
       hidden={!isActive}
-      className={`${className ?? 'h-full'} ${isActive ? 'animate-fade-in' : ''}`}
+      className={className ?? 'h-full'}
     >
       {children}
     </div>

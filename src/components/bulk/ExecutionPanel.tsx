@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { AlertTriangle, Ban, Download, Info, ListChecks, Maximize2, Minimize2, Pause, Play, RotateCcw, Search, Square } from 'lucide-react';
 import { BulkResult, BulkRunState, BulkSettings } from '../../types';
 import { Button, IconButton } from '../ui/Button';
@@ -17,7 +17,8 @@ import { useToast } from '../../context/ToastContext';
 import { formatBytes } from '../../utils/formatters';
 import { getStatusBadgeClass } from '../../utils/http-ui';
 import { ResultDetailModal } from './ResultDetailModal';
-import { SummaryDashboard } from './SummaryDashboard';
+// chart.js loads with the Summary tab, not with Bulk mode.
+const SummaryDashboard = lazy(() => import('./SummaryDashboard').then((m) => ({ default: m.SummaryDashboard })));
 import { StepBadge } from './DataInputPanel';
 import { collectColumns, computeStats, DataRow, downloadCsv, flattenResultsForExport, isSettled, VariableCheck } from './bulkUtils';
 import { RunClock } from './useRunClock';
@@ -155,7 +156,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = (props) => {
         cell: (r) =>
           isSettled(r) ? (
             r.response.status > 0 ? (
-              <span className={`inline-flex h-5 max-w-full items-center truncate rounded px-1.5 font-mono text-[11px] font-semibold tabular-nums ${getStatusBadgeClass(r.response.status)}`}>
+              <span className={`inline-flex h-5 max-w-full items-center truncate rounded px-1.5 font-mono text-meta font-semibold tabular-nums ${getStatusBadgeClass(r.response.status)}`}>
                 {r.response.status} {r.response.statusText}
               </span>
             ) : (
@@ -319,7 +320,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = (props) => {
             className="!w-20 !pr-7 font-mono tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
             aria-describedby="bulk-settings-help"
           />
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">ms</span>
+          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-meta text-muted-foreground">ms</span>
         </div>
         <Tooltip
           content={
@@ -396,7 +397,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = (props) => {
         {!props.compactHeader && (
           <div className="flex items-center gap-2">
             <StepBadge n={3} />
-            <h2 className="text-[13px] font-semibold text-foreground">Run</h2>
+            <h2 className="text-body font-semibold text-foreground">Run</h2>
           </div>
         )}
         {runButtons}
@@ -464,7 +465,9 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = (props) => {
           )}
         </TabsContent>
         <TabsContent value="summary" className="min-h-0 flex-1 overflow-auto">
-          <SummaryDashboard results={results} clock={clock} runState={runState} />
+          <Suspense fallback={null}>
+            <SummaryDashboard results={results} clock={clock} runState={runState} />
+          </Suspense>
         </TabsContent>
       </Tabs>
 

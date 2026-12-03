@@ -11,6 +11,14 @@ const ICONS: Record<ToastMessage['type'], { icon: React.ReactNode; className: st
 
 const Toast: React.FC<{ toast: ToastMessage; onDismiss: (id: number) => void }> = ({ toast, onDismiss }) => {
   const [paused, setPaused] = useState(false);
+  // Enter via a transition (not keyframes) so a toast dismissed mid-entrance
+  // reverses smoothly from where it is instead of restarting.
+  const [entered, setEntered] = useState(false);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setEntered(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const shown = entered && !toast.closing;
   const remaining = useRef(toast.duration ?? 0);
   const startedAt = useRef(0);
 
@@ -33,14 +41,14 @@ const Toast: React.FC<{ toast: ToastMessage; onDismiss: (id: number) => void }> 
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className={`pointer-events-auto flex w-full items-start gap-2.5 rounded-lg border border-border bg-popover py-2.5 pl-3 pr-2 text-popover-foreground shadow-popover transition-[opacity,transform] duration-150 ${
-        toast.closing ? 'opacity-0' : 'animate-slide-up-and-fade'
+      className={`pointer-events-auto flex w-full items-start gap-2.5 rounded-lg border border-border bg-popover py-2.5 pl-3 pr-2 text-popover-foreground shadow-popover transition-[opacity,transform] duration-[400ms] ease-[ease] motion-reduce:translate-y-0 ${
+        shown ? 'translate-y-0 opacity-100' : '-translate-y-2 opacity-0 sm:translate-y-2'
       }`}
     >
       <span className={`mt-px flex-shrink-0 [&_svg]:h-4 [&_svg]:w-4 ${meta.className}`} aria-hidden="true">
         {meta.icon}
       </span>
-      <p className="min-w-0 flex-1 break-words text-[13px] leading-5 text-foreground">
+      <p className="min-w-0 flex-1 break-words text-body leading-5 text-foreground">
         <span className="sr-only">{meta.label}: </span>
         {toast.message}
       </p>

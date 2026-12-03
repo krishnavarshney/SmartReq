@@ -90,7 +90,7 @@ export const SelectTrigger = React.forwardRef<HTMLButtonElement, React.ButtonHTM
             setIsOpen(true);
           }
         }}
-        className={`flex h-8 min-w-0 items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2.5 text-sm text-foreground transition-colors hover:bg-accent/50 focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50 ${className}`}
+        className={`flex h-8 touch:h-10 min-w-0 items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2.5 text-body text-foreground transition-colors hover:bg-accent/50 focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50 ${className}`}
         {...props}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2 truncate text-left">{children}</span>
@@ -114,7 +114,7 @@ export const SelectContent = React.forwardRef<HTMLDivElement, React.HTMLAttribut
   ({ children, className = '', ...props }, _ref) => {
     const { isOpen, setIsOpen, triggerRef, listId, selectedValue } = useSelect();
     const contentRef = useRef<HTMLDivElement>(null);
-    const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(null);
+    const [position, setPosition] = useState<{ top: number; left: number; width: number; origin: string } | null>(null);
     const [active, setActive] = useState(-1);
 
     const options = () => Array.from(contentRef.current?.querySelectorAll<HTMLElement>('[role="option"]:not([aria-disabled="true"])') ?? []);
@@ -131,7 +131,7 @@ export const SelectContent = React.forwardRef<HTMLDivElement, React.HTMLAttribut
       let top = t.bottom + 4;
       if (top + c.height > window.innerHeight - 8 && t.top > c.height + 8) top = t.top - c.height - 4;
       const left = Math.max(8, Math.min(t.left, window.innerWidth - width - 8));
-      setPosition({ top, left, width });
+      setPosition({ top, left, width, origin: top < t.top ? 'bottom left' : 'top left' });
       const opts = options();
       const idx = opts.findIndex((o) => o.dataset.value === selectedValue);
       setActive(idx >= 0 ? idx : 0);
@@ -203,8 +203,8 @@ export const SelectContent = React.forwardRef<HTMLDivElement, React.HTMLAttribut
           const el = (e.target as HTMLElement).closest('[role="option"]');
           if (el) setActive(options().indexOf(el as HTMLElement));
         }}
-        style={position ? { top: position.top, left: position.left, minWidth: position.width } : { top: -9999, left: -9999, visibility: 'hidden' }}
-        className={`fixed z-[60] max-h-72 overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover outline-none animate-scale-in ${className}`}
+        style={position ? { top: position.top, left: position.left, minWidth: position.width, transformOrigin: position.origin } : { top: -9999, left: -9999, visibility: 'hidden' }}
+        className={`fixed z-[60] max-h-72 overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover outline-none animate-popover-in ${className}`}
         {...props}
       >
         <ActiveIndexContext.Provider value={active}>{children}</ActiveIndexContext.Provider>
@@ -246,7 +246,7 @@ export const SelectItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<
         data-value={value}
         data-state={isSelected ? 'checked' : 'unchecked'}
         onClick={() => !disabled && select(value)}
-        className={`relative flex w-full cursor-pointer select-none items-center gap-2 rounded-md py-1.5 pl-7 pr-2 text-sm outline-none ${
+        className={`relative flex w-full cursor-pointer select-none items-center gap-2 rounded-md py-1.5 pl-7 pr-2 text-body outline-none ${
           isActive ? 'bg-accent text-accent-foreground' : ''
         } ${disabled ? 'pointer-events-none opacity-40' : ''} ${className}`}
         {...props}

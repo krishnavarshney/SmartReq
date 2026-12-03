@@ -241,7 +241,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
       {!compactHeader && (
         <>
           <StepBadge n={1} />
-          <h2 className="text-[13px] font-semibold text-foreground">Data</h2>
+          <h2 className="text-body font-semibold text-foreground">Data</h2>
         </>
       )}
       {data.length > 0 && (
@@ -384,11 +384,11 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
 
   const emptyView = (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto p-6 text-center">
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-muted/60 text-muted-foreground">
-        <Table2 className="h-5 w-5" />
-      </div>
       <div>
-        <h3 className="text-[13px] font-semibold text-foreground">Add rows to drive the run</h3>
+        <h3 className="flex items-center justify-center gap-2 text-body font-medium text-foreground">
+          <Table2 className="h-4 w-4 text-muted-foreground" />
+          Add rows to drive the run
+        </h3>
         <p className="mx-auto mt-1 max-w-xs text-xs text-muted-foreground">
           Each row sends one request. Column names become <span className="font-mono text-foreground">{'{{variables}}'}</span> in the template.
         </p>
@@ -411,13 +411,13 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
           <Plus className="h-3.5 w-3.5" /> {templateColumns.length ? `Grid from ${templateColumns.length} variable${templateColumns.length === 1 ? '' : 's'}` : 'Blank grid'}
         </Button>
       </div>
-      <p className="text-[11px] text-muted-foreground">or drop a .csv / .json file here</p>
+      <p className="text-meta text-muted-foreground">or drop a .csv / .json file here</p>
     </div>
   );
 
   const gridView = (
     <div ref={setGridRef} className="relative min-h-0 flex-1 overflow-auto">
-      <table className="table-fixed border-separate border-spacing-0 text-[13px]" style={{ width: Math.max(tableWidth, 0), minWidth: '100%' }} aria-label="Data rows">
+      <table className="table-fixed border-separate border-spacing-0 text-body" style={{ width: Math.max(tableWidth, 0), minWidth: '100%' }} aria-label="Data rows">
         <colgroup>
           <col style={{ width: INDEX_WIDTH }} />
           {columns.map((c) => (
@@ -427,7 +427,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
         </colgroup>
         <thead className="sticky top-0 z-10">
           <tr>
-            <th scope="col" className="h-8 border-b border-r border-border bg-card px-2 text-right text-[11px] font-medium text-muted-foreground">
+            <th scope="col" className="h-8 border-b border-r border-border bg-card px-2 text-right text-meta font-medium text-muted-foreground">
               #
             </th>
             {columns.map((column, ci) => {
@@ -538,7 +538,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
             const rowIndex = start + i;
             return (
               <tr key={rowIndex} className="group" style={{ height: ROW_HEIGHT }}>
-                <td className="border-b border-r border-border/60 px-2 text-right font-mono text-[11px] tabular-nums text-muted-foreground">{rowIndex + 1}</td>
+                <td className="border-b border-r border-border/60 px-2 text-right font-mono text-meta tabular-nums text-muted-foreground">{rowIndex + 1}</td>
                 {columns.map((column, ci) => (
                   <td key={column} className="border-b border-r border-border/60 p-0">
                     <input
@@ -612,14 +612,14 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
 
   const variableStrip = variableCheck && variableCheck.variables.length > 0 && mode === 'grid' && (
     <div className="flex flex-shrink-0 flex-wrap items-center gap-1.5 border-t border-border px-3 py-2">
-      <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Variables</span>
+      <span className="mr-1 text-meta font-medium uppercase tracking-wide text-muted-foreground">Variables</span>
       {variableCheck.fromData.map((v) => {
         const empties = variableCheck.emptyCounts.get(v.key);
         return (
           <Tooltip key={v.key} content={empties ? `${empties} row${empties === 1 ? ' has' : 's have'} an empty ${v.name}` : `From data column · used in ${v.locations.join(', ')}`}>
             <span
               tabIndex={0}
-              className={`inline-flex h-6 items-center gap-1 rounded-md px-1.5 font-mono text-[11px] focus-ring ${
+              className={`inline-flex h-6 items-center gap-1 rounded-md px-1.5 font-mono text-meta focus-ring ${
                 empties ? 'bg-warning-bg text-warning-text' : 'bg-success-bg text-success-text'
               }`}
             >
@@ -631,7 +631,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
       })}
       {variableCheck.fromGlobals.map((v) => (
         <Tooltip key={v.key} content="Resolved from globals / environment (same for every row)">
-          <span tabIndex={0} className="inline-flex h-6 items-center gap-1 rounded-md bg-info-bg px-1.5 font-mono text-[11px] text-info-text focus-ring">
+          <span tabIndex={0} className="inline-flex h-6 items-center gap-1 rounded-md bg-info-bg px-1.5 font-mono text-meta text-info-text focus-ring">
             <Globe className="h-3 w-3" />
             {v.name}
           </span>
@@ -642,7 +642,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
           <button
             type="button"
             onClick={() => addColumns([v.name])}
-            className="inline-flex h-6 items-center gap-1 rounded-md bg-destructive-bg px-1.5 font-mono text-[11px] text-destructive-text hover:ring-1 hover:ring-destructive/40 focus-ring"
+            className="inline-flex h-6 items-center gap-1 rounded-md bg-destructive-bg px-1.5 font-mono text-meta text-destructive-text hover:ring-1 hover:ring-destructive/40 focus-ring"
           >
             <Plus className="h-3 w-3" />
             {v.name}
@@ -675,7 +675,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
         <div className="pointer-events-none absolute inset-0 z-20 m-2 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/85 animate-fade-in">
           <div className="flex flex-col items-center gap-1 text-center">
             <Upload className="h-5 w-5 text-primary" />
-            <p className="text-[13px] font-medium text-foreground">Drop to import</p>
+            <p className="text-body font-medium text-foreground">Drop to import</p>
             <p className="text-xs text-muted-foreground">CSV, TSV or JSON · replaces current rows</p>
           </div>
         </div>
@@ -712,7 +712,7 @@ export const DataInputPanel: React.FC<DataInputPanelProps> = ({ data, onDataChan
 export const StepBadge: React.FC<{ n: number; done?: boolean }> = ({ n, done }) => (
   <span
     aria-hidden="true"
-    className={`flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums ${
+    className={`flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full text-meta font-semibold tabular-nums ${
       done ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground ring-1 ring-inset ring-border'
     }`}
   >

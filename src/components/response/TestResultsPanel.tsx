@@ -20,7 +20,7 @@ export const TestResultsPanel: React.FC<TestResultsPanelProps> = ({ results, onG
                 message={
                     <>
                         Add assertions in the request's Tests tab, for example{' '}
-                        <code className="rounded bg-muted px-1 font-mono text-[12px] text-foreground">pm.response.to.have.status(200)</code>. They run after every
+                        <code className="rounded bg-muted px-1 font-mono text-xs text-foreground">pm.response.to.have.status(200)</code>. They run after every
                         send and their results show up here.
                     </>
                 }
@@ -43,7 +43,7 @@ export const TestResultsPanel: React.FC<TestResultsPanelProps> = ({ results, onG
     return (
         <div className="h-full min-h-0 overflow-auto p-3">
             <div className="mb-3 rounded-lg border border-border p-3">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body">
                     <span className="font-semibold text-foreground">
                         {failed === 0 ? 'All tests passed' : `${failed} of ${results.length} test${results.length === 1 ? '' : 's'} failed`}
                     </span>
@@ -77,9 +77,9 @@ export const TestResultsPanel: React.FC<TestResultsPanelProps> = ({ results, onG
                             ) : (
                                 <XCircle className="mt-px h-4 w-4 flex-shrink-0 text-destructive-text" aria-label="Failed" />
                             )}
-                            <span className="min-w-0 flex-1 break-words text-[13px] text-foreground">{r.name}</span>
+                            <span className="min-w-0 flex-1 break-words text-body text-foreground">{r.name}</span>
                             <span
-                                className={`flex-shrink-0 rounded px-1.5 text-[10px] font-semibold uppercase leading-5 tracking-wide ${
+                                className={`flex-shrink-0 rounded px-1.5 text-meta font-semibold uppercase leading-5 tracking-wide ${
                                     r.passed ? 'bg-success-bg text-success-text' : 'bg-destructive-bg text-destructive-text'
                                 }`}
                             >

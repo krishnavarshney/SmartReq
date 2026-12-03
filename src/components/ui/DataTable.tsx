@@ -86,7 +86,7 @@ export function DataTable<T>({
 
   return (
     <div ref={containerRef} className="relative h-full min-h-0 overflow-auto">
-      <table className="w-full table-fixed border-separate border-spacing-0 text-[13px]" style={{ minWidth: totalWidth }} aria-label={ariaLabel} aria-rowcount={sorted.length + 1}>
+      <table className="w-full table-fixed border-separate border-spacing-0 text-body" style={{ minWidth: totalWidth }} aria-label={ariaLabel} aria-rowcount={sorted.length + 1}>
         <colgroup>
           {columns.map((c, i) => (
             // Last column absorbs extra width.
@@ -103,7 +103,7 @@ export function DataTable<T>({
                   key={col.key}
                   scope="col"
                   aria-sort={ariaSort}
-                  className={`h-8 border-b border-border bg-card px-0 text-[11px] font-medium uppercase tracking-wide text-muted-foreground ${alignClass(col.align)}`}
+                  className={`h-8 border-b border-border bg-card px-0 text-meta font-medium uppercase tracking-wide text-muted-foreground ${alignClass(col.align)}`}
                 >
                   {col.sortValue ? (
                     <button

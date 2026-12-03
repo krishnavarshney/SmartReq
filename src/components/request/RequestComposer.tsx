@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useMemo, useEffect, useCallback } from 'react';
 import { ApiRequest, TestResult, KeyValueItem } from '../../types';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../ui/Tabs';
 import { QueryParamsPanel } from './tabs/QueryParamsPanel';
@@ -11,7 +11,8 @@ import { BodyBuilderPanel } from './tabs/BodyBuilderPanel';
 import { IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { Code2 } from '../icons';
-import { CodeSnippetModal } from '../modals/CodeSnippetModal';
+// httpsnippet (~330 kB) loads only when the Code dialog opens.
+const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { PathVariablesPanel } from './tabs/PathVariablesPanel';
 import { extractPathVariableNames, extractVariableNames } from '../../utils/http-data';
 import { getBodyError } from '../../context/TabsContext';
@@ -201,7 +202,11 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
           </TabsContent>
         </div>
       </Tabs>
-      {isCodeModalOpen && <CodeSnippetModal request={request} onClose={() => setIsCodeModalOpen(false)} globals={variables} />}
+      {isCodeModalOpen && (
+        <Suspense fallback={null}>
+          <CodeSnippetModal request={request} onClose={() => setIsCodeModalOpen(false)} globals={variables} />
+        </Suspense>
+      )}
     </div>
   );
 };

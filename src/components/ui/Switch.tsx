@@ -29,7 +29,7 @@ export const Switch: React.FC<SwitchProps> = ({ checked, onCheckedChange, id, di
     >
       <span
         aria-hidden="true"
-        className={`pointer-events-none inline-block ${thumb} rounded-full bg-white shadow-sm transition-transform duration-150 ${checked ? shift : 'translate-x-0'}`}
+        className={`pointer-events-none inline-block ${thumb} rounded-full shadow-sm transition-transform duration-150 ease-out ${checked ? `${shift} bg-primary-foreground` : 'translate-x-0 bg-white'}`}
       />
     </button>
   );

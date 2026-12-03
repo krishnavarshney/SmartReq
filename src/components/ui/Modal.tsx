@@ -139,11 +139,11 @@ export const Modal: React.FC<ModalProps> = ({
             <div className="flex items-start gap-3 px-5 pt-4 pb-3 border-b border-border flex-shrink-0">
               {icon && <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-primary [&_svg]:h-4 [&_svg]:w-4">{icon}</div>}
               <div className="min-w-0 flex-1">
-                <h2 id={titleId} className="text-[15px] font-semibold leading-6 text-foreground">
+                <h2 id={titleId} className="text-title font-semibold leading-6 text-foreground">
                   {title}
                 </h2>
                 {description && (
-                  <p id={descId} className="mt-0.5 text-[13px] text-muted-foreground">
+                  <p id={descId} className="mt-0.5 text-body text-muted-foreground">
                     {description}
                   </p>
                 )}
@@ -202,12 +202,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onCancel,
 }) => (
   <Modal show={show} onClose={onCancel} size="sm" title={title}>
-    {description && <div className="text-sm text-muted-foreground">{description}</div>}
+    {description && <div className="text-body text-muted-foreground">{description}</div>}
     <div className="mt-5 flex justify-end gap-2">
       <button
         type="button"
         onClick={onCancel}
-        className="h-8 rounded-md border border-border bg-secondary px-3 text-sm font-medium text-secondary-foreground hover:bg-accent focus-ring"
+        className="h-8 rounded-md border border-border bg-secondary px-3 text-body font-medium text-secondary-foreground hover:bg-accent focus-ring"
       >
         {cancelLabel}
       </button>
@@ -215,7 +215,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         type="button"
         data-autofocus
         onClick={onConfirm}
-        className={`h-8 rounded-md px-3 text-sm font-medium focus-ring ${
+        className={`h-8 rounded-md px-3 text-body font-medium focus-ring ${
           destructive ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'
         }`}
       >

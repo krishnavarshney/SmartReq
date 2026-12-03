@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
 import { ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex, SendHorizontal } from 'lucide-react';
 import { SingleRequestLog } from '../../types';
@@ -25,14 +25,17 @@ import { HeadersPanel } from './HeadersPanel';
 import { CookiesPanel } from './CookiesPanel';
 import { TestResultsPanel } from './TestResultsPanel';
 import { WaterfallPanel } from './WaterfallPanel';
-import { VisualizationPanel, findVisualizableData } from './VisualizationPanel';
+import { findVisualizableData } from './visualizable';
+
+// Heavy, occasionally used views load on first use (chart.js, diff, AI dialog).
+const VisualizationPanel = lazy(() => import('./VisualizationPanel').then((m) => ({ default: m.VisualizationPanel })));
+const ResponseDiffModal = lazy(() => import('../modals/ResponseDiffModal').then((m) => ({ default: m.ResponseDiffModal })));
+const AiResponseInsightsModal = lazy(() => import('../modals/AiResponseInsightsModal').then((m) => ({ default: m.AiResponseInsightsModal })));
 import { TimeMetrics } from './TimeMetrics';
 import { SizeMetrics } from './SizeMetrics';
 import { MetricPopover } from './MetricPopover';
 import { ResponsePanelSkeleton } from './ResponsePanelSkeleton';
 import { ResponseErrorView } from './ResponseErrorView';
-import { ResponseDiffModal } from '../modals/ResponseDiffModal';
-import { AiResponseInsightsModal } from '../modals/AiResponseInsightsModal';
 import {
   BodyKind,
   buildJsonLines,
@@ -298,7 +301,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
     return shell(
       <>
         <div className="flex h-10 flex-shrink-0 items-center border-b border-border px-3">
-          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Response</span>
+          <span className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Response</span>
         </div>
         <EmptyState
           icon={<SendHorizontal />}
@@ -384,7 +387,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
   );
 
   const modals = (
-    <>
+    <Suspense fallback={null}>
       {isDiffOpen && <ResponseDiffModal currentResponse={response} currentLogId={currentLog.id} currentTimestamp={currentLog.timestamp} history={otherHistory} onClose={() => setIsDiffOpen(false)} />}
       {isInsightsOpen && (
         <AiResponseInsightsModal
@@ -395,7 +398,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
           contentType={contentType}
         />
       )}
-    </>
+    </Suspense>
   );
 
   if (isNetworkError) {
@@ -426,7 +429,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
         />
       ) : null}
       {(!compact || formats.length <= 1) && (
-        <span className="ml-1.5 truncate font-mono text-[11px] text-muted-foreground" title={contentType || undefined}>
+        <span className="ml-1.5 truncate font-mono text-meta text-muted-foreground" title={contentType || undefined}>
           {typeLabel}
         </span>
       )}
@@ -510,7 +513,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
         />
         {debouncedSearch && (
           <span
-            className={`pointer-events-none absolute inset-y-0 right-2 flex items-center text-[11px] tabular-nums ${
+            className={`pointer-events-none absolute inset-y-0 right-2 flex items-center text-meta tabular-nums ${
               results.error || results.count === 0 ? 'text-destructive-text' : 'text-muted-foreground'
             }`}
             aria-live="polite"
@@ -628,7 +631,9 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
         </TabsContent>
         {visualizable && (
           <TabsContent value="visualize" className="min-h-0 flex-1">
-            <VisualizationPanel data={detected.json} />
+            <Suspense fallback={null}>
+              <VisualizationPanel data={detected.json} />
+            </Suspense>
           </TabsContent>
         )}
       </Tabs>

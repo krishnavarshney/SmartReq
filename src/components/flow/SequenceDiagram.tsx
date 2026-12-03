@@ -97,7 +97,7 @@ export const SequenceDiagram: React.FC<SequenceDiagramProps> = ({ steps, run, se
                 >
                   {/* Request arrow */}
                   <span className="absolute" style={{ left: `${left}%`, width: `${width}%`, top: 10 }}>
-                    <span className="flex items-center justify-center gap-1.5 px-2 font-mono text-[11px] leading-4">
+                    <span className="flex items-center justify-center gap-1.5 px-2 font-mono text-meta leading-4">
                       <span className="tabular-nums text-muted-foreground">{index + 1}.</span>
                       <span className={`font-semibold ${getMethodClass(method)}`}>{method}</span>
                       <span className="truncate text-foreground">{displayPath(url) || '/'}</span>
@@ -113,7 +113,7 @@ export const SequenceDiagram: React.FC<SequenceDiagramProps> = ({ steps, run, se
                   {/* Response arrow */}
                   <span className="absolute" style={{ left: `${left}%`, width: `${width}%`, top: 44 }}>
                     {status === 'running' ? (
-                      <span className="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+                      <span className="flex items-center justify-center gap-1.5 text-meta text-muted-foreground">
                         <Spinner className="h-3 w-3" /> waiting for response
                       </span>
                     ) : (
@@ -130,7 +130,7 @@ export const SequenceDiagram: React.FC<SequenceDiagramProps> = ({ steps, run, se
                             }`}
                           />
                         </span>
-                        <span className="mt-1 flex items-center justify-center gap-1.5 px-2 font-mono text-[11px] leading-4">
+                        <span className="mt-1 flex items-center justify-center gap-1.5 px-2 font-mono text-meta leading-4">
                           {res ? (
                             <>
                               <span className={`font-semibold ${getStatusTextClass(res.status)}`}>{res.status || 'ERR'}</span>

@@ -45,11 +45,11 @@ export const HeadersPanel: React.FC<HeadersPanelProps> = ({ headers, onHeadersCh
           type="button"
           onClick={() => setShowAuto((v) => !v)}
           aria-expanded={showAuto}
-          className="flex h-8 w-full items-center gap-1.5 px-2 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground focus-ring rounded-md"
+          className="flex h-8 w-full items-center gap-1.5 px-2 text-left text-meta font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground focus-ring rounded-md"
         >
           <ChevronRight className={`h-3.5 w-3.5 transition-transform duration-150 ${showAuto ? 'rotate-90' : ''}`} />
           Auto-generated
-          <span className="ml-1 rounded bg-muted px-1 py-px text-[10px] tabular-nums">{autoHeaders.length}</span>
+          <span className="ml-1 rounded bg-muted px-1 py-px text-meta tabular-nums">{autoHeaders.length}</span>
         </button>
         {showAuto && (
           <div className="border-t border-border">
@@ -65,7 +65,7 @@ export const HeadersPanel: React.FC<HeadersPanelProps> = ({ headers, onHeadersCh
                 </div>
               ))
             )}
-            <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
+            <p className="border-t border-border px-3 py-2 text-meta text-muted-foreground">
               Add a header with the same name above to override one. The browser also sets {BROWSER_HEADERS.join(', ')} itself.
             </p>
           </div>

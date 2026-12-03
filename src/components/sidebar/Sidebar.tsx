@@ -88,7 +88,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onLogClick, openRequestInTab, 
     return (
       <aside
         aria-hidden={!isSidebarOpen}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[min(340px,88vw)] bg-card shadow-popover transition-transform duration-200 ease-out ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[min(340px,88vw)] bg-card shadow-popover transition-transform duration-200 ease-out motion-reduce:transition-none ${
           isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
         // `inert` keeps the off-screen drawer out of the tab order.

@@ -38,7 +38,7 @@ const ActionRow: React.FC<{
       {icon}
     </span>
     <span className="min-w-0 flex-1">
-      <span className="block text-[13px] font-medium text-foreground">{title}</span>
+      <span className="block text-body font-medium text-foreground">{title}</span>
       <span className="block truncate text-xs text-muted-foreground">{description}</span>
     </span>
     {hint && <span className="hidden flex-shrink-0 items-center gap-1 sm:flex">{hint}</span>}
@@ -75,8 +75,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
         <div className="flex items-center gap-3">
           <Logo className="h-9 w-9" />
           <div className="min-w-0">
-            <h1 className="text-lg font-semibold tracking-tight text-foreground">Welcome to SmartReq</h1>
-            <p className="text-[13px] text-muted-foreground">Send a request, run it against a dataset, or chain it into a flow.</p>
+            <h1 className="text-display font-semibold tracking-tight text-foreground">Welcome to SmartReq</h1>
+            <p className="text-body text-muted-foreground">Send a request, run it against a dataset, or chain it into a flow.</p>
           </div>
         </div>
 
@@ -93,7 +93,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
               <>
                 <Kbd>{MOD_KEY}</Kbd>
                 <Kbd>Enter</Kbd>
-                <span className="ml-1 text-[11px] text-muted-foreground">to send</span>
+                <span className="ml-1 text-meta text-muted-foreground">to send</span>
               </>
             }
             onClick={onCreateRequest}
@@ -114,7 +114,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
         </section>
 
         <section aria-labelledby="welcome-modes" className="mt-6">
-          <h2 id="welcome-modes" className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          <h2 id="welcome-modes" className="mb-2 text-meta font-medium uppercase tracking-wide text-muted-foreground">
             Modes
           </h2>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -127,7 +127,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
               >
                 <span className="mt-0.5 text-primary [&_svg]:h-4 [&_svg]:w-4">{m.icon}</span>
                 <span className="min-w-0">
-                  <span className="block text-[13px] font-medium text-foreground">{m.label}</span>
+                  <span className="block text-body font-medium text-foreground">{m.label}</span>
                   <span className="block text-xs text-muted-foreground">{m.hint}</span>
                 </span>
               </button>
@@ -136,7 +136,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
         </section>
 
         <section aria-labelledby="welcome-keys" className="mt-6 hidden sm:block">
-          <h2 id="welcome-keys" className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          <h2 id="welcome-keys" className="mb-2 text-meta font-medium uppercase tracking-wide text-muted-foreground">
             Keyboard
           </h2>
           <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5">

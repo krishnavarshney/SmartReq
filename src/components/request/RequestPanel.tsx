@@ -105,7 +105,7 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
         {actions}
       </div>
       {resolved !== null && (
-        <div className="mt-1.5 flex min-w-0 items-center gap-1.5 pl-1 text-[11px] text-muted-foreground" title={resolved}>
+        <div className="mt-1.5 flex min-w-0 items-center gap-1.5 pl-1 text-meta text-muted-foreground" title={resolved}>
           <span className="flex-shrink-0">Resolves to</span>
           <span className="truncate font-mono text-foreground/80">{resolved || ' '}</span>
         </div>

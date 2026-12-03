@@ -32,7 +32,7 @@ interface FlowBuilderProps {
 
 const SyntaxHint: React.FC = () => (
   <div className="mx-auto mt-2 w-full max-w-md rounded-lg border border-border bg-card p-3 text-left text-xs text-muted-foreground">
-    <p className="mb-2 text-[11px] font-medium uppercase tracking-wide">Passing data between steps</p>
+    <p className="mb-2 text-meta font-medium uppercase tracking-wide">Passing data between steps</p>
     <ul className="space-y-1.5">
       <li>
         <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">{'{{userId}}'}</code> a variable extracted from an earlier step
@@ -129,8 +129,8 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                   className="min-w-0 flex-1 rounded text-left focus-ring after:absolute after:inset-0 after:content-['']"
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    {method && <span className={`w-9 flex-shrink-0 font-mono text-[11px] font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>}
-                    <span className="truncate text-[13px] font-medium text-foreground">{step.name}</span>
+                    {method && <span className={`w-9 flex-shrink-0 font-mono text-meta font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>}
+                    <span className="truncate text-body font-medium text-foreground">{step.name}</span>
                     {step.linked && (
                       <Link2 className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" aria-label="Linked to a saved request" />
                     )}
@@ -143,7 +143,7 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                       {node.extractions
                         .filter((e) => e.name.trim())
                         .map((e) => (
-                          <span key={e.id} className="inline-flex max-w-full items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                          <span key={e.id} className="inline-flex max-w-full items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-meta text-muted-foreground">
                             <span className="text-foreground">{e.name}</span>
                             {extracted[e.name] !== undefined ? (
                               <span className="truncate">= {extracted[e.name].length > 32 ? `${extracted[e.name].slice(0, 32)}…` : extracted[e.name]}</span>

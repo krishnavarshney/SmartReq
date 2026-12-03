@@ -1,5 +1,7 @@
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/600.css';
 
 @tailwind base;
 @tailwind components;
@@ -21,8 +23,8 @@
     --card-foreground: 240 5% 93%;
     --popover: 240 5% 11%;
     --popover-foreground: 240 5% 93%;
-    --primary: 258 88% 68%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 240 5% 94%;
+    --primary-foreground: 240 6% 8%;
     --secondary: 240 4% 15%;
     --secondary-foreground: 240 5% 90%;
     --muted: 240 4% 13%;
@@ -32,8 +34,8 @@
     --destructive: 0 72% 56%;
     --destructive-foreground: 0 0% 100%;
     --border: 240 4% 16.5%;
-    --input: 240 4% 20%;
-    --ring: 258 88% 68%;
+    --input: 240 4% 42%;
+    --ring: 212 92% 66%;
 
     --success: 152 62% 42%;
     --warning: 38 92% 52%;
@@ -70,7 +72,9 @@
     --motion-fast: 120ms;
     --motion-medium: 180ms;
     --motion-slow: 240ms;
-    --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* Strong ease-out for UI (Emil Kowalski's standard curve). */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-standard: var(--ease-out);
 
     /* Elevation */
     --shadow-color: 240 10% 2%;
@@ -84,7 +88,7 @@
     --card-foreground: 240 10% 8%;
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 8%;
-    --primary: 258 72% 54%;
+    --primary: 240 10% 10%;
     --primary-foreground: 0 0% 100%;
     --secondary: 240 6% 93%;
     --secondary-foreground: 240 10% 12%;
@@ -95,8 +99,8 @@
     --destructive: 0 72% 50%;
     --destructive-foreground: 0 0% 100%;
     --border: 240 6% 89%;
-    --input: 240 6% 84%;
-    --ring: 258 72% 54%;
+    --input: 240 6% 58%;
+    --ring: 212 85% 44%;
 
     --success: 152 70% 34%;
     --warning: 35 92% 44%;
@@ -110,8 +114,8 @@
     --destructive-text: hsl(0 72% 42%);
     --destructive-bg: hsl(0 72% 50% / 0.09);
 
-    --method-get: 152 70% 32%;
-    --method-post: 30 90% 40%;
+    --method-get: 152 70% 26%;
+    --method-post: 30 90% 32%;
     --method-put: 212 85% 44%;
     --method-patch: 270 60% 50%;
     --method-delete: 0 72% 46%;
@@ -141,9 +145,8 @@
     height: 100%;
   }
   body {
-    @apply bg-background text-foreground text-sm;
-    font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
-    font-feature-settings: 'cv11', 'ss01', 'ss03';
+    @apply bg-background text-foreground text-body;
+    font-family: 'IBM Plex Sans Variable', 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow: hidden;
@@ -152,10 +155,20 @@
   kbd,
   pre,
   samp {
-    font-family: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
   ::selection {
-    background: hsl(var(--primary) / 0.3);
+    background: hsl(var(--info) / 0.3);
   }
   :focus-visible {
     outline: 2px solid hsl(var(--ring));
@@ -200,7 +213,7 @@ mark.active-match {
 
 /* react-diff-view theming */
 .diff {
-  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 12px;
   width: 100%;
   border-collapse: collapse;
@@ -278,7 +291,7 @@ mark.active-match {
   animation: none;
 }
 ::view-transition-new(root) {
-  animation: 420ms var(--ease-standard) both circle-reveal-in;
+  animation: 300ms var(--ease-out) both circle-reveal-in;
 }
 
 @keyframes progress {
@@ -291,8 +304,13 @@ mark.active-match {
   to { opacity: 1; }
 }
 @keyframes scale-in {
-  from { opacity: 0; transform: translateY(2px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+/* Popovers grow out of their trigger: set transform-origin inline to the trigger side. */
+@keyframes popover-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
 }
 @keyframes slide-up-and-fade {
   from { opacity: 0; transform: translateY(4px); }
@@ -307,7 +325,10 @@ mark.active-match {
     animation: fade-in var(--motion-medium) var(--ease-standard) both;
   }
   .animate-scale-in {
-    animation: scale-in var(--motion-medium) var(--ease-standard) both;
+    animation: scale-in var(--motion-medium) var(--ease-out) both;
+  }
+  .animate-popover-in {
+    animation: popover-in 150ms var(--ease-out) both;
   }
   .animate-slide-up-and-fade {
     animation: slide-up-and-fade var(--motion-fast) var(--ease-standard) both;
@@ -348,14 +369,23 @@ mark.active-match {
   }
 }
 
+/*
+ * Reduced motion: keep state changes legible (fades, color, spinners, progress)
+ * and drop movement. A blanket 0.01ms kill froze loading spinners after one
+ * frame, which made in-flight requests look hung.
+ */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  .animate-scale-in,
+  .animate-popover-in,
+  .animate-slide-up-and-fade {
+    animation-name: fade-in;
+  }
+  .animate-pulse,
+  .animate-shimmer {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
   }
   ::view-transition-new(root) {
     animation: none;

@@ -103,7 +103,7 @@ export const SaveRequestModal: React.FC<SaveRequestModalProps> = ({ onClose, onS
           </span>
           {destinations.length === 0 ? (
             <div className="rounded-md border border-dashed border-border p-4">
-              <p className="mb-3 text-[13px] text-muted-foreground">You don't have any collections yet. Create one to save this request into.</p>
+              <p className="mb-3 text-body text-muted-foreground">You don't have any collections yet. Create one to save this request into.</p>
               <div className="flex gap-2">
                 <Input value={newCollectionName} onChange={(e) => setNewCollectionName(e.target.value)} aria-label="Collection name" />
                 <Button variant="secondary" onClick={createCollection} type="button">
@@ -141,7 +141,7 @@ export const SaveRequestModal: React.FC<SaveRequestModalProps> = ({ onClose, onS
                       if (name.trim()) onSave(name.trim(), d.id);
                     }}
                     style={{ paddingLeft: 8 + (filter ? 0 : d.depth * 16) }}
-                    className={`flex h-8 cursor-pointer items-center gap-2 rounded-md pr-2 text-[13px] ${
+                    className={`flex h-8 cursor-pointer items-center gap-2 rounded-md pr-2 text-body ${
                       d.id === parentId ? 'bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                     }`}
                   >

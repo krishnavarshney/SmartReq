@@ -239,7 +239,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                         onClick={() => update(item.id, { encode: item.encode === false })}
                         aria-pressed={item.encode !== false}
                         aria-label="URL-encode value"
-                        className={`h-7 flex-shrink-0 rounded-md px-1.5 font-mono text-[10px] font-semibold focus-ring ${
+                        className={`h-7 flex-shrink-0 rounded-md px-1.5 font-mono text-meta font-semibold focus-ring ${
                           item.encode !== false ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent'
                         }`}
                       >
@@ -249,7 +249,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                   )}
                 </div>
                 {warning && (
-                  <p className="flex items-center gap-1 text-[11px] text-warning-text">
+                  <p className="flex items-center gap-1 text-meta text-warning-text">
                     <AlertTriangle className="h-3 w-3" /> {warning}
                   </p>
                 )}
@@ -295,7 +295,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
 
   return (
     <div className="overflow-hidden rounded-md border border-border" role="table" aria-label={ariaLabel}>
-      <div role="row" className={`grid ${gridCols} h-8 items-center border-b border-border bg-muted/50 text-[11px] font-medium uppercase tracking-wide text-muted-foreground`}>
+      <div role="row" className={`grid ${gridCols} h-8 items-center border-b border-border bg-muted/50 text-meta font-medium uppercase tracking-wide text-muted-foreground`}>
         <span role="columnheader">
           <span className="sr-only">Enabled</span>
         </span>
@@ -362,7 +362,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                     onClick={() => set({ encode: item.encode === false })}
                     aria-pressed={item.encode !== false}
                     aria-label="URL-encode value"
-                    className={`h-6 rounded px-1 font-mono text-[10px] font-semibold focus-ring ${
+                    className={`h-6 rounded px-1 font-mono text-meta font-semibold focus-ring ${
                       item.encode !== false ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent'
                     }`}
                   >
