@@ -16,7 +16,7 @@ interface VariablePreviewInputProps extends Omit<React.InputHTMLAttributes<HTMLI
   onPasteCurl?: (command: string) => boolean | Promise<boolean>;
   /** Offer previously sent URLs while typing (default true). */
   showHistory?: boolean;
-  /** Extra classes for the text field itself (height, padding...). */
+  /** Typography/padding overrides. Applied to both the input and its highlight mirror so the caret stays aligned. */
   inputClassName?: string;
 }
 
@@ -292,7 +292,9 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
   return (
     <div ref={wrapperRef} className={`relative min-w-0 ${className}`}>
       <div className="relative h-full w-full overflow-hidden">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center overflow-hidden px-2.5 font-mono text-body">
+        {/* The mirror draws the visible text; the transparent input on top owns the caret. They must share
+            every class that affects glyph position (padding, font size), so inputClassName goes on both. */}
+        <div aria-hidden="true" data-vpi-mirror className={`pointer-events-none absolute inset-0 flex items-center overflow-hidden px-2.5 font-mono text-body ${inputClassName}`}>
           <span ref={mirrorRef} className="whitespace-pre text-foreground will-change-transform">
             {segments.map((seg, i) =>
               seg.kind === 'var' && seg.variable ? (
