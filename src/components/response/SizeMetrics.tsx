@@ -10,8 +10,8 @@ interface SizeMetricsProps {
 const Section: React.FC<{ title: string; size?: { headers: number; body: number; total: number } }> = ({ title, size }) => (
     <div className="space-y-1">
         <div className="flex items-baseline justify-between">
-            <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</span>
-            <span className="font-mono text-[13px] font-semibold tabular-nums text-foreground">{size ? formatBytes(size.total) : '—'}</span>
+            <span className="text-meta font-medium uppercase tracking-wide text-muted-foreground">{title}</span>
+            <span className="font-mono text-body font-semibold tabular-nums text-foreground">{size ? formatBytes(size.total) : '—'}</span>
         </div>
         {size && (
             <>
@@ -38,6 +38,6 @@ export const SizeMetrics: React.FC<SizeMetricsProps> = ({ requestSize, responseS
                 <Section title="Request" size={requestSize} />
             </>
         )}
-        <p className="text-[11px] leading-relaxed text-muted-foreground/80">Measured on the decoded body; transfer size over the wire may be smaller when compressed.</p>
+        <p className="text-meta leading-relaxed text-muted-foreground/80">Measured on the decoded body; transfer size over the wire may be smaller when compressed.</p>
     </div>
 );

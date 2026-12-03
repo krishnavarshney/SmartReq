@@ -34,8 +34,8 @@ export const JsonEditor: React.FC<JsonEditorProps> = ({ value, onChange, onValid
         />
       </div>
       {showError && (
-        <div role="alert" className="flex flex-shrink-0 items-start gap-2 border-t border-destructive/30 bg-destructive-bg px-3 py-1.5 font-mono text-xs text-destructive-text">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+        <div role="alert" className="flex shrink-0 items-start gap-2 border-t border-destructive/30 bg-destructive-bg px-3 py-1.5 font-mono text-xs text-destructive-text">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>
       )}

@@ -52,7 +52,7 @@ const NameInput: React.FC<{ initial?: string; placeholder?: string; onCommit: (n
           onCancel();
         }
       }}
-      className="h-6 min-w-0 flex-1 rounded border border-ring bg-background px-1.5 text-[13px] text-foreground outline-none ring-2 ring-ring/25 placeholder:text-muted-foreground/70"
+      className="h-6 min-w-0 flex-1 rounded border border-ring bg-background px-1.5 text-body text-foreground outline-hidden ring-2 ring-ring/25 placeholder:text-muted-foreground/70"
     />
   );
 };
@@ -111,7 +111,7 @@ export const EnvironmentsPanel: React.FC = () => {
   };
 
   const rowClass = (selected: boolean) =>
-    `group relative flex h-8 cursor-pointer items-center gap-2 rounded-md pl-2 pr-1 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+    `group relative flex h-8 cursor-pointer items-center gap-2 rounded-md pl-2 pr-1 text-body outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
       selected ? 'bg-accent text-foreground' : 'text-foreground/90 hover:bg-accent/60'
     }`;
 
@@ -131,8 +131,8 @@ export const EnvironmentsPanel: React.FC = () => {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-10 flex-shrink-0 items-center justify-between gap-2 border-b border-border pl-3 pr-1.5">
-        <h2 className="truncate text-[13px] font-semibold text-foreground">Environments</h2>
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border pl-3 pr-1.5">
+        <h2 className="truncate text-body font-semibold text-foreground">Environments</h2>
         <Tooltip content="New environment" side="bottom">
           <IconButton size="sm" aria-label="New environment" onClick={() => setIsCreating(true)}>
             <Plus className="h-4 w-4" />
@@ -141,7 +141,7 @@ export const EnvironmentsPanel: React.FC = () => {
       </div>
 
       {/* Environment list */}
-      <div className="max-h-[45%] flex-shrink-0 overflow-y-auto border-b border-border p-1.5" role="listbox" aria-label="Environments">
+      <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-border p-1.5" role="listbox" aria-label="Environments">
         <div
           data-env-row
           role="option"
@@ -151,9 +151,9 @@ export const EnvironmentsPanel: React.FC = () => {
           onKeyDown={(e) => onRowKey(e, GLOBALS)}
           className={rowClass(selectedId === GLOBALS)}
         >
-          <Earth className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+          <Earth className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">Globals</span>
-          <span className="px-1 text-[11px] tabular-nums text-muted-foreground">{countVars(globals)}</span>
+          <span className="px-1 text-meta tabular-nums text-muted-foreground">{countVars(globals)}</span>
         </div>
 
         {environments.length > 0 && <div className="mx-2 my-1 h-px bg-border" />}
@@ -184,7 +184,7 @@ export const EnvironmentsPanel: React.FC = () => {
                     e.stopPropagation();
                     setActiveEnvironmentId(isActive ? null : env.id);
                   }}
-                  className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full focus-ring"
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full focus-ring"
                 >
                   <span
                     className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors ${
@@ -211,7 +211,7 @@ export const EnvironmentsPanel: React.FC = () => {
               )}
               {renamingId !== env.id && (
                 <>
-                  <span className="px-1 text-[11px] tabular-nums text-muted-foreground group-hover:hidden group-has-[[aria-expanded=true]]:hidden">
+                  <span className="px-1 text-meta tabular-nums text-muted-foreground group-hover:hidden group-has-[[aria-expanded=true]]:hidden">
                     {countVars(env.variables)}
                   </span>
                   <span className="hidden group-hover:flex has-[[aria-expanded=true]]:flex" onClick={(e) => e.stopPropagation()}>
@@ -248,7 +248,7 @@ export const EnvironmentsPanel: React.FC = () => {
 
         {isCreating && (
           <div className="flex h-8 items-center gap-2 pl-2 pr-1">
-            <Globe className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+            <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
             <NameInput placeholder="e.g. Staging" onCommit={createEnv} onCancel={() => setIsCreating(false)} />
           </div>
         )}
@@ -265,8 +265,8 @@ export const EnvironmentsPanel: React.FC = () => {
 
       {/* Variable editor */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex h-10 flex-shrink-0 items-center gap-2 px-3">
-          <h3 className="min-w-0 flex-1 truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="flex h-10 shrink-0 items-center gap-2 px-3">
+          <h3 className="min-w-0 flex-1 truncate text-meta font-medium uppercase tracking-wide text-muted-foreground">
             {selectedEnv ? selectedEnv.name : 'Global variables'}
           </h3>
           {selectedEnv &&
@@ -285,11 +285,11 @@ export const EnvironmentsPanel: React.FC = () => {
             {selectedEnv ? (
               <>
                 Used when this environment is active. Values override globals with the same name. Reference them as{' '}
-                <code className="rounded bg-muted px-1 font-mono text-[11px] text-foreground">{'{{name}}'}</code>.
+                <code className="rounded bg-muted px-1 font-mono text-meta text-foreground">{'{{name}}'}</code>.
               </>
             ) : (
               <>
-                Available in every request as <code className="rounded bg-muted px-1 font-mono text-[11px] text-foreground">{'{{name}}'}</code>. An active
+                Available in every request as <code className="rounded bg-muted px-1 font-mono text-meta text-foreground">{'{{name}}'}</code>. An active
                 environment can override them.
               </>
             )}

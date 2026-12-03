@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MenuItemComponent } from './menu';
 import { Collection, Folder, RequestItem, RequestNode } from '../../types';
 import { ChevronRight, Copy, Trash2, FilePlus, FolderPlus, ExternalLink, FolderKanban } from '../icons';
 import { FolderClosed, FolderOpen, MoreHorizontal, Pencil, CopyPlus, Plus } from 'lucide-react';
@@ -104,7 +105,7 @@ const RenameInput: React.FC<{ initial: string; onCommit: (name: string) => void;
           onCancel();
         }
       }}
-      className="h-6 min-w-0 flex-1 rounded border border-ring bg-background px-1.5 text-[13px] text-foreground outline-none ring-2 ring-ring/25"
+      className="h-6 min-w-0 flex-1 rounded border border-ring bg-background px-1.5 text-body text-foreground outline-hidden ring-2 ring-ring/25"
     />
   );
 };
@@ -300,7 +301,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
 
   const renderMenu = (
     node: TreeNode,
-    Item: React.ComponentType<React.ButtonHTMLAttributes<HTMLButtonElement> & { destructive?: boolean }>,
+    Item: MenuItemComponent,
     Separator: React.ComponentType
   ) => (
     <>
@@ -322,7 +323,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
       )}
       <Item onClick={() => onStartEdit(node.id)}>
         <Pencil /> Rename
-        <span className="ml-auto pl-4 text-[11px] text-muted-foreground">F2</span>
+        <span className="ml-auto pl-4 text-meta text-muted-foreground">F2</span>
       </Item>
       {onDuplicateNode && (
         <Item onClick={() => onDuplicateNode(node.id)}>
@@ -405,7 +406,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
               if (!isEditing && node.type === 'request') onNodeDoubleClick(node);
             }}
             style={{ paddingLeft: 6 + level * 14 }}
-            className={`group relative flex h-8 flex-shrink-0 cursor-pointer md:h-7 select-none items-center gap-1.5 rounded-md pr-1 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+            className={`group relative flex h-8 shrink-0 cursor-pointer md:h-7 select-none items-center gap-1.5 rounded-md pr-1 text-body outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
               isDropInside
                 ? 'bg-primary/10 ring-1 ring-inset ring-primary'
                 : isActive
@@ -423,12 +424,12 @@ export const TreeView: React.FC<TreeViewProps> = ({
               />
             )}
             {isContainer ? (
-              <span className="flex w-[34px] flex-shrink-0 items-center gap-0.5 text-muted-foreground">
-                <ChevronRight className={`h-3.5 w-3.5 flex-shrink-0 transition-transform duration-150 ${expanded ? 'rotate-90' : ''}`} />
-                <ContainerIcon className={`h-4 w-4 flex-shrink-0 ${node.type === 'collection' ? 'text-primary' : ''}`} />
+              <span className="flex w-[34px] shrink-0 items-center gap-0.5 text-muted-foreground">
+                <ChevronRight className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${expanded ? 'rotate-90' : ''}`} />
+                <ContainerIcon className={`h-4 w-4 shrink-0 ${node.type === 'collection' ? 'text-primary' : ''}`} />
               </span>
             ) : (
-              <span className={`w-[34px] flex-shrink-0 pl-0.5 font-mono text-[10px] font-semibold tracking-tight ${getMethodClass(method)}`}>
+              <span className={`w-[34px] shrink-0 pl-0.5 font-mono text-meta font-semibold tracking-tight ${getMethodClass(method)}`}>
                 {getMethodShort(method)}
               </span>
             )}
@@ -451,13 +452,13 @@ export const TreeView: React.FC<TreeViewProps> = ({
               </span>
             )}
             {!isEditing && count !== null && (
-              <span className={`flex-shrink-0 px-1 text-[11px] tabular-nums text-muted-foreground ${editable ? 'group-hover:hidden group-focus-visible:hidden group-has-[[aria-expanded=true]]:hidden [@media(pointer:coarse)]:hidden' : ''}`}>
+              <span className={`shrink-0 px-1 text-meta tabular-nums text-muted-foreground ${editable ? 'group-hover:hidden group-focus-visible:hidden group-has-[[aria-expanded=true]]:hidden [@media(pointer:coarse)]:hidden' : ''}`}>
                 {count}
               </span>
             )}
             {editable && !isEditing && (
               <span
-                className="hidden flex-shrink-0 items-center group-hover:flex group-focus-visible:flex has-[[aria-expanded=true]]:flex [@media(pointer:coarse)]:flex"
+                className="hidden shrink-0 items-center group-hover:flex group-focus-visible:flex has-[[aria-expanded=true]]:flex [@media(pointer:coarse)]:flex"
                 onClick={(e) => e.stopPropagation()}
                 onDoubleClick={(e) => e.stopPropagation()}
               >
@@ -468,7 +469,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
                       tabIndex={-1}
                       aria-label={`New request in ${node.name}`}
                       onClick={() => onCreateNode('request', node.id)}
-                      className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground focus-ring"
+                      className="flex h-6 w-6 touch:h-9 touch:w-9 items-center justify-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground focus-ring"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
@@ -479,7 +480,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
                     <DropdownMenuTrigger
                       tabIndex={-1}
                       aria-label={`Actions for ${node.name}`}
-                      className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground focus-ring aria-expanded:bg-background/60 aria-expanded:text-foreground"
+                      className="flex h-6 w-6 touch:h-9 touch:w-9 items-center justify-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground focus-ring aria-expanded:bg-background/60 aria-expanded:text-foreground"
                     >
                       <MoreHorizontal className="h-3.5 w-3.5" />
                     </DropdownMenuTrigger>

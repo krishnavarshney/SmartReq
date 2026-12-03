@@ -230,11 +230,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
         <TabsContent value="file" className="flex flex-col gap-2">
           {file ? (
             <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-3">
-              <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground">
                 <FileJson className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-foreground">{file.name}</p>
+                <p className="truncate text-body font-medium text-foreground">{file.name}</p>
                 <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                   <Badge tone={fileFormat === 'unknown' || fileFormat === 'curl' ? 'warning' : 'primary'}>{FORMAT_LABEL[fileFormat]}</Badge>
                   {Math.max(1, Math.round(file.text.length / 1024))} KB
@@ -263,7 +263,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
               }`}
             >
               <UploadCloud className="h-6 w-6 text-muted-foreground" />
-              <span className="text-[13px] text-foreground">
+              <span className="text-body text-foreground">
                 <span className="font-medium text-primary">Choose a file</span> or drop it here
               </span>
               <span className="text-xs text-muted-foreground">OpenAPI / Swagger (.json, .yaml) or Postman collection (.json)</span>
@@ -302,8 +302,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
       </Tabs>
 
       {error && (
-        <div role="alert" className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive-bg px-3 py-2 text-[13px] text-destructive-text">
-          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+        <div role="alert" className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive-bg px-3 py-2 text-body text-destructive-text">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>
       )}

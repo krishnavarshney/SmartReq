@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Bar } from 'react-chartjs-2';
+import './register';
 import { BulkResult } from '../../types';
 import { EmptyState } from '../ui/EmptyState';
 import { ChartBar } from '../icons';

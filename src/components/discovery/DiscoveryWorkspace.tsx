@@ -37,7 +37,7 @@ import { createDefaultRequest } from '../../utils/collection';
 import { MAX_DISCOVERY_REQUESTS, DiscoveryLogEntry, resourceOf } from '../../utils/discovery';
 import { Collection, DiscoveredEndpoint, Folder, RequestItem } from '../../types';
 
-const sectionLabel = 'text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
+const sectionLabel = 'text-meta font-medium uppercase tracking-wide text-muted-foreground';
 
 const pathOf = (url: string) => {
   try {
@@ -98,7 +98,7 @@ const HowItWorks: React.FC = () => (
       { icon: <Wand2 />, title: 'Describe', text: 'Drafts an OpenAPI spec and lets you save every endpoint to a collection.' },
     ].map((s) => (
       <li key={s.title} className="rounded-lg border border-border bg-card p-3">
-        <div className="flex items-center gap-2 text-[13px] font-medium text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-muted-foreground">
+        <div className="flex items-center gap-2 text-body font-medium text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-muted-foreground">
           {s.icon}
           {s.title}
         </div>
@@ -125,8 +125,8 @@ const EndpointRow: React.FC<{ ep: DiscoveredEndpoint; onOpen: () => void }> = ({
           aria-expanded={open}
           className="flex h-full min-w-0 flex-1 items-center gap-2 rounded text-left focus-ring"
         >
-          <ChevronRight className={`h-3.5 w-3.5 flex-shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`} />
-          <span className={`w-10 flex-shrink-0 font-mono text-[11px] font-semibold ${getMethodClass(ep.method)}`}>{ep.method}</span>
+          <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`} />
+          <span className={`w-10 shrink-0 font-mono text-meta font-semibold ${getMethodClass(ep.method)}`}>{ep.method}</span>
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={ep.url}>
             {pathOf(ep.url)}
           </span>
@@ -152,7 +152,7 @@ const EndpointRow: React.FC<{ ep: DiscoveredEndpoint; onOpen: () => void }> = ({
                 : `This endpoint answered ${res.status} ${res.statusText}.`}
             </p>
           )}
-          {res?.headers['content-type'] && <p className="mb-1.5 font-mono text-[11px] text-muted-foreground">{res.headers['content-type']}</p>}
+          {res?.headers['content-type'] && <p className="mb-1.5 font-mono text-meta text-muted-foreground">{res.headers['content-type']}</p>}
           {body ? (
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-foreground">{body}</pre>
           ) : (
@@ -204,7 +204,7 @@ const EndpointList: React.FC<{ session: DiscoveryRun; onOpen: (ep: DiscoveredEnd
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <div className="min-w-[10rem] max-w-xs flex-1">
           <Input size="sm" icon={<Search />} placeholder="Filter paths" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter endpoints" />
         </div>
@@ -255,8 +255,8 @@ const LogView: React.FC<{ log: DiscoveryLogEntry[] }> = ({ log }) => {
     <ol className="h-full overflow-auto p-3 font-mono text-xs leading-5" aria-label="Discovery log">
       {log.map((l, i) => (
         <li key={i} className="flex gap-3">
-          <span className="flex-shrink-0 tabular-nums text-muted-foreground/70">{new Date(l.time).toLocaleTimeString([], { hour12: false })}</span>
-          <span className={`w-6 flex-shrink-0 uppercase ${LEVEL_CLASS[l.level]}`}>{l.level === 'info' ? '' : l.level}</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground/70">{new Date(l.time).toLocaleTimeString([], { hour12: false })}</span>
+          <span className={`w-6 shrink-0 uppercase ${LEVEL_CLASS[l.level]}`}>{l.level === 'info' ? '' : l.level}</span>
           <span className="min-w-0 break-words text-foreground">{l.message}</span>
         </li>
       ))}
@@ -283,7 +283,7 @@ const SpecView: React.FC<{ session: DiscoveryRun; onGenerate: () => void }> = ({
     };
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
           <span className="text-xs text-muted-foreground">AI draft from observed responses. Review before relying on it.</span>
           <div className="ml-auto flex gap-1.5">
             <Button
@@ -438,7 +438,7 @@ export const DiscoveryWorkspace: React.FC = () => {
     body = (
       <div className="flex h-full min-h-0 flex-col">
         {/* Status strip */}
-        <div className="flex-shrink-0 border-b border-border bg-card">
+        <div className="shrink-0 border-b border-border bg-card">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs" aria-live="polite">
             {running ? (
               <span className="flex items-center gap-1.5 font-medium text-foreground">
@@ -456,7 +456,7 @@ export const DiscoveryWorkspace: React.FC = () => {
               </span>
             )}
             <span className="min-w-0 truncate font-mono text-muted-foreground">{session.baseUrl}</span>
-            <span className="ml-auto flex flex-shrink-0 items-center gap-3 tabular-nums text-muted-foreground">
+            <span className="ml-auto flex shrink-0 items-center gap-3 tabular-nums text-muted-foreground">
               <span>
                 <span className="text-foreground">{session.endpoints.length}</span> found
               </span>
@@ -473,7 +473,7 @@ export const DiscoveryWorkspace: React.FC = () => {
           )}
           {session.status === 'error' && session.error && (
             <div className="flex items-start gap-2 border-t border-border bg-destructive-bg px-3 py-2 text-xs text-destructive-text">
-              <TriangleAlert className="mt-px h-3.5 w-3.5 flex-shrink-0" />
+              <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
               <span className="min-w-0 flex-1">{session.error}</span>
               {/api key/i.test(session.error) && (
                 <Button size="xs" variant="ghost" onClick={() => setIsSettingsOpen(true)}>
@@ -485,7 +485,7 @@ export const DiscoveryWorkspace: React.FC = () => {
         </div>
 
         <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-          <TabsList className="flex-shrink-0 overflow-x-auto bg-card px-2">
+          <TabsList className="shrink-0 overflow-x-auto bg-card px-2">
             <TabsTrigger value="endpoints" badge={session.endpoints.length}>
               Endpoints
             </TabsTrigger>
@@ -518,7 +518,7 @@ export const DiscoveryWorkspace: React.FC = () => {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <form
-        className="flex-shrink-0 border-b border-border bg-card px-3 py-2.5"
+        className="shrink-0 border-b border-border bg-card px-3 py-2.5"
         onSubmit={(e) => {
           e.preventDefault();
           if (!running) void handleStart();

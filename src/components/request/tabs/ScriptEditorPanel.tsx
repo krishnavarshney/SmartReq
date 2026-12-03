@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { CodeEditor } from '../../ui/CodeEditor';
 import { Button } from '../../ui/Button';
 import { Sparkles, ChevronDown } from '../../icons';
-import { AiScriptGeneratorModal } from '../../modals/AiScriptGeneratorModal';
+const AiScriptGeneratorModal = lazy(() => import('../../modals/AiScriptGeneratorModal').then((m) => ({ default: m.AiScriptGeneratorModal })));
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../../ui/DropdownMenu';
 import { TestResult } from '../../../types';
 
@@ -58,7 +58,7 @@ export const ScriptEditorPanel: React.FC<ScriptEditorPanelProps> = ({ script, on
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-10 flex-shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">{DOCS[type]}</p>
         <div className="flex items-center gap-1">
           <DropdownMenu>
@@ -91,14 +91,18 @@ export const ScriptEditorPanel: React.FC<ScriptEditorPanelProps> = ({ script, on
         />
       </div>
       {type === 'test' && testResults && testResults.length > 0 && (
-        <div className="flex-shrink-0 border-t border-border px-3 py-1.5 text-xs">
+        <div className="shrink-0 border-t border-border px-3 py-1.5 text-xs">
           <span className="text-muted-foreground">Last run: </span>
           <span className="text-success-text">{passed} passed</span>
           {failed > 0 && <span className="text-destructive-text"> · {failed} failed</span>}
           <span className="text-muted-foreground"> · details in the response's Tests tab</span>
         </div>
       )}
-      {isAiModalOpen && <AiScriptGeneratorModal show onClose={() => setIsAiModalOpen(false)} onGenerate={append} type={type} />}
+      {isAiModalOpen && (
+        <Suspense fallback={null}>
+          <AiScriptGeneratorModal show onClose={() => setIsAiModalOpen(false)} onGenerate={append} type={type} />
+        </Suspense>
+      )}
     </div>
   );
 };

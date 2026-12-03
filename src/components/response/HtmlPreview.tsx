@@ -29,7 +29,7 @@ export const HtmlPreview: React.FC<HtmlPreviewProps> = ({ html, baseUrl }) => {
     const doc = useMemo(() => withBase(html, baseUrl), [html, baseUrl]);
     return (
         <div className="flex h-full min-h-0 flex-col">
-            <div className="flex h-7 flex-shrink-0 items-center gap-1.5 border-b border-border bg-muted/40 px-3 text-[11px] text-muted-foreground">
+            <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-border bg-muted/40 px-3 text-meta text-muted-foreground">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Sandboxed preview. Scripts, forms and popups are disabled.
             </div>

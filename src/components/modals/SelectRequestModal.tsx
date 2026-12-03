@@ -107,7 +107,7 @@ export const SelectRequestModal: React.FC<SelectRequestModalProps> = ({ onClose,
             {groups.length === 0 && <EmptyState compact message={`No requests match "${query}".`} />}
             {groups.map(([path, items]) => (
               <div key={path} className="mb-2 last:mb-0">
-                <div className="truncate px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{path}</div>
+                <div className="truncate px-2 pb-1 pt-1.5 text-meta font-medium uppercase tracking-wide text-muted-foreground">{path}</div>
                 {items.map(({ item }) => {
                   const order = picked.indexOf(item.id);
                   const isPicked = order >= 0;
@@ -130,17 +130,17 @@ export const SelectRequestModal: React.FC<SelectRequestModalProps> = ({ onClose,
                     >
                       <span
                         aria-hidden
-                        className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border text-[10px] font-semibold tabular-nums ${
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-meta font-semibold tabular-nums ${
                           isPicked ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background'
                         }`}
                       >
                         {isPicked && (picked.length > 1 ? order + 1 : <Check className="h-3 w-3" strokeWidth={3} />)}
                       </span>
-                      <span className={`w-9 flex-shrink-0 font-mono text-[11px] font-semibold ${getMethodClass(item.request.method)}`}>
+                      <span className={`w-9 shrink-0 font-mono text-meta font-semibold ${getMethodClass(item.request.method)}`}>
                         {getMethodShort(item.request.method)}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] text-foreground">{item.name}</span>
+                        <span className="block truncate text-body text-foreground">{item.name}</span>
                       </span>
                       <span className="hidden max-w-[45%] truncate font-mono text-xs text-muted-foreground sm:block">{item.request.url}</span>
                     </div>

@@ -49,12 +49,12 @@ export const stepStatusLabel = (s: StepRunStatus) => STATUS_LABEL[s];
 
 /** Numbered circle that turns into a status glyph once the step has run. */
 export const StepMarker: React.FC<{ index: number; status?: StepRunStatus; className?: string }> = ({ index, status, className = '' }) => {
-  const base = `flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums ${className}`;
+  const base = `flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-meta font-semibold tabular-nums ${className}`;
   const label = status ? `Step ${index + 1}: ${STATUS_LABEL[status]}` : `Step ${index + 1}`;
   switch (status) {
     case 'running':
       return (
-        <span className={`${base} bg-primary/10 text-primary`} role="img" aria-label={label}>
+        <span className={`${base} bg-info-bg text-info-text`} role="img" aria-label={label}>
           <Spinner className="h-3.5 w-3.5" />
         </span>
       );
@@ -101,4 +101,4 @@ export const summarizeRun = (run?: FlowRun) => {
   return { passed, failed, skipped, total, done, count: run.steps.length };
 };
 
-export const sectionLabel = 'text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
+export const sectionLabel = 'text-meta font-medium uppercase tracking-wide text-muted-foreground';

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Diff, Hunk, getChangeKey, markEdits, tokenize } from 'react-diff-view';
 import type { ChangeData, HunkData } from 'react-diff-view';
 import { structuredPatch } from 'diff';
+import 'react-diff-view/style/index.css';
 import { GitCompareArrows } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { ApiResponse, SingleRequestLog } from '../../types';
@@ -192,10 +193,10 @@ const formatWhen = (iso?: string) => {
 
 const Delta: React.FC<{ before: number; after: number; format: (n: number) => string }> = ({ before, after, format }) => {
     const diff = after - before;
-    if (Math.abs(diff) < 0.5) return <span className="text-[11px] text-muted-foreground">no change</span>;
+    if (Math.abs(diff) < 0.5) return <span className="text-meta text-muted-foreground">no change</span>;
     const worse = diff > 0;
     return (
-        <span className={`inline-flex items-center gap-0.5 font-mono text-[11px] tabular-nums ${worse ? 'text-warning-text' : 'text-success-text'}`}>
+        <span className={`inline-flex items-center gap-0.5 font-mono text-meta tabular-nums ${worse ? 'text-warning-text' : 'text-success-text'}`}>
             {worse ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
             {format(Math.abs(diff))}
         </span>
@@ -204,8 +205,8 @@ const Delta: React.FC<{ before: number; after: number; format: (n: number) => st
 
 const Metric: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
     <div className="min-w-0 flex-1 px-4 py-2.5">
-        <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">{children}</div>
+        <div className="mb-1 text-meta font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body">{children}</div>
     </div>
 );
 
@@ -316,7 +317,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
             <div className="flex h-full min-h-0 flex-col">
                 <div className="flex flex-wrap items-end gap-3 border-b border-border px-5 py-3">
                     <label className="flex min-w-[14rem] flex-1 flex-col gap-1 sm:max-w-sm">
-                        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Earlier response</span>
+                        <span className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Earlier response</span>
                         <Select value={selectedLogId} onValueChange={setSelectedLogId}>
                             <SelectTrigger aria-label="Earlier response to compare with">
                                 <SelectValue placeholder="Choose a response" />
@@ -359,7 +360,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-5 py-2">
                     <SegmentedControl aria-label="What to compare" size="sm" value={section} onChange={(v) => setSection(v as Section)} options={sectionOptions} />
                     {section !== 'changes' && (stats.added > 0 || stats.removed > 0) && (
-                        <span className="font-mono text-[11px] tabular-nums">
+                        <span className="font-mono text-meta tabular-nums">
                             <span className="text-success-text">+{stats.added}</span> <span className="text-destructive-text">−{stats.removed}</span>
                         </span>
                     )}
@@ -378,7 +379,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
                     )}
                     {section !== 'changes' && blocks.length > 0 && (
                         <span className="flex items-center gap-0.5">
-                            <span className="mr-1 text-[11px] tabular-nums text-muted-foreground">
+                            <span className="mr-1 text-meta tabular-nums text-muted-foreground">
                                 {cursor >= 0 ? `${cursor + 1} of ${blocks.length}` : `${blocks.length} change${blocks.length === 1 ? '' : 's'}`}
                             </span>
                             <Tooltip content="Previous change">
@@ -404,7 +405,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
                         ) : (
                             <table className="w-full border-separate border-spacing-0 text-xs">
                                 <thead>
-                                    <tr className="text-left text-[11px] text-muted-foreground">
+                                    <tr className="text-left text-meta text-muted-foreground">
                                         <th className="sticky top-0 border-b border-border bg-card px-5 py-2 font-medium">Field</th>
                                         <th className="sticky top-0 border-b border-border bg-card px-3 py-2 font-medium">Change</th>
                                         <th className="sticky top-0 border-b border-border bg-card px-3 py-2 font-medium">Before</th>
@@ -454,7 +455,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
                     )}
                 </div>
                 {currentTimestamp && previous && (
-                    <div className="flex-shrink-0 border-t border-border px-5 py-1.5 text-[11px] text-muted-foreground">
+                    <div className="shrink-0 border-t border-border px-5 py-1.5 text-meta text-muted-foreground">
                         Comparing {formatWhen(selectedLog?.timestamp)} (left) with {formatWhen(currentTimestamp)} (right)
                     </div>
                 )}

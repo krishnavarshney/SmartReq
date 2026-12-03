@@ -25,19 +25,19 @@ export const ImagePreview: React.FC<ImagePreviewProps> = ({ src, contentType, si
                 }}
             >
                 {failed ? (
-                    <p className="text-sm text-muted-foreground">The image data could not be decoded.</p>
+                    <p className="text-body text-muted-foreground">The image data could not be decoded.</p>
                 ) : (
                     <img
                         src={src}
                         alt="Response image"
                         onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
                         onError={() => setFailed(true)}
-                        className="max-h-full max-w-full object-contain shadow-sm [image-rendering:auto]"
+                        className="max-h-full max-w-full object-contain shadow-xs [image-rendering:auto]"
                         style={dims && dims.w < 64 && dims.h < 64 ? { width: dims.w * 8, imageRendering: 'pixelated' } : undefined}
                     />
                 )}
             </div>
-            <div className="flex h-7 flex-shrink-0 items-center gap-3 border-t border-border px-3 font-mono text-[11px] tabular-nums text-muted-foreground">
+            <div className="flex h-7 shrink-0 items-center gap-3 border-t border-border px-3 font-mono text-meta tabular-nums text-muted-foreground">
                 <span>{mime || 'image'}</span>
                 {dims && <span>{dims.w} × {dims.h} px</span>}
                 {size ? <span>{formatBytes(size)}</span> : null}

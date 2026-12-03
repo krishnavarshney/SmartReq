@@ -38,10 +38,12 @@ import { FlowWorkspace } from './components/flow/FlowWorkspace';
 import { DiscoveryWorkspace } from './components/discovery/DiscoveryWorkspace';
 import { getApiKey } from './utils/apiKey';
 import { DiscoveryProvider } from './context/DiscoveryContext';
-import { CommandPalette, CommandItem } from './components/ui/CommandPalette';
+import type { CommandItem } from './components/ui/CommandPalette';
 import { useBulkRunner } from './hooks/useBulkRunner';
 
 // Heavy parsers (OpenAPI, curl/tree-sitter) only load when the import dialog opens.
+// cmdk only loads once the palette is first opened.
+const CommandPalette = lazy(() => import('./components/ui/CommandPalette').then((m) => ({ default: m.CommandPalette })));
 const ImportModal = lazy(() => import('./components/modals/ImportModal').then((m) => ({ default: m.ImportModal })));
 
 const byteLength = (s: string) => new TextEncoder().encode(s).length;
@@ -468,13 +470,6 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       <div className="relative flex min-h-0 flex-1">
         <Sidebar onLogClick={handleLogClick} openRequestInTab={openTab} selectedNodeId={selectedNodeId} setSelectedNodeId={setSelectedNodeId} />
 
-        {/* Mobile drawer backdrop */}
-        <div
-          aria-hidden="true"
-          className={`fixed inset-0 z-30 bg-black/50 transition-opacity duration-200 md:hidden ${isSidebarOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-          onClick={() => setIsSidebarOpen(false)}
-        />
-
         {/*
           Layout contract for workspaces: each mode renders into a box that exactly
           fills the remaining viewport. Workspace roots must be h-full and own their
@@ -543,7 +538,11 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       )}
       <OnboardingModal />
       <SettingsModal show={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} onClearCache={handleClearCache} />
-      <CommandPalette open={isCommandPaletteOpen} onClose={() => setIsCommandPaletteOpen(false)} items={paletteItems} />
+      {isCommandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette open onClose={() => setIsCommandPaletteOpen(false)} items={paletteItems} />
+        </Suspense>
+      )}
       <ToastContainer />
     </div>
   );

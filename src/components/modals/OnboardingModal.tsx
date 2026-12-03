@@ -23,7 +23,7 @@ const STEPS: Step[] = [
         Send with <Kbd>{MOD_KEY}</Kbd> <Kbd>Enter</Kbd>, save to a collection with <Kbd>{MOD_KEY}</Kbd> <Kbd>S</Kbd>
       </>,
       <>
-        Use <code className="rounded bg-muted px-1 font-mono text-[11px] text-foreground">{'{{variables}}'}</code> from globals and the active environment
+        Use <code className="rounded bg-muted px-1 font-mono text-meta text-foreground">{'{{variables}}'}</code> from globals and the active environment
       </>,
     ],
   },
@@ -117,21 +117,21 @@ export const OnboardingModal: React.FC = () => {
       <div className="flex flex-col gap-4" aria-live="polite">
         <div key={step} className="animate-fade-in">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-primary [&_svg]:h-[18px] [&_svg]:w-[18px]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-primary [&_svg]:h-[18px] [&_svg]:w-[18px]">
               {current.icon}
             </span>
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">
                 Step {step + 1} of {STEPS.length}
               </p>
-              <h3 className="text-[15px] font-semibold text-foreground">{current.title}</h3>
+              <h3 className="text-title font-semibold text-foreground">{current.title}</h3>
             </div>
           </div>
-          <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">{current.body}</p>
+          <p className="mt-3 text-body leading-relaxed text-muted-foreground">{current.body}</p>
           <ul className="mt-3 space-y-1.5">
             {current.points.map((p, i) => (
-              <li key={i} className="flex items-start gap-2 text-[13px] text-foreground/90">
-                <span className="mt-[7px] h-1 w-1 flex-shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />
+              <li key={i} className="flex items-start gap-2 text-body text-foreground/90">
+                <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />
                 <span className="leading-5">{p}</span>
               </li>
             ))}
@@ -152,7 +152,7 @@ export const OnboardingModal: React.FC = () => {
               }`}
             />
           ))}
-          <span className="ml-auto hidden items-center gap-1 text-[11px] text-muted-foreground sm:flex">
+          <span className="ml-auto hidden items-center gap-1 text-meta text-muted-foreground sm:flex">
             <Kbd>←</Kbd>
             <Kbd>→</Kbd> to navigate
           </span>

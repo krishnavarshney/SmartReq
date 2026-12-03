@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import type { GoogleGenAI } from '@google/genai';
 import { v4 as uuidv4 } from 'uuid';
 import { ApiResponse, DiscoveredEndpoint } from '../types';
 import { realApiCall } from '../api';
@@ -164,10 +164,12 @@ const aiErrorMessage = (e: unknown): string => {
 /* AI calls                                                            */
 /* ------------------------------------------------------------------ */
 
-const createClient = () => {
+// The Gemini SDK (~240 kB) is only downloaded once a discovery actually runs.
+const createClient = async (): Promise<GoogleGenAI> => {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Add a Gemini API key in Settings to use Discovery.');
-  return new GoogleGenAI({ apiKey });
+  const { GoogleGenAI: Client } = await import('@google/genai');
+  return new Client({ apiKey });
 };
 
 async function extractLinksWithAi(ai: GoogleGenAI, body: string, fromUrl: string, signal: AbortSignal): Promise<string[]> {
@@ -180,7 +182,8 @@ async function extractLinksWithAi(ai: GoogleGenAI, body: string, fromUrl: string
         `Return a JSON array of strings, or [] if there are none.\n\n\`\`\`\n${body}\n\`\`\``,
       config: {
         responseMimeType: 'application/json',
-        responseSchema: { type: Type.ARRAY, items: { type: Type.STRING } },
+        // Literal values of the SDK's Type enum, so this module needn't import it eagerly.
+        responseSchema: { type: 'ARRAY' as never, items: { type: 'STRING' as never } },
         abortSignal: signal,
       },
     }),
@@ -203,7 +206,7 @@ const snippet = (r?: ApiResponse): string => {
 
 /** Draft an OpenAPI 3 document (YAML) from what the crawl found. */
 export async function generateOpenApiSpec(endpoints: DiscoveredEndpoint[], baseUrl: string, signal: AbortSignal): Promise<string> {
-  const ai = createClient();
+  const ai = await createClient();
   const simplified = endpoints.map((ep) => {
     const u = new URL(ep.url);
     return {
@@ -250,7 +253,7 @@ export async function* startDiscovery(
   signal: AbortSignal,
   maxRequests: number = MAX_DISCOVERY_REQUESTS
 ): AsyncGenerator<DiscoveryUpdate> {
-  const ai = createClient();
+  const ai = await createClient();
   const start = canonicalUrl(baseUrl);
   const queue: string[] = [start];
   const seen = new Set<string>([start]);

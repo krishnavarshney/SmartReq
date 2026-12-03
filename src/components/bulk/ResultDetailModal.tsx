@@ -25,7 +25,7 @@ interface ResultDetailModalProps {
 
 const Section: React.FC<{ title: string; count?: number; children: React.ReactNode }> = ({ title, count, children }) => (
   <section className="border-b border-border px-4 py-3 last:border-b-0">
-    <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+    <h3 className="mb-2 flex items-center gap-1.5 text-meta font-medium uppercase tracking-wide text-muted-foreground">
       {title}
       {count !== undefined && <span className="font-mono normal-case tabular-nums">{count}</span>}
     </h3>
@@ -140,7 +140,7 @@ export const ResultDetailModal: React.FC<ResultDetailModalProps> = ({ result, on
 
   const statusBadge = settled ? (
     result.response.status > 0 ? (
-      <span className={`inline-flex h-5 items-center rounded px-1.5 font-mono text-[11px] font-semibold ${getStatusBadgeClass(result.response.status)}`}>
+      <span className={`inline-flex h-5 items-center rounded px-1.5 font-mono text-meta font-semibold ${getStatusBadgeClass(result.response.status)}`}>
         {result.response.status} {result.response.statusText}
       </span>
     ) : (
@@ -201,7 +201,7 @@ export const ResultDetailModal: React.FC<ResultDetailModalProps> = ({ result, on
         </div>
       ) : (
         <div className="flex h-[calc(92vh-11rem)] min-h-[320px] flex-col">
-          <div className="flex-shrink-0 border-b border-border px-3 py-2">
+          <div className="shrink-0 border-b border-border px-3 py-2">
             <SegmentedControl
               size="sm"
               aria-label="Detail view"

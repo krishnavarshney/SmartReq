@@ -104,7 +104,7 @@ const SplitHandle: React.FC<{
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
       onDoubleClick={() => onChange(vertical ? DEFAULT_LAYOUT.left : DEFAULT_LAYOUT.top)}
-      className={`group relative flex flex-shrink-0 touch-none items-center justify-center outline-none ${vertical ? 'w-3 cursor-col-resize' : 'h-3 cursor-row-resize'}`}
+      className={`group relative flex shrink-0 touch-none items-center justify-center outline-hidden ${vertical ? 'w-3 cursor-col-resize' : 'h-3 cursor-row-resize'}`}
     >
       <span
         className={`rounded-full transition-colors duration-150 ${vertical ? 'h-10 w-1' : 'h-1 w-10'} ${
@@ -119,7 +119,7 @@ const MobileTabLabel: React.FC<{ text: string; meta?: React.ReactNode; warn?: bo
   <span className="flex items-center gap-1.5">
     {active && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" aria-hidden="true" />}
     {text}
-    {meta !== undefined && <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{meta}</span>}
+    {meta !== undefined && <span className="font-mono text-meta tabular-nums text-muted-foreground">{meta}</span>}
     {warn && <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-label="has warnings" />}
   </span>
 );
@@ -167,15 +167,15 @@ export const BulkWorkspace: React.FC<BulkWorkspaceProps> = (props) => {
   const requestPanel = (
     <section aria-label="Request template" className="flex h-full min-h-0 flex-col">
       {isDesktop && (
-        <div className="flex h-10 flex-shrink-0 items-center gap-2 border-b border-border px-3">
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
           <StepBadge n={2} />
-          <h2 className="text-[13px] font-semibold text-foreground">Request template</h2>
+          <h2 className="text-body font-semibold text-foreground">Request template</h2>
           <p className="min-w-0 truncate text-xs text-muted-foreground">
             Use <code className="font-mono text-foreground">{'{{column}}'}</code> in the URL, params, headers or body.
           </p>
         </div>
       )}
-      <div className="flex-shrink-0 p-2">
+      <div className="shrink-0 p-2">
         <RequestPanel
           method={request.method}
           onMethodChange={(method) => props.onRequestChange({ ...request, method })}
@@ -231,7 +231,7 @@ export const BulkWorkspace: React.FC<BulkWorkspaceProps> = (props) => {
       <div className="flex h-full min-h-0 flex-col gap-2 p-2">
         <SegmentedControl
           aria-label="Bulk step"
-          className="w-full flex-shrink-0 [&>button]:flex-1"
+          className="w-full shrink-0 [&>button]:flex-1"
           value={mobilePane}
           onChange={(v) => setMobilePane(v as typeof mobilePane)}
           options={[
@@ -257,7 +257,7 @@ export const BulkWorkspace: React.FC<BulkWorkspaceProps> = (props) => {
     <div ref={rootRef} className="flex h-full min-h-0 flex-col p-3">
       {!layout.maximized && (
         <>
-          <div ref={topRef} className="flex min-h-0 flex-shrink-0" style={{ height: `${topFraction * 100}%` }}>
+          <div ref={topRef} className="flex min-h-0 shrink-0" style={{ height: `${topFraction * 100}%` }}>
             <div className={panelClass} style={{ width: `${leftFraction * 100}%` }}>
               {dataPanel}
             </div>

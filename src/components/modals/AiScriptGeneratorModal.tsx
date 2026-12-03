@@ -147,7 +147,7 @@ export const AiScriptGeneratorModal: React.FC<AiScriptGeneratorModalProps> = ({ 
             </button>
           ))}
         </div>
-        <p className="text-[11px] text-muted-foreground">{MOD_KEY} Enter to generate</p>
+        <p className="text-meta text-muted-foreground">{MOD_KEY} Enter to generate</p>
         {error && (
           <p role="alert" className="rounded-md bg-destructive-bg px-3 py-2 text-xs text-destructive-text">
             {error}

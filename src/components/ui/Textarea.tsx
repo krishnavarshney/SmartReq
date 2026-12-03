@@ -1,15 +1,17 @@
 import React from 'react';
-import { inputBaseClass } from './Input';
+import { Textarea as ShadTextarea } from '../shadcn/textarea';
+import { cn } from '../../lib/utils';
 
 interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   invalid?: boolean;
 }
 
-export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(({ className = '', invalid, ...props }, ref) => (
-  <textarea
+/** shadcn Textarea at the app's type size. */
+export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(({ className, invalid, ...props }, ref) => (
+  <ShadTextarea
     ref={ref}
     aria-invalid={invalid || undefined}
-    className={`${inputBaseClass} ${invalid ? 'border-destructive' : 'border-input'} min-h-[80px] px-2.5 py-2 text-sm ${className}`}
+    className={cn('min-h-[80px] px-2.5 py-2 text-body shadow-none md:text-body', className)}
     {...props}
   />
 ));

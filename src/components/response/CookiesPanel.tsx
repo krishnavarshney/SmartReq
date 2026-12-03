@@ -20,7 +20,7 @@ export const CookiesPanel: React.FC<CookiesPanelProps> = ({ cookies }) => {
                 title="Cookies aren't visible to browser requests"
                 message={
                     <>
-                        Browsers hide <code className="rounded bg-muted px-1 font-mono text-[12px] text-foreground">Set-Cookie</code> response headers from
+                        Browsers hide <code className="rounded bg-muted px-1 font-mono text-xs text-foreground">Set-Cookie</code> response headers from
                         JavaScript, so SmartReq can't show cookies this response set, even though the browser may have stored them. Check the Network panel in
                         your browser's DevTools to see them.
                     </>
@@ -30,7 +30,7 @@ export const CookiesPanel: React.FC<CookiesPanelProps> = ({ cookies }) => {
     }
 
     const cell = 'h-8 whitespace-nowrap border-b border-border/60 px-3 align-middle';
-    const head = 'sticky top-0 z-[1] h-8 whitespace-nowrap border-b border-border bg-card px-3 text-left text-[11px] font-medium text-muted-foreground';
+    const head = 'sticky top-0 z-[1] h-8 whitespace-nowrap border-b border-border bg-card px-3 text-left text-meta font-medium text-muted-foreground';
 
     return (
         <div className="h-full min-h-0 overflow-auto">

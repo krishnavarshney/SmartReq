@@ -1,4 +1,5 @@
-import React, { useMemo, useCallback, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useCallback, useState } from 'react';
+import { ButtonGroup } from '../ui/ButtonGroup';
 import { ApiRequest, SingleRequestLog } from '../../types';
 import { RequestTabs } from './RequestTabs';
 import { RequestPanel } from './RequestPanel';
@@ -15,7 +16,8 @@ import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
 import { Code2, Save, FilePlus } from '../icons';
-import { CodeSnippetModal } from '../modals/CodeSnippetModal';
+// httpsnippet (~330 kB) loads only when the Code dialog opens.
+const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { MOD_KEY } from '../Header';
 
 interface SingleRequestViewProps {
@@ -109,7 +111,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
       <RequestTabs onNewTab={handleNewRequest} />
       {activeTab && activeRequest ? (
         <>
-          <div className="flex-shrink-0 border-b border-border bg-card px-3 py-2">
+          <div className="shrink-0 border-b border-border bg-card px-3 py-2">
             <RequestPanel
               method={activeRequest.method}
               onMethodChange={(method) => handleRequestUpdate({ method })}
@@ -122,19 +124,19 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
               globals={allVariables}
               onPasteCurl={handlePasteCurl}
               actions={
-                <>
+                <ButtonGroup aria-label="Request actions">
                   <Tooltip content="Save" shortcut={`${MOD_KEY} S`} side="bottom">
-                    <Button variant="secondary" onClick={handleSaveRequest} className="h-9 px-2.5" aria-label="Save request">
+                    <Button variant="secondary" onClick={handleSaveRequest} className="h-9 px-2.5 max-md:rounded-r-md!" aria-label="Save request">
                       <Save className="h-3.5 w-3.5" />
                       <span className="hidden lg:inline">Save</span>
                     </Button>
                   </Tooltip>
                   <Tooltip content="Generate code snippet" side="bottom">
-                    <IconButton variant="ghost" className="!h-9 !w-9 hidden md:inline-flex" onClick={() => setIsCodeOpen(true)} disabled={!activeRequest.url.trim()} aria-label="Generate code snippet">
+                    <IconButton variant="secondary" className="hidden size-9 md:inline-flex" onClick={() => setIsCodeOpen(true)} disabled={!activeRequest.url.trim()} aria-label="Generate code snippet">
                       <Code2 className="h-4 w-4" />
                     </IconButton>
                   </Tooltip>
-                </>
+                </ButtonGroup>
               }
             />
           </div>
@@ -171,7 +173,11 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
               </section>
             }
           />
-          {isCodeOpen && <CodeSnippetModal request={activeRequest} globals={allVariables} onClose={() => setIsCodeOpen(false)} />}
+          {isCodeOpen && (
+        <Suspense fallback={null}>
+          <CodeSnippetModal request={activeRequest} globals={allVariables} onClose={() => setIsCodeOpen(false)} />
+        </Suspense>
+      )}
         </>
       ) : (
         <EmptyState

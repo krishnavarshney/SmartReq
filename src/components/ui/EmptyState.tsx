@@ -1,4 +1,6 @@
 import React from 'react';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '../shadcn/empty';
+import { cn } from '../../lib/utils';
 
 interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -10,19 +12,24 @@ interface EmptyStateProps {
   compact?: boolean;
 }
 
-export const EmptyState: React.FC<EmptyStateProps> = ({ icon, title, message, children, className = '', compact = false }) => (
-  <div className={`flex h-full flex-col items-center justify-center text-center animate-fade-in ${compact ? 'gap-1.5 p-4' : 'gap-2 p-8'} ${className}`}>
-    {icon && (
-      <div
-        className={`mb-1 flex items-center justify-center rounded-xl border border-border bg-muted/60 text-muted-foreground ${
-          compact ? 'h-9 w-9 [&_svg]:h-4 [&_svg]:w-4' : 'h-12 w-12 [&_svg]:h-5 [&_svg]:w-5'
-        }`}
-      >
-        {icon}
-      </div>
-    )}
-    {title && <h3 className={`font-semibold text-foreground ${compact ? 'text-[13px]' : 'text-sm'}`}>{title}</h3>}
-    <p className={`max-w-sm text-muted-foreground ${compact ? 'text-xs' : 'text-[13px]'}`}>{message}</p>
-    {children && <div className="mt-3 flex flex-wrap items-center justify-center gap-2">{children}</div>}
-  </div>
+/**
+ * Empty, error and "nothing yet" states on shadcn's Empty. Deliberately not using
+ * EmptyMedia's icon tile: the icon sits inline with the title so the action, not
+ * decoration, carries the weight (the stacked tile is the stock generated-UI card).
+ */
+export const EmptyState: React.FC<EmptyStateProps> = ({ icon, title, message, children, className, compact = false }) => (
+  <Empty className={cn('h-full gap-3 border-0', compact ? 'p-4 md:p-4' : 'p-8 md:p-8', className)}>
+    <EmptyHeader className={compact ? 'gap-1' : 'gap-1.5'}>
+      {title ? (
+        <EmptyTitle className={cn('flex items-center gap-2 font-medium tracking-normal', compact ? 'text-xs' : 'text-body')}>
+          {icon && <span className="flex text-muted-foreground [&_svg]:size-4">{icon}</span>}
+          {title}
+        </EmptyTitle>
+      ) : (
+        icon && <span className="flex text-muted-foreground [&_svg]:size-4">{icon}</span>
+      )}
+      <EmptyDescription className={compact ? 'text-xs' : 'text-body'}>{message}</EmptyDescription>
+    </EmptyHeader>
+    {children && <EmptyContent className="w-auto max-w-none flex-row flex-wrap justify-center gap-2">{children}</EmptyContent>}
+  </Empty>
 );

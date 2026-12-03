@@ -29,7 +29,7 @@ export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, total })
         message={
           <>
             The browser only shares per-phase timings (DNS, connect, TLS, time to first byte) for cross-origin requests when the server sends a{' '}
-            <code className="rounded bg-muted px-1 font-mono text-[12px] text-foreground">Timing-Allow-Origin</code> header that allows this page. Total time
+            <code className="rounded bg-muted px-1 font-mono text-xs text-foreground">Timing-Allow-Origin</code> header that allows this page. Total time
             measured by SmartReq: <span className="font-mono text-foreground">{formatDuration(total)}</span>.
           </>
         }
@@ -49,12 +49,12 @@ export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, total })
     <div className="h-full min-h-0 overflow-auto p-3 sm:p-4">
       <div className="mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <div>
-          <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Network</div>
-          <div className="font-mono text-lg font-semibold tabular-nums">{formatMs(measured)}</div>
+          <div className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Network</div>
+          <div className="font-mono text-title font-semibold tabular-nums">{formatMs(measured)}</div>
         </div>
         <div>
-          <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Total</div>
-          <div className="font-mono text-lg font-semibold tabular-nums">{formatDuration(total)}</div>
+          <div className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Total</div>
+          <div className="font-mono text-title font-semibold tabular-nums">{formatDuration(total)}</div>
         </div>
         <p className="min-w-[14rem] flex-1 text-xs text-muted-foreground">
           From the browser's resource timing entry. Total also includes queueing, redirects and reading the body
@@ -63,7 +63,7 @@ export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, total })
       </div>
 
       <div className="rounded-lg border border-border">
-        <div className="grid grid-cols-[minmax(7rem,9rem)_1fr_4.5rem] items-center gap-3 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+        <div className="grid grid-cols-[minmax(7rem,9rem)_1fr_4.5rem] items-center gap-3 border-b border-border px-3 py-1.5 text-meta text-muted-foreground">
           <span className="font-medium uppercase tracking-wide">Phase</span>
           <div className="relative h-4">
             {ticks.map((t) => (
@@ -82,7 +82,7 @@ export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, total })
               title={PHASE_HINTS[p.name]}
             >
               <span className="flex items-center gap-2 text-xs text-foreground">
-                <span className={`h-2 w-2 flex-shrink-0 rounded-sm ${p.color}`} aria-hidden="true" />
+                <span className={`h-2 w-2 shrink-0 rounded-sm ${p.color}`} aria-hidden="true" />
                 <span className="truncate">{p.name}</span>
               </span>
               <div className="relative h-5">
@@ -107,7 +107,7 @@ export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, total })
         {phases.map((p) =>
           PHASE_HINTS[p.name] ? (
             <div key={p.name} className="flex gap-2">
-              <dt className="flex-shrink-0 text-foreground">{p.name}</dt>
+              <dt className="shrink-0 text-foreground">{p.name}</dt>
               <dd className="text-muted-foreground">{PHASE_HINTS[p.name]}</dd>
             </div>
           ) : null

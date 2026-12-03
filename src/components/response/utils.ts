@@ -316,10 +316,10 @@ const PHASE_COLORS: Record<string, string> = {
   'DNS Lookup': 'bg-info',
   'TCP Handshake': 'bg-warning',
   'SSL Handshake': 'bg-[color:var(--token-keyword)]',
-  'Waiting (TTFB)': 'bg-primary',
+  'Waiting (TTFB)': 'bg-method-patch',
   'Content Download': 'bg-success',
 };
-const FALLBACK_COLORS = ['bg-info', 'bg-warning', 'bg-method-patch', 'bg-primary', 'bg-success', 'bg-muted-foreground'];
+const FALLBACK_COLORS = ['bg-info', 'bg-warning', 'bg-method-patch', 'bg-method-delete', 'bg-success', 'bg-muted-foreground'];
 
 export const PHASE_HINTS: Record<string, string> = {
   'DNS Lookup': 'Resolving the host name to an IP address.',

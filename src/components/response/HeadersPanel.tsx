@@ -49,12 +49,12 @@ export const HeadersPanel: React.FC<HeadersPanelProps> = ({ headers, requestUrl 
 
     return (
         <div className="flex h-full min-h-0 flex-col">
-            <div className="flex h-10 flex-shrink-0 items-center gap-2 border-b border-border px-2">
+            <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-2">
                 <div className="w-full max-w-[16rem]">
                     <Input size="sm" icon={<Search />} placeholder="Filter headers" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter headers" />
                 </div>
                 <span className="flex-1" />
-                <span className="hidden text-[11px] tabular-nums text-muted-foreground sm:inline">
+                <span className="hidden text-meta tabular-nums text-muted-foreground sm:inline">
                     {shown.length === entries.length ? `${entries.length} headers` : `${shown.length} of ${entries.length}`}
                 </span>
                 <Button size="sm" variant="ghost" onClick={() => copy(entries.map(([k, v]) => `${k}: ${v}`).join('\n'), '__all')}>
@@ -90,8 +90,8 @@ export const HeadersPanel: React.FC<HeadersPanelProps> = ({ headers, requestUrl 
                     </table>
                 )}
                 {crossOrigin && (
-                    <p className="flex items-start gap-1.5 px-3 py-3 text-[11px] leading-relaxed text-muted-foreground">
-                        <Info className="mt-px h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+                    <p className="flex items-start gap-1.5 px-3 py-3 text-meta leading-relaxed text-muted-foreground">
+                        <Info className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>
                             Cross-origin response: the browser only exposes CORS-safelisted headers plus those the server lists in{' '}
                             <code className="font-mono">Access-Control-Expose-Headers</code>

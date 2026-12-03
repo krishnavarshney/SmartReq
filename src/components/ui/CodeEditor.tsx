@@ -221,7 +221,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       className={`relative flex h-full overflow-hidden bg-muted/40 font-mono text-xs leading-5 ${className}`}
       style={{ minHeight }}
     >
-      <div aria-hidden="true" className="relative flex-shrink-0 select-none overflow-hidden border-r border-border/60 text-right text-muted-foreground/60">
+      <div aria-hidden="true" className="relative shrink-0 select-none overflow-hidden border-r border-border/60 text-right text-muted-foreground/60">
         <div ref={gutterRef} className="px-2 py-3" style={{ minWidth: `${Math.max(2, String(lineCount).length) + 2}ch` }}>
           {Array.from({ length: lineCount }, (_, i) => (
             <div key={i}>{i + 1}</div>
@@ -250,7 +250,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           readOnly={readOnly}
           aria-label={ariaLabel}
           wrap="off"
-          className="absolute inset-0 h-full w-full resize-none overflow-auto whitespace-pre border-0 bg-transparent px-3 py-3 text-transparent caret-foreground outline-none selection:bg-primary/30 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
+          className="absolute inset-0 h-full w-full resize-none overflow-auto whitespace-pre border-0 bg-transparent px-3 py-3 text-transparent caret-foreground outline-hidden selection:bg-primary/30 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
           spellCheck={false}
           autoComplete="off"
           autoCorrect="off"

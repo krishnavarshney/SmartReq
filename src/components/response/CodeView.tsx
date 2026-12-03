@@ -124,7 +124,7 @@ const Row = memo(({ line, index, isCollapsed, matches, active, wrap, foldable, g
               aria-label={isCollapsed ? 'Expand' : 'Collapse'}
               aria-expanded={!isCollapsed}
               onClick={() => onToggle(index)}
-              className="flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground/70 hover:bg-accent hover:text-foreground"
+              className="relative flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground/70 before:absolute before:-inset-[3px] hover:bg-accent hover:text-foreground"
             >
               <ChevronRight className={`h-3 w-3 transition-transform duration-100 ${isCollapsed ? '' : 'rotate-90'}`} />
             </button>
@@ -142,7 +142,7 @@ const Row = memo(({ line, index, isCollapsed, matches, active, wrap, foldable, g
               type="button"
               tabIndex={-1}
               onClick={() => onToggle(index)}
-              className="mx-1 select-none rounded bg-muted px-1.5 align-baseline font-sans text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="mx-1 select-none rounded bg-muted px-1.5 align-baseline font-sans text-meta text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               {line.foldLabel}
             </button>
@@ -312,7 +312,7 @@ export const CodeView: React.FC<CodeViewProps> = ({
       tabIndex={0}
       role="region"
       aria-label={ariaLabel}
-      className={`relative h-full min-h-0 overflow-auto py-2 font-mono text-[12px] leading-5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50 ${className}`}
+      className={`relative h-full min-h-0 overflow-auto py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50 ${className}`}
     >
       <div className={wrap ? 'w-full' : 'w-max min-w-full'}>
         {chunks.map((chunk, ci) => (

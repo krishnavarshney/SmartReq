@@ -1,71 +1,29 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bar, Line } from 'react-chartjs-2';
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Tooltip,
-  PointElement,
-  LineElement,
-  Filler,
-} from 'chart.js';
+import '../charts/register';
 import { EmptyState } from '../ui/EmptyState';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { ChartBar } from '../icons';
+import { Candidate, findVisualizableData } from './visualizable';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, PointElement, LineElement, Filler);
+export { findVisualizableData };
+
 
 interface VisualizationPanelProps {
   data: any;
 }
 
-interface Candidate {
-  path: string;
-  array: Record<string, any>[];
-  labelKeys: string[];
-  valueKeys: string[];
-}
-
 const MAX_POINTS = 200;
-
-const analyze = (path: string, array: any[]): Candidate | null => {
-  const rows = array.filter((r) => typeof r === 'object' && r !== null && !Array.isArray(r));
-  if (rows.length < 1 || rows.length < array.length * 0.8) return null;
-  const sample = rows.slice(0, 200);
-  const keys = Array.from(new Set(sample.flatMap((r) => Object.keys(r))));
-  const valueKeys = keys.filter((k) => sample.some((r) => typeof r[k] === 'number') && sample.every((r) => r[k] == null || typeof r[k] === 'number'));
-  const labelKeys = keys.filter((k) => sample.every((r) => r[k] == null || typeof r[k] === 'string' || typeof r[k] === 'number'));
-  if (valueKeys.length === 0) return null;
-  return { path, array: rows, labelKeys, valueKeys };
-};
-
-/** Arrays of objects with at least one numeric field, at the root or one level down. */
-export const findVisualizableData = (data: any): Candidate[] => {
-  const out: Candidate[] = [];
-  if (Array.isArray(data)) {
-    const c = analyze('root', data);
-    if (c) out.push(c);
-  } else if (typeof data === 'object' && data !== null) {
-    for (const key of Object.keys(data)) {
-      if (Array.isArray(data[key])) {
-        const c = analyze(key, data[key]);
-        if (c) out.push(c);
-      }
-    }
-  }
-  return out;
-};
 
 const readVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** Re-read theme colors whenever the <html> class (light/dark) changes. */
 const useThemeColors = () => {
   const read = () => ({
-    primary: `hsl(${readVar('--primary')})`,
-    primaryHover: `hsl(${readVar('--primary')} / 0.8)`,
-    primaryFill: `hsl(${readVar('--primary')} / 0.12)`,
+    primary: `hsl(${readVar('--info')})`,
+    primaryHover: `hsl(${readVar('--info')} / 0.8)`,
+    primaryFill: `hsl(${readVar('--info')} / 0.12)`,
     text: `hsl(${readVar('--muted-foreground')})`,
     grid: `hsl(${readVar('--border')})`,
     surface: `hsl(${readVar('--card')})`,
@@ -83,7 +41,7 @@ const useThemeColors = () => {
 
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <label className="flex min-w-[9rem] flex-1 flex-col gap-1 sm:max-w-[14rem]">
-    <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+    <span className="text-meta font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
     {children}
   </label>
 );
@@ -230,10 +188,10 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ data }) 
         />
       </div>
       <div className="mt-4 flex items-baseline justify-between gap-2">
-        <h3 className="text-[13px] font-medium text-foreground">
+        <h3 className="text-body font-medium text-foreground">
           {valueKey} <span className="text-muted-foreground">by {labelKey || 'index'}</span>
         </h3>
-        <span className="text-[11px] tabular-nums text-muted-foreground">
+        <span className="text-meta tabular-nums text-muted-foreground">
           {current.array.length > MAX_POINTS ? `First ${MAX_POINTS} of ${current.array.length}` : `${rows.length} points`}
           {nullCount > 0 ? ` · ${nullCount} empty` : ''}
         </span>

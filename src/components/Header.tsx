@@ -32,7 +32,7 @@ const ModeSwitcher: React.FC<{ className?: string }> = ({ className = '' }) => {
               type="button"
               onClick={() => setMode(m.value)}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-colors focus-ring [&_svg]:h-3.5 [&_svg]:w-3.5 ${
+              className={`relative flex h-7 touch:h-9 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-body font-medium transition-colors focus-ring [&_svg]:h-3.5 [&_svg]:w-3.5 ${
                 active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
               }`}
             >
@@ -61,8 +61,8 @@ const EnvironmentSelect: React.FC = () => {
         setActiveEnvironmentId(v === 'none' ? null : v);
       }}
     >
-      <SelectTrigger aria-label="Active environment" className="h-7 w-[168px] border-transparent bg-transparent hover:bg-accent text-[13px]">
-        <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${active ? 'bg-success' : 'bg-muted-foreground/50'}`} />
+      <SelectTrigger aria-label="Active environment" className="h-7 w-[168px] border-transparent bg-transparent hover:bg-accent dark:bg-transparent dark:hover:bg-accent text-body">
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-success' : 'bg-muted-foreground/50'}`} />
         <SelectValue placeholder="No environment" />
       </SelectTrigger>
       <SelectContent className="w-56">
@@ -115,7 +115,7 @@ export const Header: React.FC = () => {
   const { setIsSettingsOpen, setIsSidebarOpen, isSidebarOpen, layout, setLayout, mode, setIsCommandPaletteOpen, revealSidebarPanel } = useApp();
 
   return (
-    <header className="z-30 flex-shrink-0 border-b border-border bg-card">
+    <header className="z-30 shrink-0 border-b border-border bg-card">
       <div className="flex h-12 items-center gap-2 px-2 md:px-3">
         <Tooltip content={isSidebarOpen ? 'Hide sidebar' : 'Show sidebar'} shortcut={`${MOD_KEY} B`} side="bottom">
           <IconButton size="sm" onClick={() => setIsSidebarOpen((p) => !p)} aria-label="Toggle sidebar" aria-pressed={isSidebarOpen}>
@@ -124,7 +124,7 @@ export const Header: React.FC = () => {
         </Tooltip>
         <div className="flex items-center gap-2 pr-2 md:pr-3 md:border-r md:border-border md:mr-1">
           <Logo className="h-6 w-6" />
-          <span className="hidden text-[15px] font-semibold tracking-tight text-foreground sm:block">SmartReq</span>
+          <span className="hidden text-title font-semibold tracking-tight text-foreground sm:block">SmartReq</span>
         </div>
 
         <ModeSwitcher className="hidden md:flex" />
@@ -133,7 +133,7 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsCommandPaletteOpen(true)}
-            className="hidden h-7 w-56 items-center gap-2 rounded-md border border-border bg-background px-2 text-[13px] text-muted-foreground transition-colors hover:border-input hover:text-foreground focus-ring lg:flex"
+            className="hidden h-7 w-56 items-center gap-2 rounded-md border border-border bg-background px-2 text-body text-muted-foreground transition-colors hover:border-input hover:text-foreground focus-ring lg:flex"
           >
             <Search className="h-3.5 w-3.5" />
             <span className="flex-1 truncate text-left">Search or jump to…</span>

@@ -42,7 +42,7 @@ const Field: React.FC<{ label: string; htmlFor?: string; hint?: React.ReactNode;
     </label>
     <div className="min-w-0">
       {children}
-      {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
+      {hint && <p className="mt-1 text-meta text-muted-foreground">{hint}</p>}
     </div>
   </div>
 );
@@ -115,7 +115,7 @@ const JwtSummary: React.FC<{ token: string }> = ({ token }) => {
           </span>
         )}
       </div>
-      <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] text-muted-foreground">{JSON.stringify(decoded.payload, null, 2)}</pre>
+      <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-meta text-muted-foreground">{JSON.stringify(decoded.payload, null, 2)}</pre>
     </div>
   );
 };
@@ -320,7 +320,7 @@ export const AuthorizationPanel: React.FC<AuthorizationPanelProps> = ({ auth, on
                 </Button>
               ) : (
                 <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                  <Info className="mt-px h-3.5 w-3.5 flex-shrink-0" />
+                  <Info className="mt-px h-3.5 w-3.5 shrink-0" />
                   Browser redirect flows aren't supported yet. Complete the {oauth2.grantType === 'implicit' ? 'implicit' : 'authorization code'} flow with your provider and paste the access token above.
                 </p>
               )}

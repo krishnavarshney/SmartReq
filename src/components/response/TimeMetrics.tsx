@@ -16,8 +16,8 @@ export const TimeMetrics: React.FC<TimeMetricsProps> = ({ timing, total }) => {
     return (
         <div className="space-y-2.5">
             <div className="flex items-baseline justify-between">
-                <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Response time</span>
-                <span className="font-mono text-[13px] font-semibold tabular-nums text-foreground">{formatDuration(total)}</span>
+                <span className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Response time</span>
+                <span className="font-mono text-body font-semibold tabular-nums text-foreground">{formatDuration(total)}</span>
             </div>
             {available ? (
                 <div className="space-y-1.5">
@@ -37,7 +37,7 @@ export const TimeMetrics: React.FC<TimeMetricsProps> = ({ timing, total }) => {
             ) : (
                 <p className="leading-relaxed text-muted-foreground">
                     Phase breakdown unavailable. Browsers only expose DNS, connect and TTFB timings for cross-origin requests when the server sends a{' '}
-                    <code className="rounded bg-muted px-1 font-mono text-[11px] text-foreground">Timing-Allow-Origin</code> header.
+                    <code className="rounded bg-muted px-1 font-mono text-meta text-foreground">Timing-Allow-Origin</code> header.
                 </p>
             )}
         </div>

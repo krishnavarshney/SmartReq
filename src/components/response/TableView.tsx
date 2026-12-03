@@ -48,9 +48,9 @@ const Cell: React.FC<{ value: any; onDrill?: () => void; name?: string }> = ({ v
         onClick={onDrill}
         title={`Open ${isArr ? 'array' : 'object'} as table`}
         aria-label={`Open ${name ?? (isArr ? 'array' : 'object')} (${label})`}
-        className="inline-flex h-5 items-center gap-1 rounded border border-border bg-muted/60 px-1.5 font-sans text-[11px] font-medium text-muted-foreground hover:border-input hover:bg-accent hover:text-foreground focus-ring"
+        className="inline-flex h-5 items-center gap-1 rounded border border-border bg-muted/60 px-1.5 font-sans text-meta font-medium text-muted-foreground hover:border-input hover:bg-accent hover:text-foreground focus-ring"
       >
-        <span className="font-mono text-[10px] opacity-70">{isArr ? '[ ]' : '{ }'}</span>
+        <span className="font-mono text-meta opacity-70">{isArr ? '[ ]' : '{ }'}</span>
         {label}
         <ChevronRight className="h-3 w-3" />
       </button>
@@ -71,7 +71,7 @@ const Cell: React.FC<{ value: any; onDrill?: () => void; name?: string }> = ({ v
   return <span>{String(value)}</span>;
 };
 
-const th = 'sticky top-0 z-[2] h-8 whitespace-nowrap border-b border-border bg-card px-3 text-left align-middle text-[11px] font-medium text-muted-foreground';
+const th = 'sticky top-0 z-[2] h-8 whitespace-nowrap border-b border-border bg-card px-3 text-left align-middle text-meta font-medium text-muted-foreground';
 const td = 'h-8 whitespace-nowrap border-b border-border/60 px-3 py-1 align-middle';
 
 export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown }) => {
@@ -113,7 +113,7 @@ export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown }) => {
   }
 
   const rowNumTh = `${th} sticky left-0 z-[3] w-10 pr-2 text-right`;
-  const rowNumTd = `${td} sticky left-0 z-[1] bg-card pr-2 text-right text-[11px] tabular-nums text-muted-foreground/70`;
+  const rowNumTd = `${td} sticky left-0 z-[1] bg-card pr-2 text-right text-meta tabular-nums text-muted-foreground/70`;
 
   let table: React.ReactNode;
   let total = 0;

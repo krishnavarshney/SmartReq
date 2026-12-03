@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useMemo, useEffect, useCallback } from 'react';
 import { ApiRequest, TestResult, KeyValueItem } from '../../types';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../ui/Tabs';
 import { QueryParamsPanel } from './tabs/QueryParamsPanel';
@@ -11,7 +11,8 @@ import { BodyBuilderPanel } from './tabs/BodyBuilderPanel';
 import { IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { Code2 } from '../icons';
-import { CodeSnippetModal } from '../modals/CodeSnippetModal';
+// httpsnippet (~330 kB) loads only when the Code dialog opens.
+const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { PathVariablesPanel } from './tabs/PathVariablesPanel';
 import { extractPathVariableNames, extractVariableNames } from '../../utils/http-data';
 import { getBodyError } from '../../context/TabsContext';
@@ -137,7 +138,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Tabs value={current} onValueChange={setActiveTab} className="flex h-full min-h-0 flex-col">
-        <div className="flex h-10 flex-shrink-0 items-end gap-1 border-b border-border pl-1 pr-2">
+        <div className="flex h-10 shrink-0 items-end gap-1 border-b border-border pl-1 pr-2">
           <TabsList className="no-scrollbar h-full min-w-0 flex-1 overflow-x-auto overflow-y-hidden !border-b-0" aria-label="Request settings">
             {tabs.map((tab) => (
               <TabsTrigger key={tab} value={tab} badge={badge(tab)} title={tab === 'Pre-request Script' ? 'Pre-request script' : undefined}>
@@ -201,7 +202,11 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
           </TabsContent>
         </div>
       </Tabs>
-      {isCodeModalOpen && <CodeSnippetModal request={request} onClose={() => setIsCodeModalOpen(false)} globals={variables} />}
+      {isCodeModalOpen && (
+        <Suspense fallback={null}>
+          <CodeSnippetModal request={request} onClose={() => setIsCodeModalOpen(false)} globals={variables} />
+        </Suspense>
+      )}
     </div>
   );
 };

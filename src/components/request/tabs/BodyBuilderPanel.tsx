@@ -23,8 +23,8 @@ const PREVIEW_ROWS = 50;
 const Step: React.FC<{ n: number; title: string; hint?: React.ReactNode; children: React.ReactNode }> = ({ n, title, hint, children }) => (
   <section className="space-y-2">
     <div>
-      <h3 className="flex items-center gap-2 text-[13px] font-medium text-foreground">
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[11px] font-semibold tabular-nums text-muted-foreground">{n}</span>
+      <h3 className="flex items-center gap-2 text-body font-medium text-foreground">
+        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-meta font-semibold tabular-nums text-muted-foreground">{n}</span>
         {title}
       </h3>
       {hint && <p className="ml-7 mt-0.5 text-xs text-muted-foreground">{hint}</p>}
@@ -129,7 +129,7 @@ export const BodyBuilderPanel: React.FC<BodyBuilderPanelProps> = ({ request, onR
                 }`}
               >
                 {key}
-                <span className="font-sans text-[10px] opacity-70">{typeLabel(baseJson[key])}</span>
+                <span className="font-sans text-meta opacity-70">{typeLabel(baseJson[key])}</span>
               </button>
             );
           })}
@@ -163,7 +163,7 @@ export const BodyBuilderPanel: React.FC<BodyBuilderPanelProps> = ({ request, onR
         <div className="space-y-2">
           {dependencyRules.map((rule) => (
             <div key={rule.key} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
-              <span className="min-w-0 flex-shrink-0 truncate font-mono text-xs text-foreground">{rule.key}</span>
+              <span className="min-w-0 shrink-0 truncate font-mono text-xs text-foreground">{rule.key}</span>
               <span className="text-xs text-muted-foreground">=</span>
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-info-text">{rule.template}</span>
               <IconButton
@@ -210,7 +210,7 @@ export const BodyBuilderPanel: React.FC<BodyBuilderPanelProps> = ({ request, onR
                   key={v}
                   type="button"
                   onClick={() => setNewRule((r) => ({ ...r, template: `${r.template}{{${v}}}` }))}
-                  className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground focus-ring"
+                  className="rounded bg-muted px-1.5 py-0.5 font-mono text-meta text-muted-foreground hover:bg-accent hover:text-foreground focus-ring"
                 >
                   {`{{${v}}}`}
                 </button>

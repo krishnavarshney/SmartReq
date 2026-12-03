@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Spinner } from '../ui/Spinner';
+import { Skeleton } from '../shadcn/skeleton';
 import { formatDuration } from '../../utils/formatters';
 
 interface ResponsePanelSkeletonProps {
@@ -20,22 +21,22 @@ export const ResponsePanelSkeleton: React.FC<ResponsePanelSkeletonProps> = ({ st
 
     return (
         <div className="flex h-full min-h-0 flex-col" role="status" aria-live="polite" aria-label="Sending request">
-            <div className="flex h-10 flex-shrink-0 items-center gap-2 border-b border-border px-3 text-xs">
+            <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-xs">
                 <Spinner className="h-3.5 w-3.5 text-primary" />
                 <span className="font-medium text-foreground">Sending request</span>
                 {startedAt !== undefined && <span className="font-mono tabular-nums text-muted-foreground">{formatDuration(elapsed)}</span>}
                 {elapsed > 5000 && <span className="hidden text-muted-foreground sm:inline">· still waiting for the server</span>}
             </div>
-            <div className="flex h-9 flex-shrink-0 items-center gap-4 border-b border-border px-3">
+            <div className="flex h-9 shrink-0 items-center gap-4 border-b border-border px-3">
                 {[36, 52, 44, 32].map((w, i) => (
-                    <div key={i} className="h-2.5 rounded bg-muted" style={{ width: w }} />
+                    <Skeleton key={i} className="h-2.5 rounded" style={{ width: w }} />
                 ))}
             </div>
-            <div className="min-h-0 flex-1 space-y-2.5 overflow-hidden p-4 animate-pulse">
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-hidden p-4">
                 {WIDTHS.map((w, i) => (
                     <div key={i} className="flex items-center gap-3">
-                        <div className="h-2.5 w-4 rounded bg-muted/70" />
-                        <div className="h-2.5 rounded bg-muted" style={{ width: `${w}%`, marginLeft: `${(i % 3) * 16}px` }} />
+                        <Skeleton className="h-2.5 w-4 rounded opacity-70" />
+                        <Skeleton className="h-2.5 rounded" style={{ width: `${w}%`, marginLeft: `${(i % 3) * 16}px` }} />
                     </div>
                 ))}
             </div>

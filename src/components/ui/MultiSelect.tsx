@@ -41,7 +41,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
               </span>
             ))
           ) : (
-            <span className="px-1.5 text-sm text-muted-foreground/70">{placeholder}</span>
+            <span className="px-1.5 text-body text-muted-foreground/70">{placeholder}</span>
           )}
         </div>
         <button
@@ -51,7 +51,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
           aria-expanded={isOpen}
           aria-controls={listId}
           aria-label={rest['aria-label'] ?? 'Choose options'}
-          className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent focus-ring"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent focus-ring"
         >
           <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`} />
         </button>
@@ -61,7 +61,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
         <div id={listId} role="listbox" aria-multiselectable="true" className="absolute top-full z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-popover animate-fade-in">
           {options.length > 0 ? (
             options.map((option) => (
-              <label key={option} role="option" aria-selected={selected.includes(option)} className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] hover:bg-accent">
+              <label key={option} role="option" aria-selected={selected.includes(option)} className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-body hover:bg-accent">
                 <Checkbox checked={selected.includes(option)} onCheckedChange={() => toggleOption(option)} />
                 <span className="font-mono text-xs">{option}</span>
               </label>
