@@ -94,6 +94,10 @@ export default defineConfig({
       },
     },
   },
+  test: {
+    // Agent worktrees under .claude/ hold full copies of the repo; never collect their tests.
+    exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', 'e2e/**'],
+  },
   optimizeDeps: {
     esbuildOptions: {
       target: 'es2022',

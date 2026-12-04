@@ -20,7 +20,8 @@ import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
 import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
-import { Code2, Save, FilePlus } from '../icons';
+import { Code2, Save, FilePlus, Link } from '../icons';
+import { useShareRequest } from '../../hooks/useShareLink';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
 const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { MOD_KEY } from '../Header';
@@ -61,6 +62,10 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
   const { logs } = useLog();
   const { addToast } = useToast();
   const [isCodeOpen, setIsCodeOpen] = useState(false);
+  const shareRequest = useShareRequest();
+  const handleShare = useCallback(() => {
+    if (activeTab) void shareRequest(activeTab.request, activeTab.name);
+  }, [activeTab, shareRequest]);
 
   // A saved request also sees its folder's and collection's variables, and may inherit their auth.
   const vault = useVault();
@@ -226,6 +231,11 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                       <Code2 className="h-4 w-4" />
                     </IconButton>
                   </Tooltip>
+                  <Tooltip content="Copy share link" side="bottom">
+                    <IconButton variant="secondary" className="hidden size-9 md:inline-flex" onClick={handleShare} disabled={!activeRequest.url.trim()} aria-label="Copy share link">
+                      <Link className="h-4 w-4" />
+                    </IconButton>
+                  </Tooltip>
                 </ButtonGroup>
               }
             />
@@ -243,6 +253,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   activeTab={composerActiveTab}
                   onTabChange={setComposerActiveTab}
                   showCodeAction={isMobile}
+                  onShare={isMobile ? handleShare : undefined}
                   scope={scope}
                 />
               </section>

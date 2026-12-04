@@ -1,6 +1,7 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
-export const MOCK = `http://localhost:${process.env.E2E_MOCK_PORT || 4010}`;
+export const MOCK_PORT = Number(process.env.E2E_MOCK_PORT || 4010);
+export const MOCK = `http://localhost:${MOCK_PORT}`;
 
 export interface SeedOptions {
   theme?: 'dark' | 'light';

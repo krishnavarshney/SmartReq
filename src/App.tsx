@@ -29,6 +29,7 @@ import { buildFinalRequest, realApiCall } from './api';
 import { connectRealtime, disconnectRealtime, getRealtimeSession, pruneRealtime } from './api/realtime';
 import { SaveRequestModal } from './components/modals/SaveRequestModal';
 import { useUrlSync } from './hooks/useUrlSync';
+import { useOpenSharedLink } from './hooks/useShareLink';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { runTestScript } from './utils/scripting';
 import { checkContract, contractTestResult } from './utils/contract';
@@ -110,6 +111,8 @@ const AppContent: React.FC = () => {
   );
 
   useUrlSync(activeRequest, handleRequestUpdate);
+  // `#share=` links open in a new tab (never sent automatically).
+  useOpenSharedLink();
 
   // First-run onboarding
   useEffect(() => {
