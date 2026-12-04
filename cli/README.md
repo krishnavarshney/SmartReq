@@ -1,0 +1,112 @@
+# SmartReq CLI
+
+Run the collections, flows and data-driven tests you build in SmartReq from a terminal or a CI pipeline, with JUnit and JSON reports.
+
+The CLI reads a workspace **folder**: the one you connect in the app with **Collections › Save to a folder (Git)**. It uses the same request engine as the app, so variables, pre-request scripts, auth, bodies and `pm.test` scripts behave the same.
+
+## Install
+
+```sh
+npm install --save-dev smartreq-cli     # once it's published
+npx smartreq --help
+```
+
+From this repository, without publishing:
+
+```sh
+npm run build:cli
+node cli/dist/smartreq.mjs --help
+```
+
+It needs Node 20 or later and has no runtime dependencies: the build is one bundled file.
+
+## Commands
+
+```sh
+smartreq run  ./api                              # every collection, in order
+smartreq run  ./api "Users/Admin" Orders          # a folder and a collection
+smartreq run  ./api "Users/Admin/Delete user"     # one request
+smartreq bulk ./api "Users/Get user" --data users.csv -c 10
+smartreq flow ./api "Checkout"                     # flows, with step-to-step values
+smartreq list ./api                                # what's in the folder
+```
+
+Selectors are paths of names separated by `/`. Matching ignores case, and the file slugs work too (`users/get-user`).
+
+| Option | |
+| --- | --- |
+| `-e, --env <name>` | Environment to use. Globals always apply. |
+| `-v, --var NAME=value` | Set or override a variable. Repeatable. |
+| `-v, --var NAME` | Take the value from the shell's `$NAME`. Use this for CI secrets. |
+| `-d, --data <file>` | CSV with a header row, or a JSON array of objects. The selection runs once per row. |
+| `-c, --concurrency <n>` | Data rows in flight at once. Defaults: `bulk` 5, `run` 1. Requests within a row always run in order. |
+| `--delay <ms>` | Pause between requests. |
+| `--timeout <ms>` | Per-request timeout. Default: each request's own setting, which is 30 s. |
+| `--bail` | Stop at the first failure. The rest are reported as skipped. |
+| `--junit <file>` | Write a JUnit XML report. |
+| `--json <file>` | Write a JSON report that includes full responses. |
+| `-q, --quiet` | Print only the summary. |
+| `--no-color` | Plain output. `NO_COLOR` is honoured too. |
+
+### What counts as a failure
+
+- **Network errors and pre-request script errors** always fail. They're reported as JUnit `<error>`.
+- **A request with tests** passes when all its tests pass, whatever the status code. This lets a test like `pm.response.to.have.status(404)` pass.
+- **A request without tests** fails on a 4xx or 5xx status.
+
+Exit codes: `0` everything passed, `1` something failed, `2` bad arguments or an unreadable workspace.
+
+### Variables between requests
+
+In `run` and `bulk`, a value a test script sets with `pm.environment.set('token', …)` is available to the later requests in that run (or in that data row), the same way it works in Postman's collection runner. Flows use their own extraction and `{{steps.N.body…}}` references, as in the app.
+
+### Secrets
+
+The app writes secret-looking variables (names containing token, secret, password, apiKey, auth and so on) to `*.secret.json`, and the folder's `.gitignore` keeps those files out of Git. In CI they won't exist, so pass the values in yourself:
+
+```sh
+smartreq run ./api -e staging --var apiToken        # reads $apiToken
+smartreq run ./api -e staging --var apiToken="$TOKEN"
+```
+
+The CLI warns about any secret variable that ends up with no value.
+
+## GitHub Actions
+
+```yaml
+name: API tests
+on:
+  push:
+  schedule:
+    - cron: '17 * * * *'   # also works as a basic hourly monitor
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npx smartreq-cli run ./api -e staging --var apiToken --junit reports/api.xml
+        env:
+          apiToken: ${{ secrets.STAGING_API_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: api-junit, path: reports/ }
+```
+
+Most CI systems (GitLab, Jenkins, CircleCI, Azure DevOps, and GitHub with a test-report action) read the JUnit file and show each request as a test case.
+
+## Limits
+
+- `--timeout` and the request's timeout apply. The **SSL verification** setting doesn't: Node always verifies certificates. To trust a private CA, set `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
+- Node's `fetch` ignores `HTTP(S)_PROXY` by default. Recent Node 22 and 24 releases honour it when `NODE_USE_ENV_PROXY=1` is set.
+- Response history isn't written to the folder, so the CLI never sees it.
+
+## Example
+
+[`examples/smartreq-demo`](../examples/smartreq-demo) is a small workspace that this repository's CI runs against its mock API:
+
+```sh
+node e2e/mock-server.mjs &
+node cli/dist/smartreq.mjs run examples/smartreq-demo -e local --var apiKey=dev
+```

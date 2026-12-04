@@ -20,7 +20,8 @@ const VENDOR_CHUNKS: Record<string, string[]> = {
 export default defineConfig({
   plugins: [
     tailwindcss(),
-    nodePolyfills(),
+    // Tests run in Node: polyfilling node:* there would break the CLI tests.
+    !process.env.VITEST && nodePolyfills(),
     // Installable, offline-capable app shell. Updates are offered, not forced
     // (registerType: 'prompt'), so an in-progress request or bulk run is never reloaded away.
     VitePWA({

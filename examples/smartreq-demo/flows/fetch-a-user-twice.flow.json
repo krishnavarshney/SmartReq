@@ -1,0 +1,42 @@
+{
+  "id": "flow",
+  "name": "Fetch a user twice",
+  "nodes": [
+    {
+      "id": "s1",
+      "requestId": "get-user",
+      "name": "Get user",
+      "extractions": [
+        {
+          "id": "e1",
+          "name": "city",
+          "source": "BODY_JSON",
+          "path": "address.city"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "requestId": "",
+      "name": "Get user by previous id",
+      "extractions": [],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/users/{{steps.1.body.id}}",
+        "queryParams": [],
+        "headers": [],
+        "auth": {
+          "type": "none"
+        },
+        "body": {
+          "type": "none"
+        },
+        "settings": {
+          "sslVerification": true,
+          "followRedirects": true
+        },
+        "testScript": "pm.test('same city', () => pm.expect(pm.response.json().address.city).to.eql(pm.variables.get('city')));"
+      }
+    }
+  ]
+}

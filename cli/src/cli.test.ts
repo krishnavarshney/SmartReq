@@ -1,0 +1,199 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { workspaceToFiles } from '../../src/storage/fileFormat';
+import { createDefaultRequest } from '../../src/utils/collection';
+import type { ApiRequest, RequestItem, Workspace } from '../../src/types';
+import { main } from './main';
+
+let server: Server;
+let base = '';
+let dir = '';
+const hits: { method: string; url: string; auth?: string }[] = [];
+
+const req = (id: string, name: string, patch: Partial<ApiRequest>): RequestItem => ({
+  id,
+  type: 'request',
+  name,
+  request: { ...createDefaultRequest(), ...patch },
+  responses: [],
+});
+
+const workspace = (): Workspace => ({
+  id: 'ws',
+  name: 'CLI test',
+  globals: [{ id: 1, key: 'base', value: 'http://will-be-replaced', enabled: true }],
+  activeEnvironmentId: null,
+  environments: [
+    {
+      id: 'env-local',
+      name: 'Local',
+      variables: [
+        { id: 2, key: 'base', value: base, enabled: true },
+        { id: 3, key: 'apiToken', value: 's3cret', enabled: true },
+      ],
+    },
+  ],
+  collections: [
+    {
+      id: 'c1',
+      type: 'collection',
+      name: 'Users',
+      children: [
+        req('r1', 'Login', {
+          method: 'POST',
+          url: '{{base}}/login',
+          testScript: "pm.test('has token', () => pm.expect(pm.response.json().token).to.be.ok); pm.environment.set('session', pm.response.json().token);",
+        }),
+        {
+          id: 'f1',
+          type: 'folder',
+          name: 'Admin',
+          children: [
+            req('r2', 'Get user', {
+              url: '{{base}}/users/{{id}}',
+              auth: { type: 'bearer', token: '{{session}}' },
+              testScript: "pm.test('status 200', () => pm.response.to.have.status(200));",
+            }),
+            req('r3', 'Missing', { url: '{{base}}/nope' }),
+            req('r4', 'Expect 404', { url: '{{base}}/nope', testScript: "pm.test('is 404', () => pm.response.to.have.status(404));" }),
+          ],
+        },
+      ],
+    },
+  ],
+  flows: [
+    {
+      id: 'fl1',
+      name: 'Login then fetch',
+      nodes: [
+        { id: 'n1', requestId: 'r1', name: 'Login', extractions: [{ id: 'x', name: 'tok', source: 'BODY_JSON', path: 'token' }] },
+        { id: 'n2', requestId: '', name: 'Me', extractions: [], request: { ...createDefaultRequest(), url: '{{base}}/me', auth: { type: 'bearer', token: '{{tok}}' } } },
+      ],
+    },
+  ],
+});
+
+const run = async (...argv: string[]) => {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await main(argv, { out: (l) => out.push(l), err: (l) => err.push(l), color: false, env: { MY_TOKEN: 'from-shell' } });
+  return { code, out: out.join('\n'), err: err.join('\n') };
+};
+
+beforeAll(async () => {
+  server = createServer((rq, rs) => {
+    hits.push({ method: rq.method!, url: rq.url!, auth: rq.headers.authorization });
+    const send = (status: number, body: unknown) => {
+      rs.writeHead(status, { 'content-type': 'application/json' });
+      rs.end(JSON.stringify(body));
+    };
+    if (rq.url === '/login') return send(200, { token: 'tok-123' });
+    if (rq.url === '/me') return send(rq.headers.authorization === 'Bearer tok-123' ? 200 : 401, {});
+    const m = rq.url!.match(/^\/users\/(\w+)$/);
+    if (m) return send(m[1] === 'bad' ? 500 : 200, { id: m[1] });
+    send(404, { error: 'not found' });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const addr = server.address();
+  base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+
+  dir = await mkdtemp(join(tmpdir(), 'smartreq-cli-'));
+  const files = workspaceToFiles(workspace());
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
+    await writeFile(join(dir, path), content);
+  }
+});
+
+afterAll(async () => {
+  server.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('smartreq CLI', () => {
+  it('runs a folder: chains test-script variables, applies auth, and judges with tests', async () => {
+    hits.length = 0;
+    const r = await run('run', dir, 'users/admin/get user', 'Users/Login', '--env', 'local', '--var', 'id=42');
+    expect(r.out).toContain('✓ Admin / Get user GET 200');
+    // Selectors run in the order given; Login's token isn't set yet when Get user runs.
+    expect(hits[0]).toMatchObject({ url: '/users/42', auth: 'Bearer {{session}}' });
+
+    hits.length = 0;
+    const all = await run('run', dir, '--env', 'Local', '--var', 'id=7', '--junit', join(dir, 'out/junit.xml'));
+    expect(hits.find((h) => h.url === '/users/7')?.auth).toBe('Bearer tok-123');
+    expect(all.out).toContain('✗ Admin / Missing GET 404');
+    expect(all.out).toContain('✓ Admin / Expect 404');
+    expect(all.out).toMatch(/3 passed, 1 failed of 4/);
+    expect(all.code).toBe(1);
+
+    const xml = await readFile(join(dir, 'out/junit.xml'), 'utf8');
+    expect(xml).toContain('<testsuites name="CLI test" tests="4" failures="1" errors="0"');
+    expect(xml).toContain('<testcase classname="Users" name="Admin / Missing"');
+    expect(xml).toContain('<failure message="Responded 404 Not Found"');
+  });
+
+  it('exits 0 when everything passes and writes JSON', async () => {
+    const r = await run('run', dir, 'Users/Login', '-e', 'local', '--json', join(dir, 'out/r.json'));
+    expect(r.code).toBe(0);
+    const json = JSON.parse(await readFile(join(dir, 'out/r.json'), 'utf8'));
+    expect(json.summary).toMatchObject({ total: 1, passed: 1 });
+    expect(json.results[0].response.body).toEqual({ token: 'tok-123' });
+  });
+
+  it('bulk runs a request once per CSV row, in parallel, and reports rows separately', async () => {
+    await writeFile(join(dir, 'rows.csv'), 'id\n1\nbad\n3\n');
+    const r = await run('bulk', dir, 'Users/Admin/Get user', '-e', 'local', '--data', join(dir, 'rows.csv'), '-c', '3', '--junit', join(dir, 'out/bulk.xml'));
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/2 passed, 1 failed of 3/);
+    const xml = await readFile(join(dir, 'out/bulk.xml'), 'utf8');
+    expect(xml).toContain('testsuite name="Users [row 2]"');
+    expect(xml).toContain('DATA {&quot;id&quot;:&quot;bad&quot;}');
+  });
+
+  it('runs flows with extraction between steps', async () => {
+    const r = await run('flow', dir, 'login then fetch', '-e', 'local');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('✓ 2. Me GET 200');
+  });
+
+  it('stops at the first failure with --bail', async () => {
+    const r = await run('run', dir, 'Users/Admin/Missing', 'Users/Login', '-e', 'local', '--bail');
+    expect(r.out).toMatch(/0 passed, 1 failed, 1 skipped of 2/);
+  });
+
+  it('reports network errors as errors', async () => {
+    const r = await run('run', dir, 'Users/Login', '--var', 'base=http://127.0.0.1:1');
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/1 errored/);
+  });
+
+  it('warns about secrets with no value and reads --var NAME from the shell', async () => {
+    await rm(join(dir, 'environments/local.secret.json'));
+    const missing = await run('run', dir, 'Users/Login', '-e', 'local');
+    expect(missing.err).toContain('apiToken has no value');
+    const fromShell = await run('run', dir, 'Users/Login', '-e', 'local', '--var', 'apiToken=x', '--var', 'MY_TOKEN');
+    expect(fromShell.err).toBe('');
+  });
+
+  it('explains usage mistakes with exit code 2', async () => {
+    expect((await run('run', dir, 'Nope')).err).toContain('No collection named "Nope". Collections: "Users".');
+    expect((await run('run', dir, 'Users/Admin/Get user/x')).err).toContain('is a request, not a folder');
+    expect((await run('run', dir, '-e', 'prod')).err).toContain('No environment named "prod". Available: Local.');
+    expect((await run('run', join(dir, 'collections'))).err).toContain('has no smartreq.json');
+    expect((await run('bulk', dir, 'Users')).err).toContain('needs --data');
+    expect((await run('run', dir, '--var', 'UNSET_THING')).err).toContain("isn't set");
+    expect((await run('frobnicate', dir)).code).toBe(2);
+    expect((await run('run', dir, '--wat')).code).toBe(2);
+  });
+
+  it('lists the workspace', async () => {
+    const r = await run('list', dir);
+    expect(r.out).toContain('Users');
+    expect(r.out).toContain('POST   Login');
+    expect(r.out).toContain('Login then fetch (2 steps)');
+  });
+});

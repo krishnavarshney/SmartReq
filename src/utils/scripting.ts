@@ -214,10 +214,19 @@ const createVariableScope = (initial: Record<string, string>) => {
 /* Test scripts                                                              */
 /* ------------------------------------------------------------------------- */
 
-export const runTestScript = (script: string, response: ApiResponse, env: Record<string, any>): TestResult[] => {
+/**
+ * Run a test script against a response. Pass `out` to receive the variables the script
+ * set (`pm.environment.set` etc.), so a collection run can hand them to the next request.
+ */
+export const runTestScript = (
+  script: string,
+  response: ApiResponse,
+  env: Record<string, any>,
+  out?: { variables?: Record<string, string> }
+): TestResult[] => {
   const results: TestResult[] = [];
   let testDepth = 0;
-  const { scope } = createVariableScope(
+  const { scope, store } = createVariableScope(
     Object.fromEntries(Object.entries(env).map(([k, v]) => [k, typeof v === 'string' ? v : String(v)]))
   );
 
@@ -326,6 +335,7 @@ export const runTestScript = (script: string, response: ApiResponse, env: Record
     results.push({ name: 'Script error', passed: false, error: e instanceof Error ? e.message : String(e) });
   }
 
+  if (out) out.variables = { ...store };
   return results;
 };
 

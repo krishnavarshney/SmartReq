@@ -149,11 +149,19 @@ describe('realApiCall', () => {
     expect(normalizeUrl('https://a')).toBe('https://a');
   });
 
-  it('explains network/CORS failures', async () => {
+  it('explains network/CORS failures in the browser', async () => {
+    vi.stubGlobal('window', { location: { protocol: 'http:' } });
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
     const r = await realApiCall(final());
     expect(r.status).toBe(0);
     expect(r.body.message).toMatch(/could not reach the server, or the request was blocked by CORS/i);
+  });
+
+  it('names the real cause in Node (the CLI), where CORS does not apply', async () => {
+    const error = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(error)));
+    const r = await realApiCall(final());
+    expect(r.body.message).toMatch(/^Could not reach .+ \(ECONNREFUSED\)\.$/);
   });
 
   const hangingFetch = () =>

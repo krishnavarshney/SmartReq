@@ -1,0 +1,28 @@
+{
+  "name": "smartreq-cli",
+  "version": "0.1.0",
+  "description": "Run SmartReq collections, flows and data-driven API tests from a terminal or CI, with JUnit output.",
+  "type": "module",
+  "bin": {
+    "smartreq": "dist/smartreq.mjs"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "api",
+    "testing",
+    "http",
+    "junit",
+    "cli",
+    "smartreq"
+  ],
+  "scripts": {
+    "prepublishOnly": "node ../scripts/build-cli.mjs"
+  },
+  "license": "MIT"
+}

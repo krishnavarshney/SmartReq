@@ -39,6 +39,17 @@ Everything runs in the browser. Workspaces, history and settings are stored in `
 | `Ctrl/Cmd+S` | Save request |
 | `Ctrl/Cmd+B` | Toggle sidebar |
 
+## Git and CI
+- **Save to a folder.** In Chromium browsers, Collections › *Save to a folder (Git)* keeps the workspace in a local folder, such as your project's repository: one readable JSON file per request, folder, environment and flow, with stable key order so diffs stay small. Secret variable values go to `*.secret.json`, which the folder's `.gitignore` excludes. Edits made outside SmartReq (`git pull`, an editor) load when you return to the tab; if both sides changed, you pick which to keep. Response history stays in the browser.
+- **Run it in CI.** The [`smartreq` CLI](cli/README.md) runs that folder's collections, data-driven bulk runs and flows headless with the app's request engine, and writes JUnit or JSON reports:
+
+  ```bash
+  npm run build:cli
+  node cli/dist/smartreq.mjs run ./api -e staging --var apiToken --junit reports/api.xml
+  ```
+
+- Workspace data (collections, history, bulk data) lives in IndexedDB, not localStorage, so large histories and datasets fit.
+
 ## Browser limits
 SmartReq makes requests with `fetch` from the page, so the browser's rules apply:
 - The API must allow your origin via CORS.
@@ -55,6 +66,7 @@ npm run typecheck
 npm test
 npm run build      # production bundle in dist/
 npm run e2e        # Playwright end-to-end suite (builds, serves, starts a mock API)
+npm run build:cli  # bundle the CLI to cli/dist/smartreq.mjs
 ```
 
 The e2e suite runs desktop and mobile projects against the production build and a local mock API (`e2e/mock-server.mjs`). Traces are off by default; re-run a failing test with `npx playwright test <file> --trace on` to debug it.

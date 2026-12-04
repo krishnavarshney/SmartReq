@@ -1,0 +1,14 @@
+{
+  "format": "smartreq/1",
+  "id": "demo",
+  "name": "SmartReq demo",
+  "collections": [
+    "users"
+  ],
+  "environments": [
+    "local"
+  ],
+  "flows": [
+    "fetch-a-user-twice.flow.json"
+  ]
+}

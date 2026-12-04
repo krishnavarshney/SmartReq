@@ -31,7 +31,8 @@
   },
   "include": [
     "index.tsx",
-    "src"
+    "src",
+    "cli/src"
   ],
   "exclude": [
     "node_modules",
