@@ -1,4 +1,4 @@
-import { test, expect, seed, newRequest, openApp } from './fixtures';
+import { test, expect, seed, newRequest, openApp, MOCK } from './fixtures';
 
 test.describe('Realtime requests', () => {
   test.beforeEach(async ({ page }) => {
@@ -7,7 +7,7 @@ test.describe('Realtime requests', () => {
   });
 
   test('a ws:// URL switches to WebSocket, connects, sends and echoes', async ({ page, errors }) => {
-    await newRequest(page, 'ws://localhost:4010/ws?room=1');
+    await newRequest(page, MOCK.replace('http', 'ws') + '/ws?room=1');
     await expect(page.getByRole('combobox', { name: 'Method or protocol' })).toHaveText('WS');
     await page.getByRole('button', { name: 'Connect' }).click();
     const log = page.getByRole('list', { name: 'Messages' });
@@ -30,7 +30,7 @@ test.describe('Realtime requests', () => {
   });
 
   test('SSE streams named events over GET and POST', async ({ page }) => {
-    await newRequest(page, 'http://localhost:4010/events');
+    await newRequest(page, `${MOCK}/events`);
     await page.getByRole('combobox', { name: 'Method or protocol' }).click();
     await page.getByRole('option', { name: /SSE/ }).click();
     await page.getByRole('button', { name: 'Connect' }).click();
@@ -45,7 +45,7 @@ test.describe('Realtime requests', () => {
   });
 
   test('a WebSocket that cannot connect says so', async ({ page }) => {
-    await newRequest(page, 'ws://localhost:4010/nope');
+    await newRequest(page, MOCK.replace('http', 'ws') + '/nope');
     await page.getByRole('button', { name: 'Connect' }).click();
     await expect(page.getByRole('list', { name: 'Messages' })).toContainText('Could not connect');
   });
