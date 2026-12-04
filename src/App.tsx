@@ -49,6 +49,8 @@ import type { CommandItem } from './components/ui/CommandPalette';
 import { useBulkRunner } from './hooks/useBulkRunner';
 import { ensureVaultFor, redactVault, vaultVariables } from './storage/vault';
 import { VaultUnlockDialog } from './components/vault/VaultUnlockDialog';
+import { ProtectedEnvDialog } from './components/ProtectedEnvDialog';
+import { askProtected, hostOf, needsConfirmation, skipKeyFor } from './utils/protectedEnv';
 
 // Heavy parsers (OpenAPI, curl/tree-sitter) only load when the import dialog opens.
 // cmdk only loads once the palette is first opened.
@@ -122,10 +124,8 @@ const AppContent: React.FC = () => {
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
 
-  const envVariables: KeyValueItem[] = useMemo(
-    () => workspace.environments.find((e) => e.id === activeEnvironmentId)?.variables ?? [],
-    [workspace.environments, activeEnvironmentId]
-  );
+  const activeEnvironment = useMemo(() => workspace.environments.find((e) => e.id === activeEnvironmentId), [workspace.environments, activeEnvironmentId]);
+  const envVariables: KeyValueItem[] = useMemo(() => activeEnvironment?.variables ?? [], [activeEnvironment]);
   const allVariables: KeyValueItem[] = useMemo(() => [...globals, ...envVariables], [globals, envVariables]);
 
   /** A saved request's inherited auth and folder/collection variables, applied at send time. */
@@ -190,6 +190,18 @@ const AppContent: React.FC = () => {
     [scoped]
   );
 
+  /** Protected environment + mutating method: ask before sending. Resolves true to go ahead. */
+  const confirmProtectedSend = useCallback(
+    (request: ApiRequest, sourceRequestId?: string, data: Record<string, string> = {}, tabId?: string) => {
+      const env = activeEnvironment;
+      if (!env || !needsConfirmation(request.method, env)) return Promise.resolve(true);
+      const { request: withScope, variables } = scoped(request, sourceRequestId);
+      const host = redactVault(hostOf(buildFinalRequest(withScope, data, variables).url));
+      return askProtected({ kind: 'send', envName: env.name, method: request.method, host, skipKey: tabId ? skipKeyFor(tabId, env.id) : undefined });
+    },
+    [activeEnvironment, scoped]
+  );
+
   const sendControllerRef = useRef<AbortController | null>(null);
   const handleCancelRequest = useCallback(() => sendControllerRef.current?.abort(), []);
 
@@ -218,6 +230,7 @@ const AppContent: React.FC = () => {
     }
     const tabId = activeTab.id;
     const originalRequestId = activeTab.originalRequestId;
+    if (!(await confirmProtectedSend(activeRequest, originalRequestId, {}, tabId))) return;
     setIsLoading(true);
     const controller = new AbortController();
     sendControllerRef.current = controller;
@@ -255,15 +268,25 @@ const AppContent: React.FC = () => {
       if (sendControllerRef.current === controller) sendControllerRef.current = null;
       setIsLoading(false);
     }
-  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast, scoped]);
+  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast, scoped, confirmProtectedSend]);
 
   const bulkRunner = useBulkRunner(executeRequest);
+  const { start: startBulk } = bulkRunner;
+  // Bulk runs against a protected environment need an explicit override, every time.
+  const handleBulkRun = useCallback(
+    async (options?: { rows?: number[] }) => {
+      if (activeEnvironment?.protected && !(await askProtected({ kind: 'run', envName: activeEnvironment.name, what: 'bulk' }))) return;
+      startBulk(options);
+    },
+    [activeEnvironment, startBulk]
+  );
 
   const handleTestSend = useCallback(async () => {
     if (bulkData.length === 0) {
       addToast('Add data rows first, then send a test request with row 1.', 'info');
       return;
     }
+    if (!(await confirmProtectedSend(bulkRequest, undefined, bulkData[0]))) return;
     setIsTestSending(true);
     try {
       const { response } = await executeRequest(bulkRequest, bulkData[0]);
@@ -272,7 +295,7 @@ const AppContent: React.FC = () => {
     } finally {
       setIsTestSending(false);
     }
-  }, [bulkData, bulkRequest, executeRequest, addToast]);
+  }, [bulkData, bulkRequest, executeRequest, addToast, confirmProtectedSend]);
 
   const handleSaveRequest = useCallback(() => {
     if (!activeTab) return;
@@ -569,7 +592,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
                 onDataChange={setBulkData}
                 results={bulkResults}
                 runState={bulkRunState}
-                onRun={bulkRunner.start}
+                onRun={handleBulkRun}
                 onPause={bulkRunner.pause}
                 onResume={bulkRunner.resume}
                 onStop={bulkRunner.stop}
@@ -596,6 +619,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       </div>
 
       <VaultUnlockDialog />
+      <ProtectedEnvDialog />
       {saveRequestState.isOpen && (
         <SaveRequestModal onClose={() => setSaveRequestState({ isOpen: false, tabId: null })} onSave={handleSaveAsRequest} />
       )}

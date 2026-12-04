@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Environment, KeyValueItem } from '../../types';
 import { KeyValueEditor, looksSecret } from '../ui/KeyValueEditor';
 import { Plus, Trash2, Globe } from '../icons';
-import { CopyPlus, Earth } from 'lucide-react';
+import { CopyPlus, Earth, ShieldAlert } from 'lucide-react';
 import { Check, MoreHorizontal, Pencil } from '../ui/icons';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Button, IconButton } from '../ui/Button';
@@ -11,6 +11,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
 import { Badge } from '../ui/Badge';
 import { ConfirmDialog } from '../ui/Modal';
+import { Switch } from '../ui/Switch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/DropdownMenu';
 import { getUniqueNodeName } from '../../utils/collection';
 
@@ -88,6 +89,7 @@ export const EnvironmentsPanel: React.FC = () => {
     const copy: Environment = {
       id: uuidv4(),
       name: getUniqueNodeName(environments, `${env.name} copy`),
+      ...(env.protected ? { protected: true } : {}),
       variables: env.variables.map((v, i) => ({ ...v, id: Date.now() + i })),
     };
     setWorkspace((ws) => {
@@ -206,8 +208,9 @@ export const EnvironmentsPanel: React.FC = () => {
                   onCancel={() => setRenamingId(null)}
                 />
               ) : (
-                <span className="min-w-0 flex-1 truncate" title={env.name}>
-                  {env.name}
+                <span className="flex min-w-0 flex-1 items-center gap-1.5" title={env.protected ? `${env.name} (protected)` : env.name}>
+                  <span className="truncate">{env.name}</span>
+                  {env.protected && <ShieldAlert aria-label="Protected" className="h-3.5 w-3.5 shrink-0 text-destructive" />}
                 </span>
               )}
               {renamingId !== env.id && (
@@ -282,6 +285,24 @@ export const EnvironmentsPanel: React.FC = () => {
             ))}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3" key={selectedId}>
+          {selectedEnv && (
+            <div className="mb-3 flex items-start gap-3 rounded-md border border-border bg-card/50 px-2.5 py-2">
+              <div className="min-w-0 flex-1">
+                <label htmlFor="env-protected" className="block cursor-pointer text-body font-medium text-foreground">
+                  Protected
+                </label>
+                <p id="env-protected-hint" className="text-xs leading-relaxed text-muted-foreground">
+                  Ask before sending POST, PUT, PATCH or DELETE, and block bulk and flow runs.
+                </p>
+              </div>
+              <Switch
+                id="env-protected"
+                size="sm"
+                checked={!!selectedEnv.protected}
+                onCheckedChange={(on) => updateEnv(selectedEnv.id, { protected: on || undefined })}
+              />
+            </div>
+          )}
           <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
             {selectedEnv ? (
               <>

@@ -8,6 +8,8 @@ import { VariablePreviewInput } from '../ui/VariablePreviewInput';
 import { getMethodClass } from '../../utils/http-ui';
 import { resolveVariable } from '../../utils/interpolation';
 import { MOD_KEY } from '../Header';
+import { useWorkspace } from '../../context/WorkspaceContext';
+import { cn } from '../../lib/utils';
 
 interface RequestPanelProps {
   url: string;
@@ -69,6 +71,8 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
     else if (realtime && onProtocolChange) onProtocolChange('http', value as HttpMethod);
     else onMethodChange(value as HttpMethod);
   };
+  const { environments, activeEnvironmentId } = useWorkspace();
+  const protectedEnv = environments.find((e) => e.id === activeEnvironmentId && e.protected);
   const resolved = useMemo(() => (url.includes('{{') ? previewUrl(url, globals, dataVariables) : null), [url, globals, dataVariables]);
   const label = sendButtonLabel || 'Send';
 
@@ -101,7 +105,15 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 items-center gap-2">
-        <div className="flex h-9 min-w-0 flex-1 items-stretch rounded-md border border-input bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
+        <div
+          data-protected={protectedEnv ? '' : undefined}
+          title={protectedEnv ? `Protected environment: ${protectedEnv.name}` : undefined}
+          className={cn(
+            'flex h-9 min-w-0 flex-1 items-stretch rounded-md border border-input bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25',
+            protectedEnv &&
+              'border-destructive/50 border-l-[3px] border-l-destructive ring-1 ring-destructive/20 focus-within:border-destructive/70 focus-within:border-l-destructive focus-within:ring-destructive/25'
+          )}
+        >
           <Select value={pickerValue} onValueChange={onPick}>
             <SelectTrigger
               aria-label={onProtocolChange ? 'Method or protocol' : 'HTTP method'}

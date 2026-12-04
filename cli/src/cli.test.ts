@@ -267,3 +267,37 @@ describe('collection and folder settings in the CLI', () => {
     }
   });
 });
+
+describe('protected environments in the CLI', () => {
+  it('refuses mutating requests unless --allow-protected', async () => {
+    const ws = workspace();
+    ws.environments = ws.environments.map((e) => ({ ...e, name: 'Prod', protected: true }));
+    const protDir = await mkdtemp(join(tmpdir(), 'smartreq-prot-'));
+    try {
+      for (const [path, content] of Object.entries(workspaceToFiles(ws))) {
+        await mkdir(dirname(join(protDir, path)), { recursive: true });
+        await writeFile(join(protDir, path), content);
+      }
+      hits.length = 0;
+      const refused = await run('run', protDir, 'Users/Login', '-e', 'prod');
+      expect(refused.code).toBe(2);
+      expect(refused.err).toContain('"Prod" is a protected environment');
+      expect(refused.err).toContain('POST Users / Login');
+      expect(hits).toEqual([]);
+
+      const flow = await run('flow', protDir, 'login then fetch', '-e', 'prod');
+      expect(flow.code).toBe(2);
+      expect(hits).toEqual([]);
+
+      // Reads are fine.
+      const get = await run('run', protDir, 'Users/Admin/Get user', '-e', 'prod', '--var', 'id=1');
+      expect(get.code).toBe(0);
+
+      const allowed = await run('run', protDir, 'Users/Login', '-e', 'prod', '--allow-protected');
+      expect(allowed.code).toBe(0);
+      expect(hits.some((h) => h.method === 'POST' && h.url === '/login')).toBe(true);
+    } finally {
+      await rm(protDir, { recursive: true, force: true });
+    }
+  });
+});
