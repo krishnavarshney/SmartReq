@@ -116,7 +116,7 @@ export const Header: React.FC = () => {
   const { setIsSettingsOpen, setIsSidebarOpen, isSidebarOpen, layout, setLayout, mode, setIsCommandPaletteOpen, revealSidebarPanel } = useApp();
 
   return (
-    <header className="z-30 shrink-0 border-b border-border bg-card">
+    <header className="z-30 shrink-0 border-b border-border bg-card pt-[env(safe-area-inset-top,0px)]">
       <div className="flex h-12 items-center gap-2 px-2 md:px-3">
         <Tooltip content={isSidebarOpen ? 'Hide sidebar' : 'Show sidebar'} shortcut={`${MOD_KEY} B`} side="bottom">
           <IconButton size="sm" onClick={() => setIsSidebarOpen((p) => !p)} aria-label="Toggle sidebar" aria-pressed={isSidebarOpen}>

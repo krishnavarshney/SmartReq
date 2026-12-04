@@ -143,6 +143,7 @@ interface Popup {
   index: number;
 }
 
+/** Fallback only: the real line height is read from the textarea (it is larger on touch screens). */
 const LINE_HEIGHT = 20;
 const PAD = 12;
 const KIND_MARK: Record<string, string> = { field: 'f', argument: 'a', type: 'T', keyword: 'k', variable: '$', enum: 'e', fragment: '…' };
@@ -327,6 +328,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
 
   return (
     <div
+      data-code-editor
       className={`relative flex h-full overflow-hidden bg-muted/40 font-mono text-xs leading-5 ${className}`}
       style={{ minHeight }}
     >
@@ -398,7 +400,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           const line = before.split('\n').length - 1;
           const col = popup.from - (before.lastIndexOf('\n') + 1);
           const ch = (measureRef.current?.getBoundingClientRect().width ?? 144) / 20;
-          const top = PAD + (line + 1) * LINE_HEIGHT - scroll.top + 2;
+          const lineHeight = (textareaRef.current && parseFloat(getComputedStyle(textareaRef.current).lineHeight)) || LINE_HEIGHT;
+          const top = PAD + (line + 1) * lineHeight - scroll.top + 2;
           const left = Math.max(4, PAD + col * ch - scroll.left - 22);
           const active = popup.items[popup.index];
           return (

@@ -32,7 +32,7 @@ export default defineConfig({
         name: 'SmartReq',
         short_name: 'SmartReq',
         description: 'API client for single requests, data-driven bulk runs, request flows and endpoint discovery.',
-        theme_color: '#111113',
+        theme_color: '#171719',
         background_color: '#111113',
         display: 'standalone',
         start_url: '/',

@@ -26,7 +26,7 @@ export const VarField: React.FC<VarFieldProps> = ({ value, onChange, variables, 
       placeholder={placeholder}
       aria-label={rest['aria-label']}
       className="h-full"
-      inputClassName="!text-xs"
+      inputClassName="!text-xs touch:!text-[16px]"
     />
   </div>
 );

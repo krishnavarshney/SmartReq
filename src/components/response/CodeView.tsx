@@ -124,7 +124,7 @@ const Row = memo(({ line, index, isCollapsed, matches, active, wrap, foldable, g
               aria-label={isCollapsed ? 'Expand' : 'Collapse'}
               aria-expanded={!isCollapsed}
               onClick={() => onToggle(index)}
-              className="relative flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground/70 before:absolute before:-inset-[3px] hover:bg-accent hover:text-foreground"
+              className="relative flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground/70 before:absolute before:-inset-[3px] touch:before:-inset-x-3 touch:before:-inset-y-[5px] hover:bg-accent hover:text-foreground"
             >
               <ChevronRight className={`h-3 w-3 transition-transform duration-100 ${isCollapsed ? '' : 'rotate-90'}`} />
             </button>

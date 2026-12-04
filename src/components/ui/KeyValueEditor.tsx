@@ -133,7 +133,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
         placeholder={valuePlaceholder}
         aria-label={`${item.key || 'New'} value`}
         className={`${className} !font-mono`}
-        inputClassName="!px-2 !text-xs"
+        inputClassName="!px-2 !text-xs touch:!text-[16px]"
       />
     ) : (
       <input

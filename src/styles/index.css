@@ -14,6 +14,15 @@
 /* `touch:` applies on coarse pointers (phones, tablets) to enlarge tap targets. */
 @custom-variant touch (@media (pointer: coarse));
 @custom-variant hover-device (@media (hover: hover) and (pointer: fine));
+/* Tailwind's own `hover:` only checks (hover: hover). Some Android phones claim hover with a
+   coarse pointer, which leaves hover styles stuck after a tap: require a fine pointer too. */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
 
 /*
  * Tokens are HSL triplets (see :root below) exposed to Tailwind here.
@@ -491,5 +500,95 @@ mark.active-match {
   }
   ::view-transition-new(root) {
     animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile platform layer                                               */
+/* Unlayered on purpose: it must win over Tailwind's utility layer.   */
+/* ------------------------------------------------------------------ */
+
+html {
+  /* No gray flash on tap: buttons have their own :active press. */
+  -webkit-tap-highlight-color: transparent;
+  /* No font inflation when the phone turns to landscape. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body {
+  /* An app, not a document: no pull-to-refresh or whole-page rubber band. */
+  overscroll-behavior: none;
+}
+
+#root {
+  /* Track the visible area as the browser chrome and (on Android) the keyboard come and go. */
+  height: 100dvh;
+  /*
+   * viewport-fit=cover paints under the notch and home indicator; keep the UI out of them.
+   * The top inset is the header's own padding, so its color runs up under the status bar.
+   */
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+/* Inner scroll areas keep their own bounce but never drag the page (or trigger back-swipe). */
+.overflow-auto,
+.overflow-y-auto,
+.overflow-x-auto,
+[data-radix-scroll-area-viewport] {
+  overscroll-behavior: contain;
+}
+
+/* Taps fire at once: no double-tap-to-zoom wait on controls. */
+button,
+a,
+summary,
+label,
+[role='button'],
+[role='tab'],
+[role='menuitem'],
+[role='option'],
+[role='switch'],
+[role='checkbox'] {
+  touch-action: manipulation;
+}
+
+/* Holding a control doesn't select its label or open the link callout. Content stays selectable. */
+button,
+[role='button'],
+[role='tab'],
+[role='menuitem'],
+[role='option'],
+[role='switch'] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media (pointer: coarse) {
+  /*
+   * iOS zooms the page when focusing a field under 16px and never zooms back out.
+   * Fields and the mirrors drawn behind them (variable highlighting, the code editor)
+   * change together, so the caret stays on the drawn text.
+   */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  textarea,
+  select,
+  [data-vpi-mirror] {
+    font-size: 16px;
+  }
+  /* The overlay close buttons are a 16px icon: give the finger 40px without moving the icon. */
+  [data-slot='dialog-close']::before,
+  [data-slot='sheet-close']::before {
+    content: '';
+    position: absolute;
+    inset: -12px;
+  }
+  /* Gutter, highlight and textarea inherit this together. */
+  [data-code-editor],
+  [data-code-editor] textarea {
+    font-size: 16px;
+    line-height: 24px;
   }
 }

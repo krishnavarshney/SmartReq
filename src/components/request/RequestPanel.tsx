@@ -140,6 +140,8 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
             dataVariables={dataVariables}
             placeholder={protocol === 'ws' ? 'wss://example.com/socket' : protocol === 'sse' ? 'https://example.com/events' : 'Enter a URL or paste a cURL command'}
             aria-label="Request URL"
+            inputMode="url"
+            enterKeyHint={realtime ? 'go' : 'send'}
             onSubmit={() => (realtime || (!isLoading && !isBodyInvalid)) && onSend()}
             onPasteCurl={onPasteCurl}
             className="h-full flex-1"

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useCallback, useState, useSyncExternalStore } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useCallback, useState, useSyncExternalStore } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { ButtonGroup } from '../ui/ButtonGroup';
 import { ApiRequest, HttpMethod, RequestProtocol, SingleRequestLog } from '../../types';
@@ -8,6 +8,7 @@ import { RequestTabs } from './RequestTabs';
 import { RequestPanel } from './RequestPanel';
 import { RequestComposer } from './RequestComposer';
 import { SplitPane } from './SplitPane';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { ResponsePanel } from '../response/ResponsePanel';
 import { useApp } from '../../context/AppContext';
 import { useTabs } from '../../context/TabsContext';
@@ -153,6 +154,14 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
   const protocol: RequestProtocol = activeRequest?.protocol ?? 'http';
   const realtime = protocol === 'ws' || protocol === 'sse';
 
+  // Phones show one pane at a time, full height. Sending (or connecting) jumps to the result.
+  const [mobilePane, setMobilePane] = useState<'request' | 'response'>('request');
+  const connecting = session?.status === 'connecting';
+  useEffect(() => {
+    if (isMobile && (isLoading || connecting)) setMobilePane('response');
+  }, [isMobile, isLoading, connecting]);
+  const status = activeTab?.latestResponse?.status;
+
   const handleProtocolChange = useCallback(
     (next: RequestProtocol, method?: HttpMethod) => {
       if (!activeRequest) return;
@@ -221,13 +230,8 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
               }
             />
           </div>
-          <SplitPane
-            key={stacked ? 'v' : 'h'}
-            direction={stacked ? 'vertical' : 'horizontal'}
-            storageKey="singleRequestSplit_v1"
-            minSize={stacked ? 160 : 300}
-            aria-label="Resize request and response panes"
-            first={
+          {(() => {
+            const requestPane = (
               <section aria-label="Request details" className="flex h-full min-h-0 flex-col bg-card">
                 <RequestComposer
                   request={activeRequest}
@@ -242,8 +246,8 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   scope={scope}
                 />
               </section>
-            }
-            second={
+            );
+            const responsePane = (
               <section aria-label={realtime ? 'Messages' : 'Response'} className="flex h-full min-h-0 flex-col bg-card">
                 {realtime && tabId ? (
                   <RealtimePanel
@@ -266,8 +270,39 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                 />
                 )}
               </section>
+            );
+            if (isMobile) {
+              return (
+                <Tabs value={mobilePane} onValueChange={(v) => setMobilePane(v as 'request' | 'response')} variant="pills" className="flex min-h-0 flex-1 flex-col">
+                  <div className="shrink-0 border-b border-border bg-card px-3 py-1.5">
+                    <TabsList aria-label="Show request or response" className="w-full">
+                      <TabsTrigger value="request" className="flex-1 justify-center">Request</TabsTrigger>
+                      <TabsTrigger
+                        value="response"
+                        className="flex-1 justify-center"
+                        badge={realtime ? (session?.status === 'open' ? 'live' : undefined) : isLoading ? '…' : status}
+                      >
+                        {realtime ? 'Messages' : 'Response'}
+                      </TabsTrigger>
+                    </TabsList>
+                  </div>
+                  <TabsContent value="request" forceMount className="min-h-0 flex-1">{requestPane}</TabsContent>
+                  <TabsContent value="response" forceMount className="min-h-0 flex-1">{responsePane}</TabsContent>
+                </Tabs>
+              );
             }
-          />
+            return (
+              <SplitPane
+                key={stacked ? 'v' : 'h'}
+                direction={stacked ? 'vertical' : 'horizontal'}
+                storageKey="singleRequestSplit_v1"
+                minSize={stacked ? 160 : 300}
+                aria-label="Resize request and response panes"
+                first={requestPane}
+                second={responsePane}
+              />
+            );
+          })()}
           {isCodeOpen && (
         <Suspense fallback={null}>
           <CodeSnippetModal request={applyScope(activeRequest, scope)} globals={allVariables} onClose={() => setIsCodeOpen(false)} />

@@ -67,7 +67,8 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({ value, children, badge
     : variant === 'pills'
       ? 'h-7 flex-none px-2.5 touch:h-9'
       : // Underline: indicator sits on the strip's bottom border.
-        'h-9 flex-none rounded-none px-2.5 touch:h-10 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px] after:bg-primary';
+        // Focus ring drawn inside the tab: the strip scrolls (overflow clips), so an outer ring showed only its sides.
+        'h-9 flex-none rounded-none px-2.5 touch:h-10 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px] after:bg-primary focus-visible:rounded-md focus-visible:outline-0 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60';
 
   return (
     <ShadTabsTrigger
