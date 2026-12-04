@@ -129,7 +129,10 @@ export interface ApiResponse {
       body: number;
       total: number;
   };
+  /** Per-phase browser timing (DNS, TCP, TLS, TTFB, download). Empty unless the server sends Timing-Allow-Origin. */
   timing?: Record<string, number>;
+  /** Phases SmartReq measures itself: always present for responses that arrived. */
+  clientTiming?: Record<string, number>;
   testResults?: TestResult[];
   cookies?: ResponseCookie[];
 }

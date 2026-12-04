@@ -1,84 +1,220 @@
+<div align="center">
+
+<img src="public/favicon.svg" width="72" height="72" alt="SmartReq logo">
+
 # SmartReq
 
-A browser-based API client for debugging single requests, running a request template against a dataset, chaining requests into flows, and discovering endpoints.
+**An API client that runs in your browser, keeps your collections in Git, and runs the same tests in CI.**
 
-Everything runs in the browser. Workspaces, history and settings are stored in `localStorage`; nothing is sent anywhere except the APIs you call (and Google's Gemini API, only if you add a key for the AI features).
+Debug a single request, run it against a spreadsheet of inputs, chain requests into flows, check responses against your OpenAPI spec, and run all of it headless from the command line.
 
-## Modes
+[![CI](https://github.com/krishnavarshney/SmartReq/actions/workflows/ci.yml/badge.svg)](https://github.com/krishnavarshney/SmartReq/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
+![Node](https://img.shields.io/badge/CLI-Node%2020%2B-5fa04e?logo=nodedotjs&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-works%20offline-5a0fc8)
+
+[Features](#features) · [Quick start](#quick-start) · [CLI](#command-line-and-ci) · [Architecture](#architecture) · [Development](#development) · [Roadmap](#roadmap)
+
+<br>
+
+<img src="docs/images/request.png" alt="SmartReq request view: a collection in the sidebar, a request with an environment variable in the URL, and a pretty-printed JSON response" width="100%">
+
+</div>
+
+## Why SmartReq
+
+- **Local first.** No account, no sync server. Your workspace lives in the browser (IndexedDB), and the only network traffic is the APIs you call.
+- **Collections are files.** Connect a folder and every request, folder, environment and flow becomes a readable JSON file with stable key order, so it diffs and reviews like code. Secrets go to git-ignored `*.secret.json` files.
+- **Same engine in the app and in CI.** The [`smartreq` CLI](cli/README.md) reads that folder and runs your collections, data-driven tests and flows with the request engine the app uses, then writes JUnit and JSON reports.
+- **Beyond single requests.** Bulk runs against CSV/JSON data, multi-step flows, OpenAPI contract checks, load tests, baselines and a mock server are built in.
+
+## Features
 
 ### Request
-- Method, URL and Send in one bar. `{{variables}}` are highlighted by source (environment, data row, built-in) with their resolved value on hover; type `{{` for suggestions. Paste a `curl` command into the URL field to import it.
-- Params (kept in sync with the URL), path variables (`:id`), auth (Bearer, Basic, API key, JWT, OAuth 2.0 client-credentials/password), headers (with the auto-generated ones listed), body (JSON, form-data, urlencoded, raw text/XML/HTML/CSV, GraphQL), pre-request scripts, tests, per-request timeout and redirect settings.
-- Response viewer: status/time/size with breakdowns, pretty/raw/table views with search (`Ctrl/Cmd+F`), headers, tests, real resource timing (when the server sends `Timing-Allow-Origin`), charts, compare with earlier responses, export to CSV/XLS.
-- Cancel an in-flight request; network, CORS, timeout and script errors are reported with likely causes.
 
-### Bulk
-- Load data by upload (CSV/JSON), paste, or editing the grid directly. Every `{{column}}` the template uses is checked against your columns and globals before the run.
-- Run with 1–50 concurrent requests and an optional delay. Pause, resume, stop (in-flight requests are aborted), and retry only failed rows.
-- Live progress with rate and ETA, a filterable results grid, per-row request/response detail, a summary with p50/p95 latency and status distribution, and a flattened CSV export.
+Method, URL and Send in one bar. `{{variables}}` are highlighted by where they come from (environment, data row, built-in), show their resolved value on hover, and autocomplete when you type `{{`. Paste a `curl` command into the URL field to import it.
 
-### Flow
-- Chain saved or flow-only requests and run them in order.
-- Pass data between steps with extraction rules (`{{token}}` from a body path or header) or direct references such as `{{steps.1.body.id}}`.
-- Per-step status, timing, request, response and tests; optional stop on failure; sequence diagram view.
+- Params kept in sync with the URL, `:id` path variables, headers with the auto-generated ones listed
+- Auth: Bearer, Basic, API key, JWT, OAuth 2.0 (client credentials and password)
+- Bodies: JSON, form-data, URL-encoded, raw text/XML/HTML/CSV, GraphQL
+- Pre-request scripts and `pm.test` style test scripts
+- Cancel in-flight requests. Network, CORS, timeout and script errors come with the likely cause.
+
+### Response inspection
+
+Pretty, raw and table views with search, headers, cookies, test results, comparison with earlier responses, and CSV/XLS export. Save a response as a named **example**; the mock server serves it later.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/timeline.png" alt="Timeline tab with request phases and a response time history chart"></td>
+<td width="50%"><img src="docs/images/visualize.png" alt="Visualize tab charting order items by customer with min, average, max and sum"></td>
+</tr>
+<tr>
+<td><b>Timeline.</b> Where the time went for this response, plus the response time of recent sends against their median. When the server sends <code>Timing-Allow-Origin</code> you get DNS, TCP, TLS and TTFB; otherwise SmartReq shows the phases it measures itself.</td>
+<td><b>Visualize.</b> Finds chartable data anywhere in a JSON body (lists of records, number series, repeating values, numeric fields) and plots a field or counts records by a field like <code>status</code>.</td>
+</tr>
+</table>
+
+### Bulk runs
+
+<img src="docs/images/bulk.png" alt="Bulk mode: a data grid of order IDs, a request template using {{orderId}}, and results with two failed rows" width="100%">
+
+Upload or paste CSV/JSON, or edit the grid directly. Every `{{column}}` the template uses is checked against your data before the run. Run with 1 to 50 concurrent requests and an optional delay, pause, resume, stop, and retry only the failed rows. Results stream in with status, time and size, and the summary has p50/p95 latency and a status breakdown.
+
+### Flows
+
+<img src="docs/images/flow.png" alt="Flow mode: a four-step checkout journey where a token and an order ID are extracted and passed to later steps" width="100%">
+
+Chain saved or flow-only requests. Pass values between steps with extraction rules (`{{token}}` from a body path or header) or direct references like `{{steps.1.body.id}}`. Each step shows its status, timing, request, response and tests, and a sequence diagram view shows the whole exchange.
+
+### Contract testing
+
+Attach an OpenAPI 3 or Swagger 2 spec to a collection (automatic when you import from OpenAPI) and every response is checked against it: documented status, content type and body schema. Problems are reported by JSON path in the Tests tab, for example `$.email should be a valid email, got "n/a"`.
 
 ### Discovery
-- Give it a base URL and it crawls same-host GET endpoints (up to 40 requests), using Gemini to suggest further paths from each response, then drafts an OpenAPI spec. Results can be opened in the Request tab or saved as a collection. Requires a Gemini API key (Settings → AI).
 
-## Workspace
-- Collections and folders with drag and drop, inline rename, duplicate and keyboard navigation.
-- Environments plus globals; secret-looking values are masked.
-- History grouped by day; clicking an entry restores the request or bulk run.
-- Import OpenAPI 3 / Swagger (JSON or YAML), Postman collections (v2.0/v2.1) and cURL. Export/import the whole workspace as JSON from Settings.
-- Command palette (`Ctrl/Cmd+K`), light/dark/system themes, mobile layout.
+Give it a base URL and it crawls same-host GET endpoints, asks Gemini to suggest more paths from each response, and drafts an OpenAPI spec you can save as a collection. Optional, and only active if you add a Gemini API key in Settings.
+
+### Workspace
+
+- Collections and folders with drag and drop, inline rename, duplicate and keyboard navigation
+- Environments and globals, with secret-looking values masked
+- History grouped by day; click an entry to restore the request or bulk run
+- Import OpenAPI 3 / Swagger (JSON or YAML), Postman v2.0/v2.1 collections and cURL; export the whole workspace as JSON
+- Command palette, light/dark/system themes, mobile layout, installable PWA that works offline
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl/Cmd+K` | Command palette |
-| `Ctrl/Cmd+Enter` | Send request |
-| `Ctrl/Cmd+S` | Save request |
-| `Ctrl/Cmd+B` | Toggle sidebar |
+| `Ctrl/Cmd + K` | Command palette |
+| `Ctrl/Cmd + Enter` | Send request |
+| `Ctrl/Cmd + S` | Save request |
+| `Ctrl/Cmd + B` | Toggle sidebar |
+| `Ctrl/Cmd + F` | Search the response |
 
-## Git and CI
-- **Save to a folder.** In Chromium browsers, Collections › *Save to a folder (Git)* keeps the workspace in a local folder, such as your project's repository: one readable JSON file per request, folder, environment and flow, with stable key order so diffs stay small. Secret variable values go to `*.secret.json`, which the folder's `.gitignore` excludes. Edits made outside SmartReq (`git pull`, an editor) load when you return to the tab; if both sides changed, you pick which to keep. Response history stays in the browser.
-- **Run it in CI.** The [`smartreq` CLI](cli/README.md) runs that folder's collections, data-driven bulk runs and flows headless with the app's request engine, and writes JUnit or JSON reports:
+## Quick start
 
-  ```bash
-  npm run build:cli
-  node cli/dist/smartreq.mjs run ./api -e staging --var apiToken --junit reports/api.xml
-  ```
+You need Node 20 or later.
 
-- **Contract testing.** Attach an OpenAPI spec to a collection (automatic on OpenAPI import, or *Settings… › Contract*) and every response is checked against it: documented status, content type and body schema, with each problem reported by JSON path in the Tests tab.
-- **Load tests, baselines and monitors** run from the CLI: `smartreq load` (arrival rate, ramp, p50–p99, thresholds), `--baseline` (fail on regressions and breaking response changes against an earlier run) and `--notify` on a schedule. See [`examples/github-actions`](examples/github-actions).
-- Workspace data (collections, history, bulk data) lives in IndexedDB, not localStorage, so large histories and datasets fit.
+```bash
+git clone https://github.com/krishnavarshney/SmartReq.git
+cd SmartReq
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173. To try it against a local API with CORS already set up, run `node e2e/mock-server.mjs` and send `GET http://localhost:4010/users/1`.
+
+To keep your workspace in a repository, use **Collections › Save to a folder (Git)** (Chromium-based browsers) and pick a folder in your project. Changes you make outside SmartReq, like a `git pull`, load when you return to the tab. If both sides changed, you choose which to keep.
+
+## Command line and CI
+
+The CLI runs a workspace folder headless. It's one bundled file with no runtime dependencies.
+
+```bash
+npm run build:cli
+node cli/dist/smartreq.mjs run examples/smartreq-demo -e local --var apiKey=dev
+```
+
+```text
+Users
+  ✓ Get user GET 200 15ms
+      ✓ responds 200
+      ✓ returns the requested user
+      ✓ has an address
+      ✓ Matches the OpenAPI contract (GET /users/{id} → 200)
+  ✓ Errors / Server error is reported GET 500 2ms
+      ✓ responds 500 with an error body
+      ✓ Matches the OpenAPI contract (GET /fail → 500)
+
+Requests 2 passed of 2, 6/6 tests passed in 24ms
+```
+
+| Command | What it does |
+| --- | --- |
+| `smartreq run ./api [selectors]` | Run collections, folders or single requests. JUnit (`--junit`) and JSON (`--json`) reports. |
+| `smartreq bulk ./api "Users/Get user" --data users.csv` | Run requests once per data row, with concurrency. |
+| `smartreq flow ./api "Checkout"` | Run flows, passing values between steps. |
+| `smartreq load ./api "Users/Get user" --rate 100 --duration 2m -t "p95<300"` | Open-model load test with ramp-up and pass/fail thresholds. |
+| `smartreq mock ./api --port 4010` | Serve saved examples and OpenAPI responses as a local API. |
+| `smartreq list ./api` | Show what's in the folder. |
+
+Useful flags: `--baseline report.json` fails on regressions and breaking response changes against an earlier run, `--contract spec.yaml` checks responses against a spec, and `--notify <webhook>` posts to Slack, Discord, Teams or Google Chat when a run fails. Exit codes are `0` passed, `1` failed, `2` usage or load error.
+
+Ready-made GitHub Actions workflows are in [`examples/github-actions`](examples/github-actions): one runs your API tests on every push against a baseline, the other is a scheduled monitor. The full CLI reference is in [`cli/README.md`](cli/README.md).
 
 ## Browser limits
-SmartReq makes requests with `fetch` from the page, so the browser's rules apply:
-- The API must allow your origin via CORS.
-- `Set-Cookie` and some headers are hidden from JavaScript; certain request headers (e.g. `Host`, `Cookie`) can't be set.
+
+SmartReq sends requests with `fetch` from the page, so the browser's rules apply. Be aware of these before you rely on it:
+
+- The API has to allow your origin through CORS. The CLI has no such restriction.
+- `Set-Cookie` and some response headers are hidden from JavaScript, and headers like `Host` and `Cookie` can't be set.
 - TLS verification can't be turned off.
-- Detailed timing is only available when the server sends `Timing-Allow-Origin`.
+- Detailed network timing needs the server to send `Timing-Allow-Origin`.
+- Saving to a folder uses the File System Access API, which only Chromium-based browsers support.
+
+## Architecture
+
+```text
+src/
+  api/              request engine: builds and sends requests (shared with the CLI)
+  components/
+    request/        request composer, tabs, URL bar
+    response/       response viewer, Timeline, Visualize, tests
+    bulk/ flow/     bulk runner and flow builder
+    discovery/      endpoint discovery
+    sidebar/ modals/
+    ui/             app primitives built on shadcn/ui
+    shadcn/         shadcn/ui sources, kept close to upstream
+  storage/          IndexedDB store, smartreq/1 file format, folder sync
+  utils/            variables, scripting sandbox, OpenAPI, contract validator, importers
+cli/src/            smartreq CLI: run, bulk, flow, load, mock, baseline, notify
+e2e/                Playwright suites (desktop and mobile) and a mock API
+examples/           demo workspace and GitHub Actions workflows
+```
+
+A few decisions worth knowing about:
+
+- **One request engine.** `src/api` and the variable, scripting and contract code run unchanged in the browser and in Node. The CLI is bundled from the same sources with esbuild, so a test that passes in the app passes in CI.
+- **A plain file format.** The `smartreq/1` format writes one JSON file per request, folder, environment and flow, with sorted keys and slugged file names. It's meant to be readable in a pull request.
+- **No invented numbers.** Timing, size and contract results show what was actually measured, and say so when something isn't available.
+
+Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 4, shadcn/ui (Radix), Chart.js, Sonner, Vitest and Playwright. Fonts (IBM Plex Sans and Mono) are self-hosted.
 
 ## Development
 
 ```bash
-npm ci
-npm run dev        # http://localhost:5173
+npm run dev         # dev server on http://localhost:5173
 npm run typecheck
-npm test
-npm run build      # production bundle in dist/
-npm run e2e        # Playwright end-to-end suite (builds, serves, starts a mock API)
-npm run build:cli  # bundle the CLI to cli/dist/smartreq.mjs
+npm test            # unit tests (Vitest)
+npm run e2e         # Playwright: builds, serves, starts a mock API, runs desktop and mobile
+npm run build       # production bundle in dist/
+npm run build:cli   # bundle the CLI to cli/dist/smartreq.mjs
 ```
 
-The e2e suite runs desktop and mobile projects against the production build and a local mock API (`e2e/mock-server.mjs`). Traces are off by default; re-run a failing test with `npx playwright test <file> --trace on` to debug it.
+CI runs type checking, unit tests, a production build, the e2e suite and the CLI against the mock API on every push. Playwright traces are off by default; rerun a failing test with `npx playwright test <file> --trace on`.
 
-SmartReq is an installable PWA: after the first visit the app shell works offline. New versions are offered with a "Reload" prompt rather than applied mid-session.
+`src/components/shadcn/` holds shadcn/ui components as published upstream, with only import paths adapted and two marked fixes. To update one, copy it again from upstream and reapply the import paths. App-specific behaviour belongs in `src/components/ui/`.
 
-Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 4, shadcn/ui (Radix), Sonner, Vitest. Fonts (IBM Plex Sans, IBM Plex Mono) are self-hosted.
+## Roadmap
 
-UI components: `src/components/shadcn/` holds shadcn/ui sources as published upstream (only import paths adapted, plus two marked fixes). `src/components/ui/` holds the app's primitives built on them, with the app's density, tokens and APIs. To update a shadcn component, copy it again from the shadcn repo and re-apply the import paths.
+In progress or planned, roughly in order:
+
+- WebSocket and Server-Sent Events requests with a message log
+- GraphQL schema introspection with autocomplete
+- Collection and folder variables, and auth inherited from folders
+- An encrypted secrets store separate from environments
+- Importers for Insomnia, Bruno and HAR files
+
+gRPC is not planned for the browser app, since browsers can't speak native gRPC.
+
+## Contributing
+
+Issues and pull requests are welcome. For anything larger than a small fix, open an issue first so we can agree on the approach.
+
+Before you open a pull request, make sure `npm run typecheck`, `npm test` and `npm run e2e` pass, and add tests for behaviour you change. Keep UI changes consistent with the existing components in `src/components/ui/`.
 
 ## License
 
-MIT
+[MIT](LICENSE)

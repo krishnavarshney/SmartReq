@@ -25,7 +25,6 @@ import { HeadersPanel } from './HeadersPanel';
 import { CookiesPanel } from './CookiesPanel';
 import { TestResultsPanel } from './TestResultsPanel';
 import { WaterfallPanel } from './WaterfallPanel';
-import { findVisualizableData } from './visualizable';
 
 // Heavy, occasionally used views load on first use (chart.js, diff, AI dialog).
 const VisualizationPanel = lazy(() => import('./VisualizationPanel').then((m) => ({ default: m.VisualizationPanel })));
@@ -45,7 +44,6 @@ import {
   detectBody,
   downloadBlob,
   getContentType,
-  hasTiming,
   statusLabel,
   suggestFilename,
 } from './utils';
@@ -203,7 +201,8 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
     return cur;
   }, [tableRoot, dataPath]);
 
-  const visualizable = useMemo(() => kind === 'json' && findVisualizableData(detected.json).length > 0, [kind, detected]);
+  // Always offered for JSON; the panel explains when there's nothing to chart.
+  const visualizable = kind === 'json';
 
   useEffect(() => {
     if (activeTab === 'visualize' && !visualizable) setActiveTab('body');
@@ -291,6 +290,16 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
     [responseHistory, currentLog]
   );
 
+  // Recent sends of this request, oldest first, for the Timeline's response-time chart.
+  const timelineHistory = useMemo(() => {
+    const seen = new Set<number>();
+    return [...responseHistory, ...(currentLog ? [currentLog] : [])]
+      .filter((h) => h?.response && h.response.status > 0 && !seen.has(h.id) && seen.add(h.id))
+      .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+      .slice(-30)
+      .map((h) => ({ id: h.id, timestamp: h.timestamp, duration: h.response.duration, status: h.response.status }));
+  }, [responseHistory, currentLog]);
+
   // ---------------------------------------------------------------------------
   // States without a response
 
@@ -347,7 +356,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
       <Badge tone={tone} className="mr-1.5 !h-6 !px-2 !text-xs" title={receivedAt ? `Received ${receivedAt.toLocaleString()}` : undefined}>
         {statusLabel(response.status, response.statusText)}
       </Badge>
-      <MetricPopover label={`Response time ${formatDuration(response.duration)}. Show timing details`} content={<TimeMetrics timing={response.timing} total={response.duration} />}>
+      <MetricPopover label={`Response time ${formatDuration(response.duration)}. Show timing details`} content={<TimeMetrics timing={response.timing} clientTiming={response.clientTiming} total={response.duration} />}>
         <Timer className="h-3.5 w-3.5" aria-hidden="true" />
         <span className="font-mono text-foreground">{formatDuration(response.duration)}</span>
       </MetricPopover>
@@ -652,7 +661,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
             <TabsTrigger value="tests" badge={testsBadge}>
               Tests
             </TabsTrigger>
-            <TabsTrigger value="timeline" title={hasTiming(response.timing) ? undefined : 'Timing breakdown unavailable for this response'}>
+            <TabsTrigger value="timeline">
               Timeline
             </TabsTrigger>
             {visualizable && <TabsTrigger value="visualize">Visualize</TabsTrigger>}
@@ -673,7 +682,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
           <TestResultsPanel results={testResults} onGenerateTests={onGenerateTests} isGeneratingTests={isGeneratingTests} />
         </TabsContent>
         <TabsContent value="timeline" className="min-h-0 flex-1 overflow-auto">
-          <WaterfallPanel timing={response.timing} total={response.duration} />
+          <WaterfallPanel timing={response.timing} clientTiming={response.clientTiming} total={response.duration} history={timelineHistory} currentId={currentLog.id} />
         </TabsContent>
         {visualizable && (
           <TabsContent value="visualize" className="min-h-0 flex-1">

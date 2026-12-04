@@ -165,6 +165,7 @@ const CORS = {
   'access-control-allow-headers': '*',
   'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS,HEAD',
   'access-control-expose-headers': '*',
+  'timing-allow-origin': '*',
 };
 
 export const startMock = (routes: Route[], opts: MockOptions): Promise<Server> => {

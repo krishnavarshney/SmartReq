@@ -173,6 +173,7 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
     }
 
     const hasBody = !['GET', 'HEAD'].includes(req.method);
+    const tSend = performance.now();
     const response = await fetch(url, {
       method: req.method,
       headers,
@@ -191,6 +192,7 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
       );
     }
 
+    const tHeaders = performance.now();
     const responseHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => {
       responseHeaders[key.toLowerCase()] = value;
@@ -199,9 +201,11 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
 
     let responseBody: unknown;
     let bodyBytes = 0;
+    let tBody = tHeaders;
     const contentType = (responseHeaders['content-type'] || '').toLowerCase();
     if (contentType.startsWith('image/')) {
       const blob = await response.blob();
+      tBody = performance.now();
       bodyBytes = blob.size;
       responseBody = typeof FileReader === 'undefined' ? await blobToDataUrl(blob) : await new Promise<string>((resolve) => {
         const reader = new FileReader();
@@ -211,6 +215,7 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
       });
     } else {
       const text = await response.text();
+      tBody = performance.now();
       bodyBytes = byteLength(text);
       responseBody = text;
       if (text && (contentType.includes('/json') || contentType.includes('+json'))) {
@@ -222,6 +227,13 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
       }
     }
     const duration = Date.now() - startTime;
+    const tDone = performance.now();
+    // Measured here, so always available. The browser's per-phase entry needs Timing-Allow-Origin.
+    const clientTiming = {
+      'Waiting for headers': tHeaders - tSend,
+      'Downloading body': tBody - tHeaders,
+      Processing: tDone - tBody,
+    };
 
     const headerBytes = byteLength(Object.entries(responseHeaders).map(([k, v]) => `${k}: ${v}`).join('\r\n'));
     // Let the browser record the resource timing entry.
@@ -236,6 +248,7 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
       size: { headers: headerBytes, body: bodyBytes, total: headerBytes + bodyBytes },
       cookies,
       timing: readTiming(response.url || url),
+      clientTiming,
     };
   } catch (error) {
     if (abortReason === 'cancelled') {

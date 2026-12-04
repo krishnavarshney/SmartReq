@@ -4,13 +4,17 @@ import { hasTiming, layoutPhases } from './utils';
 
 interface TimeMetricsProps {
     timing?: Record<string, number>;
+    /** Coarser phases SmartReq measured itself; used when the browser withholds `timing`. */
+    clientTiming?: Record<string, number>;
     total: number;
 }
 
 /** Compact timing breakdown for the status bar popover. */
-export const TimeMetrics: React.FC<TimeMetricsProps> = ({ timing, total }) => {
-    const available = hasTiming(timing);
-    const phases = available ? layoutPhases(timing) : [];
+export const TimeMetrics: React.FC<TimeMetricsProps> = ({ timing, clientTiming, total }) => {
+    const detailed = hasTiming(timing);
+    const source = detailed ? timing : clientTiming;
+    const available = hasTiming(source);
+    const phases = available ? layoutPhases(source) : [];
     const span = Math.max(total, ...phases.map((p) => p.start + p.duration), 1);
 
     return (
@@ -33,6 +37,11 @@ export const TimeMetrics: React.FC<TimeMetricsProps> = ({ timing, total }) => {
                             <span className="text-right font-mono tabular-nums text-foreground">{formatMs(p.duration)}</span>
                         </div>
                     ))}
+                    {!detailed && (
+                        <p className="pt-1 leading-relaxed text-muted-foreground">
+                            DNS, connect and TLS need a <code className="rounded bg-muted px-1 font-mono text-meta text-foreground">Timing-Allow-Origin</code> header from the server.
+                        </p>
+                    )}
                 </div>
             ) : (
                 <p className="leading-relaxed text-muted-foreground">
