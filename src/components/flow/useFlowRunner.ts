@@ -18,7 +18,13 @@ export type RequestResolver = (node: FlowNode) => ApiRequest | null;
  * large, so they are not persisted) and survive mode switches because the Flow
  * workspace stays mounted.
  */
-export const useFlowRunner = (env: KeyValueItem[], resolveRequest: RequestResolver) => {
+/**
+ * @param variablesFor Variables for one step, when they differ from `env` (a linked request's
+ *   folder and collection variables). Falls back to `env`.
+ */
+export const useFlowRunner = (env: KeyValueItem[], resolveRequest: RequestResolver, variablesFor?: (node: FlowNode) => KeyValueItem[] | undefined) => {
+  const variablesForRef = useRef(variablesFor);
+  variablesForRef.current = variablesFor;
   const [runs, setRuns] = useState<Record<string, FlowRun>>({});
   const controllers = useRef<Record<string, AbortController>>({});
   const envRef = useRef(env);
@@ -114,7 +120,7 @@ export const useFlowRunner = (env: KeyValueItem[], resolveRequest: RequestResolv
         patchStep(flow.id, runId, i, { status: 'running', startedAt });
 
         try {
-          const result = await executeStep(request, data, envRef.current, controller.signal);
+          const result = await executeStep(request, data, variablesForRef.current?.(node) ?? envRef.current, controller.signal);
           const unresolved = findUnresolved(result.request);
           const stepWarnings = [...warnings, ...unresolved.map((u) => `{{${u}}} is not defined, so it was sent literally`)];
           const extraction = extractVariables(node.extractions, result.response);

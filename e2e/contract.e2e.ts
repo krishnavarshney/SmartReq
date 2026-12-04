@@ -52,6 +52,7 @@ test('a spec can be attached and removed from collection settings', async ({ pag
   await page.getByRole('treeitem', { name: /^Users/ }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Settings…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Users settings' });
+  await dialog.getByRole('tab', { name: 'Contract' }).click();
   await expect(dialog.getByText('Demo users API')).toBeVisible();
   await expect(dialog.getByText('2 operations')).toBeVisible();
   await dialog.getByRole('button', { name: 'Remove contract' }).click();

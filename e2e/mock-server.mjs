@@ -6,6 +6,7 @@
 //   GET|POST /events -> Server-Sent Events: three `tick` events, then the stream ends
 //   ws://…/ws      -> WebSocket echo ("echo: <message>"), with a greeting on connect
 //   POST /graphql  -> a small GraphQL API (users and posts), introspection allowed
+//   GET /echo      -> the request's method, path and headers as JSON
 import http from 'node:http';
 import { buildSchema, graphql } from 'graphql';
 import { createHash } from 'node:crypto';
@@ -42,6 +43,10 @@ http
       return res.end();
     }
     const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/echo') {
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify({ method: req.method, path: req.url, headers: req.headers }));
+    }
     if (url.pathname.startsWith('/html')) {
       res.setHeader('Content-Type', 'text/html');
       return res.end('<h1>Hello</h1><p>preview</p>');

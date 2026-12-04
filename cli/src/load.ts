@@ -5,7 +5,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { filesToWorkspace, isSecretName, slugify, type FileMap } from '../../src/storage/fileFormat';
-import type { Environment, KeyValueItem, Workspace } from '../../src/types';
+import type { Collection, Environment, Folder, KeyValueItem, RequestNode, Workspace } from '../../src/types';
+import type { RequestScope } from '../../src/utils/collection';
 import { UsageError } from './errors';
 
 const TOP_FILES = new Set(['smartreq.json', '.gitignore', 'globals.json', 'globals.secret.json']);
@@ -87,14 +88,26 @@ export const parseVarOverrides = (vars: string[], processEnv: NodeJS.ProcessEnv 
     return { id: -1000 - i, key, value, enabled: true };
   });
 
-/** Globals, then the environment, then --var overrides (later entries win). */
-export const resolveVariables = (ws: Workspace, env: Environment | null, overrides: KeyValueItem[]) => {
+const dedupe = (items: KeyValueItem[]) => {
   const merged = new Map<string, KeyValueItem>();
-  for (const kv of [...ws.globals, ...(env?.variables ?? []), ...overrides]) {
-    if (kv.key && kv.enabled !== false) merged.set(kv.key.toLowerCase(), kv);
-  }
-  const variables = [...merged.values()];
+  for (const kv of items) if (kv.key && kv.enabled !== false) merged.set(kv.key.toLowerCase(), kv);
+  return [...merged.values()];
+};
+
+/** Every collection's and folder's own variables, for the missing-secret check. */
+const nodeVariables = (nodes: (Collection | RequestNode)[]): KeyValueItem[] =>
+  nodes.flatMap((n) => (n.type === 'request' ? [] : [...((n as Collection | Folder).variables ?? []), ...nodeVariables(n.children)]));
+
+/**
+ * Globals, then collection and folder variables, then the environment, then --var overrides
+ * (later entries win). `variables` is the list without a scope; `forScope` layers one in.
+ */
+export const resolveVariables = (ws: Workspace, env: Environment | null, overrides: KeyValueItem[]) => {
+  const upper = [...(env?.variables ?? []), ...overrides];
+  const forScope = (scope: RequestScope) => dedupe([...ws.globals, ...scope.variables, ...upper]);
+  const variables = forScope({ variables: [] });
   // Secret values live in *.secret.json, which isn't in Git: on CI they are usually missing.
-  const missingSecrets = variables.filter((v) => isSecretName(v.key) && !v.value).map((v) => v.key);
-  return { variables, missingSecrets };
+  const overridden = new Set(dedupe(upper).filter((v) => v.value).map((v) => v.key.toLowerCase()));
+  const missingSecrets = [...new Set([...variables, ...dedupe(nodeVariables(ws.collections))].filter((v) => isSecretName(v.key) && !v.value && !overridden.has(v.key.toLowerCase())).map((v) => v.key))];
+  return { variables, forScope, missingSecrets };
 };

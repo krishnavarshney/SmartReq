@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { ApiRequest, Collection, RequestNode, Workspace } from '../types';
+import { ApiRequest, AuthDetails, Collection, Folder, KeyValueItem, RequestNode, Workspace } from '../types';
 
 type AnyNode = RequestNode | Collection;
 export type DropPosition = 'before' | 'after' | 'inside';
@@ -9,7 +9,8 @@ export const createDefaultRequest = (): ApiRequest => ({
   url: '',
   queryParams: [{ id: Date.now(), key: '', value: '', enabled: true, encode: true }],
   headers: [{ id: Date.now(), key: '', value: '', enabled: true }],
-  auth: { type: 'none' },
+  // New requests take their folder's or collection's auth until told otherwise.
+  auth: { type: 'inherit' },
   body: { type: 'none' },
   settings: { sslVerification: true, followRedirects: true },
 });
@@ -42,6 +43,58 @@ export const findCollectionOf = (workspace: Workspace, nodeId: string): Collecti
   const contains = (nodes: RequestNode[]): boolean => nodes.some((n) => n.id === nodeId || (n.type === 'folder' && contains(n.children)));
   return workspace.collections.find((c) => c.id === nodeId || contains(c.children));
 };
+
+/** What a request (or folder) gets from the folders and collection above it. */
+export interface RequestScope {
+  /** Collection variables first, then each folder's, nearest last (later wins). */
+  variables: KeyValueItem[];
+  /** The auth `inherit` resolves to; undefined means nothing is sent. */
+  auth?: AuthDetails;
+  /** Name of the folder or collection the auth comes from. */
+  authFrom?: string;
+}
+
+export const EMPTY_SCOPE: RequestScope = { variables: [] };
+
+/** Ancestors of a node, collection first; the node itself is not included. */
+export const ancestorsOf = (collections: Collection[], nodeId: string): (Collection | Folder)[] => {
+  const walk = (list: RequestNode[], trail: (Collection | Folder)[]): (Collection | Folder)[] | null => {
+    for (const node of list) {
+      if (node.id === nodeId) return trail;
+      if (node.type === 'folder') {
+        const found = walk(node.children, [...trail, node]);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  for (const c of collections) {
+    if (c.id === nodeId) return [];
+    const found = walk(c.children, [c]);
+    if (found) return found;
+  }
+  return [];
+};
+
+export const scopeOf = (collections: Collection[], nodeId: string | undefined): RequestScope => {
+  if (!nodeId) return EMPTY_SCOPE;
+  const chain = ancestorsOf(collections, nodeId);
+  if (!chain.length) return EMPTY_SCOPE;
+  const variables = chain.flatMap((n) => n.variables ?? []);
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const auth = chain[i].auth;
+    if (auth && auth.type !== 'inherit') return { variables, ...(auth.type === 'none' ? {} : { auth }), authFrom: chain[i].name };
+  }
+  return { variables };
+};
+
+/** The request with `inherit` auth replaced by what it inherits. */
+export const applyScope = (request: ApiRequest, scope: RequestScope): ApiRequest =>
+  request.auth.type === 'inherit' ? { ...request, auth: scope.auth ?? { type: 'none' } } : request;
+
+/** Variables in precedence order: globals < collection < folders < environment (later wins). */
+export const layerVariables = (globals: KeyValueItem[], scope: RequestScope, environment: KeyValueItem[]): KeyValueItem[] =>
+  scope.variables.length ? [...globals, ...scope.variables, ...environment] : [...globals, ...environment];
 
 export const findAncestorIds = (nodes: AnyNode[], nodeId: string): string[] => {
   const walk = (list: AnyNode[], trail: string[]): string[] | null => {

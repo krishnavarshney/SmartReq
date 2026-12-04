@@ -120,3 +120,52 @@ describe('workspace files', () => {
     expect(slugify('***')).toBe('untitled');
   });
 });
+
+describe('collection and folder settings on disk', () => {
+  const ws: Workspace = {
+    id: 'w',
+    name: 'w',
+    globals: [],
+    environments: [],
+    activeEnvironmentId: null,
+    flows: [],
+    collections: [
+      {
+        id: 'c',
+        type: 'collection',
+        name: 'Shop',
+        variables: [kv('base', 'https://api.shop'), kv('apiToken', 's3cret')],
+        auth: { type: 'bearer', token: 'literal-token' },
+        children: [{ id: 'f', type: 'folder', name: 'Admin', auth: { type: 'basic', basicUser: 'admin', basicPass: '{{adminPass}}' }, variables: [kv('page', '2')], children: [] }],
+      },
+    ],
+  };
+
+  it('keeps literal credentials and secret-named values out of the committed files', () => {
+    const files = workspaceToFiles(ws);
+    const meta = JSON.parse(files['collections/shop/collection.json']);
+    expect(meta.auth).toEqual({ type: 'bearer' });
+    expect(meta.variables.find((v: { key: string }) => v.key === 'apiToken').value).toBe('');
+    expect(JSON.parse(files['collections/shop/collection.secret.json'])).toEqual({
+      variables: [{ key: 'apiToken', value: 's3cret' }],
+      auth: { token: 'literal-token' },
+    });
+    // A {{reference}} isn't a secret, so the folder has no secret file.
+    expect(JSON.parse(files['collections/shop/admin/folder.json']).auth.basicPass).toBe('{{adminPass}}');
+    expect(files['collections/shop/admin/folder.secret.json']).toBeUndefined();
+  });
+
+  it('reads them back', () => {
+    const back = filesToWorkspace(workspaceToFiles(ws)).workspace.collections[0];
+    expect(back.auth).toEqual({ type: 'bearer', token: 'literal-token' });
+    expect(back.variables?.map((v) => [v.key, v.value])).toEqual([['base', 'https://api.shop'], ['apiToken', 's3cret']]);
+    const folder = back.children[0];
+    expect(folder.type === 'folder' && folder.auth).toEqual({ type: 'basic', basicUser: 'admin', basicPass: '{{adminPass}}' });
+    expect(folder.type === 'folder' && folder.variables?.[0].value).toBe('2');
+  });
+
+  it('writes nothing extra for plain collections', () => {
+    const files = workspaceToFiles({ ...ws, collections: [{ id: 'c', type: 'collection', name: 'Shop', children: [] }] });
+    expect(Object.keys(JSON.parse(files['collections/shop/collection.json']))).toEqual(['id', 'name', 'order']);
+  });
+});

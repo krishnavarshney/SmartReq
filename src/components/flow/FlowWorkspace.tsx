@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
 import { v4 as uuidv4 } from 'uuid';
 import { Resizable } from 're-resizable';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -163,10 +164,8 @@ export const FlowWorkspace: React.FC = () => {
     if (activeFlow && activeFlow.id !== activeFlowId) setActiveFlowId(activeFlow.id);
   }, [activeFlow, activeFlowId]);
 
-  const env = useMemo(() => {
-    const activeEnv = workspace.environments.find((e) => e.id === activeEnvironmentId);
-    return [...globals, ...(activeEnv ? activeEnv.variables : [])];
-  }, [workspace.environments, activeEnvironmentId, globals]);
+  const envVariables = useMemo(() => workspace.environments.find((e) => e.id === activeEnvironmentId)?.variables ?? [], [workspace.environments, activeEnvironmentId]);
+  const env = useMemo(() => [...globals, ...envVariables], [globals, envVariables]);
 
   const resolveSaved = useCallback(
     (node: FlowNode): RequestItem | null => {
@@ -177,12 +176,21 @@ export const FlowWorkspace: React.FC = () => {
     [findNode]
   );
 
+  // Linked steps run like the saved request would: with its folder's and collection's auth and variables.
   const resolveRequest = useCallback(
-    (node: FlowNode): ApiRequest | null => (node.requestId ? resolveSaved(node)?.request ?? null : node.request ?? null),
-    [resolveSaved]
+    (node: FlowNode): ApiRequest | null => {
+      if (!node.requestId) return node.request ?? null;
+      const saved = resolveSaved(node)?.request;
+      return saved ? applyScope(saved, scopeOf(workspace.collections, node.requestId)) : null;
+    },
+    [resolveSaved, workspace.collections]
+  );
+  const variablesFor = useCallback(
+    (node: FlowNode) => (node.requestId ? layerVariables(globals, scopeOf(workspace.collections, node.requestId), envVariables) : undefined),
+    [globals, envVariables, workspace.collections]
   );
 
-  const { runs, run, stop, clear } = useFlowRunner(env, resolveRequest);
+  const { runs, run, stop, clear } = useFlowRunner(env, resolveRequest, variablesFor);
 
   const steps: StepView[] = useMemo(
     () =>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FileCheck2, Link, Settings2, Trash2, UploadCloud } from 'lucide-react';
+import { Braces, FileCheck2, KeyRound, Link, Settings2, Trash2, UploadCloud } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
@@ -8,7 +8,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useToast } from '../../context/ToastContext';
 import { loadOpenApiDocument } from '../../utils/openapi';
-import type { Collection, Folder, OpenApiContract } from '../../types';
+import { KeyValueEditor } from '../ui/KeyValueEditor';
+import { AuthorizationPanel } from '../request/tabs/AuthorizationPanel';
+import { scopeOf } from '../../utils/collection';
+import type { AuthDetails, Collection, Folder, KeyValueItem, OpenApiContract } from '../../types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -136,15 +139,27 @@ const ContractTab: React.FC<{ collection: Collection }> = ({ collection }) => {
   );
 };
 
-/** Settings for a collection or folder: contract (collections), and more tabs as they're added. */
+/** Settings for a collection or folder: variables and auth every request inside inherits, and the contract (collections). */
 export const NodeSettingsModal: React.FC<{ nodeId: string | null; onClose: () => void }> = ({ nodeId, onClose }) => {
-  const { findNode } = useWorkspace();
+  const { findNode, updateNode, workspace } = useWorkspace();
   const node = nodeId ? (findNode(nodeId) as Collection | Folder | undefined) : undefined;
-  const [tab, setTab] = useState('contract');
+  const [tab, setTab] = useState('variables');
   useEffect(() => {
-    if (nodeId) setTab('contract');
+    if (nodeId) setTab('variables');
   }, [nodeId]);
   if (!node || node.type === ('request' as string)) return null;
+
+  const isCollection = node.type === 'collection';
+  const subject = isCollection ? 'collection' : 'folder';
+  // What a folder would inherit: the scope of its parent chain (the folder itself excluded).
+  const parentScope = isCollection ? undefined : scopeOf(workspace.collections, node.id);
+  const ownVariables = node.variables ?? [];
+  const setVariables = (variables: KeyValueItem[]) =>
+    updateNode(node.id, (n) => (n.type === 'request' ? n : { ...n, variables: variables.length ? variables : undefined }));
+  const setAuth = (auth: AuthDetails) =>
+    updateNode(node.id, (n) => (n.type === 'request' ? n : { ...n, auth: auth.type === 'inherit' || (isCollection && auth.type === 'none') ? undefined : auth }));
+  const auth: AuthDetails = node.auth ?? { type: isCollection ? 'none' : 'inherit' };
+  const varCount = ownVariables.filter((v) => v.enabled && v.key.trim()).length;
 
   return (
     <Modal
@@ -153,18 +168,48 @@ export const NodeSettingsModal: React.FC<{ nodeId: string | null; onClose: () =>
       size="2xl"
       icon={<Settings2 />}
       title={`${node.name} settings`}
-      description={node.type === 'collection' ? 'Applies to every request in this collection.' : 'Applies to every request in this folder.'}
+      description={isCollection ? 'Applies to every request in this collection.' : 'Applies to every request in this folder.'}
       footer={<Button onClick={onClose}>Done</Button>}
     >
       <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-4">
         <TabsList aria-label="Settings sections">
-          {node.type === 'collection' && (
+          <TabsTrigger value="variables" icon={<Braces />}>
+            Variables{varCount ? <Badge className="ml-1.5">{varCount}</Badge> : null}
+          </TabsTrigger>
+          <TabsTrigger value="auth" icon={<KeyRound />}>
+            Auth
+          </TabsTrigger>
+          {isCollection && (
             <TabsTrigger value="contract" icon={<FileCheck2 />}>
               Contract
             </TabsTrigger>
           )}
         </TabsList>
-        {node.type === 'collection' && (
+        <TabsContent value="variables" className="flex flex-col gap-3">
+          <p className="text-body leading-relaxed text-muted-foreground">
+            Every request in this {subject} can use these as <code className="font-mono text-foreground">{'{{name}}'}</code>. They override globals
+            {isCollection ? '' : ' and the collection\'s variables'}; the active environment and data rows override them.
+          </p>
+          <KeyValueEditor
+            items={ownVariables}
+            onItemsChange={setVariables}
+            layout="table"
+            keyPlaceholder="Variable"
+            valuePlaceholder="Value"
+            showBulkEdit
+            variables={parentScope?.variables}
+          />
+        </TabsContent>
+        <TabsContent value="auth">
+          <AuthorizationPanel
+            auth={auth}
+            onAuthChange={setAuth}
+            variables={[...(parentScope?.variables ?? []), ...ownVariables]}
+            inherited={parentScope ? { auth: parentScope.auth, from: parentScope.authFrom } : undefined}
+            subject={subject}
+          />
+        </TabsContent>
+        {isCollection && (
           <TabsContent value="contract">
             <ContractTab collection={node} />
           </TabsContent>

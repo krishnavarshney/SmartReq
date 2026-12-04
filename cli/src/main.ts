@@ -4,7 +4,8 @@ import { parseArgs } from 'node:util';
 import type { RequestNode } from '../../src/types';
 import { UsageError } from './errors';
 import { findEnvironment, loadWorkspace, parseVarOverrides, resolveVariables } from './load';
-import { indexRequests, selectFlows, selectRequests } from './select';
+import { indexRequests, selectFlows, selectRequests, type SelectedRequest } from './select';
+import { applyScope, scopeOf } from '../../src/utils/collection';
 import { loadRows, runFlow, runRequests, type CaseResult } from './run';
 import { loadContract, makeContractCheck } from './contract';
 import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit, toJson, type Colors, type Summary } from './report';
@@ -295,10 +296,17 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     }
 
     const env = o.env ? findEnvironment(ws, o.env) : null;
-    const { variables, missingSecrets } = resolveVariables(ws, env, parseVarOverrides(o.var ?? [], io.env));
+    const { variables, forScope, missingSecrets } = resolveVariables(ws, env, parseVarOverrides(o.var ?? [], io.env));
     if (missingSecrets.length) {
       io.err(c.yellow(`! ${missingSecrets.join(', ')} ${missingSecrets.length === 1 ? 'has' : 'have'} no value (secret values aren't committed). Pass --var NAME=value, or --var NAME to read it from the shell.`));
     }
+    // Collection and folder settings: inherited auth, and their variables layered between globals and the environment.
+    const scoped = (selected: SelectedRequest[]) =>
+      selected.map((sel) => {
+        const scope = scopeOf(ws.collections, sel.item.id);
+        const item = { ...sel.item, request: applyScope(sel.item.request, scope) };
+        return scope.variables.length ? { ...sel, item, variables: forScope(scope) } : { ...sel, item };
+      });
     const timeoutMs = int(o.timeout, 'timeout', 0);
     const delayMs = int(o.delay, 'delay', 0);
     const concurrency = int(o.concurrency, 'concurrency', 1);
@@ -320,7 +328,7 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
       const rampMs = o.ramp ? parseDuration(o.ramp, 'ramp') : 0;
       if (rampMs > durationMs) throw new UsageError('--ramp is longer than --duration.');
       const thresholds = (o.threshold ?? []).map(parseThreshold);
-      const selected = selectRequests(ws, rest);
+      const selected = scoped(selectRequests(ws, rest));
       const target = selected.length === 1 ? selected[0].path.join(' / ') : `${selected.length} requests`;
       io.out(`${c.bold('Load test')} ${target}: ${rate}/s for ${ms(durationMs)}${rampMs ? ` (ramp ${ms(rampMs)})` : ''}`);
       const stats = await runLoad(selected, {
@@ -376,10 +384,18 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     if (command === 'flow') {
       const flows = selectFlows(ws, rest);
       const byId = indexRequests(ws);
+      const resolveStep = (id: string) => {
+        const item = byId.get(id);
+        return item && { ...item, request: applyScope(item.request, scopeOf(ws.collections, id)) };
+      };
+      const variablesFor = (id: string) => {
+        const scope = scopeOf(ws.collections, id);
+        return scope.variables.length ? forScope(scope) : undefined;
+      };
       results = [];
-      for (const flow of flows) results.push(...(await runFlow(flow, (id) => byId.get(id), common)));
+      for (const flow of flows) results.push(...(await runFlow(flow, resolveStep, { ...common, variablesFor })));
     } else {
-      const selected = selectRequests(ws, rest);
+      const selected = scoped(selectRequests(ws, rest));
       results = await runRequests(selected, { ...common, rows, concurrency: concurrency ?? (command === 'bulk' ? 5 : 1) });
     }
     if (baseline) {

@@ -18,6 +18,7 @@ import { PathVariablesPanel } from './tabs/PathVariablesPanel';
 import { extractPathVariableNames, extractVariableNames } from '../../utils/http-data';
 import { getBodyError } from '../../context/TabsContext';
 import { buildFinalRequest } from '../../api';
+import { applyScope, type RequestScope } from '../../utils/collection';
 
 interface RequestComposerProps {
   request: ApiRequest;
@@ -35,6 +36,8 @@ interface RequestComposerProps {
   onTabChange?: (tab: string | null) => void;
   /** Show the "Code" snippet button at the end of the tab strip (default true). */
   showCodeAction?: boolean;
+  /** For a request in a collection: what it inherits. Enables "Inherit from parent" auth. */
+  scope?: RequestScope;
 }
 
 /** Tab values are stable identifiers (other code selects them by name); labels are what's shown. */
@@ -65,6 +68,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   activeTab: requestedTab,
   onTabChange,
   showCodeAction = true,
+  scope,
 }) => {
   const [activeTab, setActiveTab] = useState('Params');
   const [isCodeModalOpen, setIsCodeModalOpen] = useState(false);
@@ -104,11 +108,11 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
 
   const autoHeaders = useMemo(() => {
     try {
-      return buildFinalRequest(request, data?.[0] ?? {}, globals, { runScripts: false }).headers.filter((h) => h.id < 0);
+      return buildFinalRequest(scope ? applyScope(request, scope) : request, data?.[0] ?? {}, globals, { runScripts: false }).headers.filter((h) => h.id < 0);
     } catch {
       return [];
     }
-  }, [request, data, globals]);
+  }, [request, data, globals, scope]);
 
   const update = useCallback((patch: Partial<ApiRequest>) => onRequestChange({ ...request, ...patch }), [onRequestChange, request]);
   const noop = useCallback(() => {}, []);
@@ -122,7 +126,8 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
       case 'Headers':
         return request.headers.filter((h) => h.enabled && h.key).length;
       case 'Authorization':
-        return request.auth.type !== 'none' ? <Dot /> : undefined;
+        // A dot means credentials are sent, including inherited ones.
+        return (request.auth.type === 'inherit' ? scope?.auth : request.auth.type !== 'none') ? <Dot /> : undefined;
       case 'Body':
         if (bodyError) return <Dot tone="destructive" />;
         return request.body.type !== 'none' ? <Dot /> : undefined;
@@ -205,7 +210,12 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
             </TabsContent>
           )}
           <TabsContent value="Authorization">
-            <AuthorizationPanel auth={request.auth} onAuthChange={(auth) => update({ auth })} variables={variables} />
+            <AuthorizationPanel
+              auth={request.auth}
+              onAuthChange={(auth) => update({ auth })}
+              variables={variables}
+              inherited={scope ? { auth: scope.auth, from: scope.authFrom } : undefined}
+            />
           </TabsContent>
           <TabsContent value="Headers">
             <HeadersPanel
@@ -223,10 +233,10 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
               // GraphQL goes over POST; a GET body would be dropped by the browser.
               onBodyChange={(body) =>
                 update(body.type === 'graphql' && request.body.type !== 'graphql' && (request.method === 'GET' || request.method === 'HEAD') && request.protocol !== 'sse' ? { body, method: 'POST' } : { body })
-              } onValidationChange={noop} method={request.method} variables={variables} request={request} />
+              } onValidationChange={noop} method={request.method} variables={variables} request={scope ? applyScope(request, scope) : request} />
           </TabsContent>
           <TabsContent value="Body Builder">
-            <BodyBuilderPanel request={request} onRequestChange={onRequestChange} onGenerateBulkData={onGenerateBulkData} />
+            <BodyBuilderPanel request={request} onRequestChange={onRequestChange} onGenerateBulkData={onGenerateBulkData} scope={scope} />
           </TabsContent>
           <TabsContent value="Pre-request Script">
             <ScriptEditorPanel script={request.preRequestScript || ''} onScriptChange={(preRequestScript) => update({ preRequestScript })} type="pre-request" />

@@ -179,7 +179,7 @@ export const runLoad = async (selected: SelectedRequest[], opts: LoadOptions): P
     sent++;
     second.sent++;
     const t0 = now();
-    const p = sendOne(request, row, opts.variables, opts.timeoutMs)
+    const p = sendOne(request, row, sel.variables ?? opts.variables, opts.timeoutMs)
       .then(({ final, response, tests }) => {
         const verdict = final.preRequestError ? { outcome: 'error', message: 'Pre-request script failed' } : judge(request, response, tests);
         record(Math.round(now() - t0), response, verdict.outcome === 'passed' ? null : (verdict.message ?? 'failed').slice(0, 120));

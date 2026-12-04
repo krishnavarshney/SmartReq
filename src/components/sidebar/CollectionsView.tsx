@@ -225,6 +225,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
             onCreateNode={handleCreateNode}
             onDuplicateNode={handleDuplicate}
             onOpenSettings={setSettingsNodeId}
+            settingsForFolders
             onMoveNode={moveNode}
             canMoveNode={(dragId, targetId, position) => canMoveNode(workspace, dragId, targetId, position)}
             onStartEdit={setRenamingNodeId}

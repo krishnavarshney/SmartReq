@@ -218,3 +218,52 @@ describe('smartreq CLI', () => {
     expect(r.out).toContain('Login then fetch (2 steps)');
   });
 });
+
+describe('collection and folder settings in the CLI', () => {
+  it('sends inherited auth and layers folder variables between globals and the environment', async () => {
+    const scopedDir = await mkdtemp(join(tmpdir(), 'smartreq-scope-'));
+    const ws: Workspace = {
+      ...workspace(),
+      flows: [{ id: 'fl', name: 'Scoped flow', nodes: [{ id: 'n', requestId: 's1', name: 'Inherits', extractions: [] }] }],
+      collections: [
+        {
+          id: 'sc',
+          type: 'collection',
+          name: 'Scoped',
+          auth: { type: 'bearer', token: 'collection-{{who}}' },
+          variables: [{ id: 10, key: 'who', value: 'collection', enabled: true }],
+          children: [
+            {
+              id: 'sf',
+              type: 'folder',
+              name: 'Inner',
+              variables: [
+                { id: 11, key: 'who', value: 'folder', enabled: true },
+                // The environment's value must win over this one.
+                { id: 12, key: 'base', value: 'http://folder-should-lose', enabled: true },
+              ],
+              children: [req('s1', 'Inherits', { url: '{{base}}/users/1' }), req('s2', 'Own auth', { url: '{{base}}/users/2', auth: { type: 'none' } })],
+            },
+          ],
+        },
+      ],
+    };
+    for (const [path, content] of Object.entries(workspaceToFiles(ws))) {
+      await mkdir(dirname(join(scopedDir, path)), { recursive: true });
+      await writeFile(join(scopedDir, path), content);
+    }
+    try {
+      hits.length = 0;
+      const r = await run('run', scopedDir, 'scoped', '-e', 'local');
+      expect(r.code).toBe(0);
+      expect(hits.find((h) => h.url === '/users/1')?.auth).toBe('Bearer collection-folder');
+      expect(hits.find((h) => h.url === '/users/2')?.auth).toBeUndefined();
+
+      hits.length = 0;
+      expect((await run('flow', scopedDir, 'scoped flow', '-e', 'local')).code).toBe(0);
+      expect(hits[0]).toMatchObject({ url: '/users/1', auth: 'Bearer collection-folder' });
+    } finally {
+      await rm(scopedDir, { recursive: true, force: true });
+    }
+  });
+});

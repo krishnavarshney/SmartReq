@@ -22,8 +22,9 @@ const authParam = (list: any, key: string): string => {
   return value == null ? '' : String(value);
 };
 
+/** Postman leaves `auth` out to inherit from the parent; `noauth` turns it off. */
 const convertAuth = (auth: any): AuthDetails => {
-  if (!auth || typeof auth !== 'object') return { type: 'none' };
+  if (!auth || typeof auth !== 'object') return { type: 'inherit' };
   switch (auth.type) {
     case 'bearer':
       return { type: 'bearer', token: authParam(auth.bearer, 'token') };
@@ -100,10 +101,18 @@ const queryFromString = (raw: string): KeyValueItem[] => {
     });
 };
 
-const convertItems = (items: any[], inheritedAuth: any): RequestNode[] =>
+const convertItems = (items: any[]): RequestNode[] =>
   (items || []).map((item: any): RequestNode => {
     if (Array.isArray(item.item)) {
-      return { id: uuidv4(), type: 'folder', name: item.name || 'Folder', children: convertItems(item.item, item.auth ?? inheritedAuth) };
+      const variables = toKv(item.variable);
+      return {
+        id: uuidv4(),
+        type: 'folder',
+        name: item.name || 'Folder',
+        children: convertItems(item.item),
+        ...(item.auth ? { auth: convertAuth(item.auth) } : {}),
+        ...(variables.length ? { variables } : {}),
+      };
     }
     const req = typeof item.request === 'string' ? { url: item.request, method: 'GET' } : item.request || {};
     const { url, query } = convertUrl(req.url);
@@ -115,16 +124,15 @@ const convertItems = (items: any[], inheritedAuth: any): RequestNode[] =>
       url,
       queryParams: query,
       headers: toKv(req.header),
-      auth: convertAuth(req.auth ?? inheritedAuth),
+      auth: convertAuth(req.auth),
       body,
     };
     return { id: uuidv4(), type: 'request', name: item.name || `${request.method} ${url}`, request, responses: [] };
   });
 
 export interface PostmanImport {
+  /** Collection and folder auth and variables are kept on those levels; requests without auth inherit. */
   collection: Collection;
-  /** Collection-level variables; SmartReq has no collection scope, so callers may add them to globals. */
-  variables: KeyValueItem[];
 }
 
 /** Convert a Postman Collection (v2.0 / v2.1) JSON object. */
@@ -135,9 +143,17 @@ export const parsePostmanCollection = (json: any): PostmanImport => {
   if (typeof json.info.schema === 'string' && /v1\.0\.0/.test(json.info.schema)) {
     throw new Error('Postman v1 collections are not supported. Re-export it from Postman as Collection v2.1.');
   }
-  const children = convertItems(json.item, json.auth);
+  const children = convertItems(json.item);
+  const variables = toKv(json.variable);
+  const auth = json.auth ? convertAuth(json.auth) : undefined;
   return {
-    collection: { id: uuidv4(), type: 'collection', name: json.info.name || 'Postman collection', children },
-    variables: toKv(json.variable),
+    collection: {
+      id: uuidv4(),
+      type: 'collection',
+      name: json.info.name || 'Postman collection',
+      children,
+      ...(auth && auth.type !== 'inherit' && auth.type !== 'none' ? { auth } : {}),
+      ...(variables.length ? { variables } : {}),
+    },
   };
 };

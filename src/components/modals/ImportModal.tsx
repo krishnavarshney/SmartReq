@@ -104,11 +104,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
   };
 
   const importPostman = (json: unknown) => {
-    const { collection, variables } = parsePostmanCollection(json);
-    const existing = new Set(globals.map((g) => g.key));
-    const added = variables.filter((v) => v.key && !existing.has(v.key));
-    if (added.length) handleGlobalsChange([...globals.filter((g) => g.key || g.value), ...added]);
-    finishCollection(collection, added.length ? `. ${added.length} collection variable${added.length === 1 ? ' was' : 's were'} added to globals.` : '');
+    const { collection } = parsePostmanCollection(json);
+    const count = collection.variables?.length ?? 0;
+    finishCollection(collection, count ? `, with ${count} collection variable${count === 1 ? '' : 's'} (see its Settings)` : '');
   };
 
   const importText = async (content: string, format: ImportFormat, sourceName?: string) => {

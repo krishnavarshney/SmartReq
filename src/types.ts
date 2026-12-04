@@ -8,7 +8,8 @@ export interface KeyValueItem {
   encode?: boolean;
 }
 
-export type AuthType = 'none' | 'bearer' | 'basic' | 'apiKey' | 'jwt' | 'oauth2';
+/** `inherit` takes the auth of the nearest folder or collection that sets one. */
+export type AuthType = 'inherit' | 'none' | 'bearer' | 'basic' | 'apiKey' | 'jwt' | 'oauth2';
 export type BodyType = 'none' | 'json' | 'form-data' | 'x-www-form-urlencoded' | 'graphql' | 'raw';
 export type GrantType = 'authorization_code' | 'password_credentials' | 'client_credentials' | 'implicit';
 
@@ -272,6 +273,10 @@ export interface Folder {
   type: 'folder';
   name: string;
   children: RequestNode[];
+  /** Variables for requests inside; override the collection's, overridden by the environment's. */
+  variables?: KeyValueItem[];
+  /** Auth for requests inside that inherit it. Unset or `inherit` defers to the parent. */
+  auth?: AuthDetails;
 }
 
 export type RequestNode = RequestItem | Folder;
@@ -291,6 +296,10 @@ export interface Collection {
   children: RequestNode[];
   /** Responses are validated against this spec (contract testing). */
   openapi?: OpenApiContract;
+  /** Variables for every request inside; override globals, overridden by the environment. */
+  variables?: KeyValueItem[];
+  /** Auth for requests that inherit it. */
+  auth?: AuthDetails;
 }
 
 export interface Environment {

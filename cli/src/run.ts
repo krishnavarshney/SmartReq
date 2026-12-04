@@ -190,12 +190,12 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
       const { final, response, tests, setVariables } = await sendOne(
         sel.item.request,
         data,
-        opts.variables,
+        sel.variables ?? opts.variables,
         opts.timeoutMs,
         opts.contract && ((m, u, r) => opts.contract!(m, u, r, sel.collectionId))
       );
       const startVars: Record<string, string> = {};
-      opts.variables.forEach((v) => v.enabled !== false && v.key && (startVars[v.key] = v.value));
+      (sel.variables ?? opts.variables).forEach((v) => v.enabled !== false && v.key && (startVars[v.key] = v.value));
       Object.assign(runtime, changedVariables({ ...startVars, ...data }, setVariables));
       const warnings = findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`);
       const result = toCase(suite, sel, final, response, tests, warnings, opts, row);
@@ -219,7 +219,10 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
 export const runFlow = async (
   flow: Flow,
   resolve: (requestId: string) => RequestItem | undefined,
-  opts: Omit<RunOptions, 'rows' | 'concurrency'>
+  opts: Omit<RunOptions, 'rows' | 'concurrency'> & {
+    /** Variables for a step linked to a saved request whose collection or folders define some. */
+    variablesFor?: (requestId: string) => KeyValueItem[] | undefined;
+  }
 ): Promise<CaseResult[]> => {
   const results: CaseResult[] = [];
   const done: Parameters<typeof buildStepData>[1] = [];
@@ -245,7 +248,8 @@ export const runFlow = async (
     else if (!request.url.trim()) result = fail('This step has no URL.');
     else {
       const { data, warnings } = buildStepData(request, done, variables);
-      const { final, response, tests } = await sendOne(request, data, opts.variables, opts.timeoutMs, opts.contract);
+      const stepVariables = (!node.request && node.requestId && opts.variablesFor?.(node.requestId)) || opts.variables;
+      const { final, response, tests } = await sendOne(request, data, stepVariables, opts.timeoutMs, opts.contract);
       const extraction = extractVariables(node.extractions, response);
       variables = { ...variables, ...extraction.values };
       const stepWarnings = [...warnings, ...findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`), ...extraction.warnings];

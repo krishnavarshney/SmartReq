@@ -38,7 +38,7 @@ import { useTabs } from './context/TabsContext';
 import { useLog } from './context/LogContext';
 import { useBulk } from './context/BulkContext';
 import { useTheme } from './context/ThemeContext';
-import { createDefaultRequest, addNode as addNodeUtil, findCollectionOf } from './utils/collection';
+import { createDefaultRequest, addNode as addNodeUtil, applyScope, findCollectionOf, layerVariables, scopeOf } from './utils/collection';
 import { OnboardingModal } from './components/modals/OnboardingModal';
 import { FlowWorkspace } from './components/flow/FlowWorkspace';
 import { DiscoveryWorkspace } from './components/discovery/DiscoveryWorkspace';
@@ -119,10 +119,20 @@ const AppContent: React.FC = () => {
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
 
-  const allVariables: KeyValueItem[] = useMemo(() => {
-    const activeEnv = workspace.environments.find((e) => e.id === activeEnvironmentId);
-    return [...globals, ...(activeEnv ? activeEnv.variables : [])];
-  }, [workspace.environments, activeEnvironmentId, globals]);
+  const envVariables: KeyValueItem[] = useMemo(
+    () => workspace.environments.find((e) => e.id === activeEnvironmentId)?.variables ?? [],
+    [workspace.environments, activeEnvironmentId]
+  );
+  const allVariables: KeyValueItem[] = useMemo(() => [...globals, ...envVariables], [globals, envVariables]);
+
+  /** A saved request's inherited auth and folder/collection variables, applied at send time. */
+  const scoped = useCallback(
+    (request: ApiRequest, sourceRequestId?: string) => {
+      const scope = scopeOf(workspaceRef.current.collections, sourceRequestId);
+      return { request: applyScope(request, scope), variables: layerVariables(globals, scope, envVariables) };
+    },
+    [globals, envVariables]
+  );
 
   /** Build, send and test one request. Pure: no logging or UI state. */
   const executeRequest = useCallback(
@@ -133,11 +143,12 @@ const AppContent: React.FC = () => {
       /** The saved request this came from: its collection's OpenAPI spec is checked first. */
       sourceRequestId?: string
     ): Promise<{ request: FinalApiRequest; response: ApiResponse }> => {
-      const finalRequest = buildFinalRequest(requestToSend, dataForRow, allVariables);
+      const { request: withScope, variables } = scoped(requestToSend, sourceRequestId);
+      const finalRequest = buildFinalRequest(withScope, dataForRow, variables);
       let response = await realApiCall(finalRequest, { signal });
 
       if (requestToSend.testScript) {
-        const scriptEnv = allVariables.reduce(
+        const scriptEnv = variables.reduce(
           (acc, v) => {
             if (v.enabled && v.key) acc[v.key] = v.value;
             return acc;
@@ -171,7 +182,7 @@ const AppContent: React.FC = () => {
       finalRequest.size = { headers: headerBytes, body: bodyBytes, total: headerBytes + bodyBytes };
       return { request: finalRequest, response };
     },
-    [allVariables]
+    [scoped]
   );
 
   const sendControllerRef = useRef<AbortController | null>(null);
@@ -188,7 +199,10 @@ const AppContent: React.FC = () => {
       // Connect / Disconnect toggle for streaming requests.
       const live = getRealtimeSession(activeTab.id);
       if (live && live.protocol === protocol && live.status !== 'closed') disconnectRealtime(activeTab.id);
-      else connectRealtime(activeTab.id, protocol, buildFinalRequest(activeRequest, {}, allVariables));
+      else {
+        const { request, variables } = scoped(activeRequest, activeTab.originalRequestId);
+        connectRealtime(activeTab.id, protocol, buildFinalRequest(request, {}, variables));
+      }
       return;
     }
     if (isBodyInvalid) {
@@ -234,7 +248,7 @@ const AppContent: React.FC = () => {
       if (sendControllerRef.current === controller) sendControllerRef.current = null;
       setIsLoading(false);
     }
-  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast, allVariables]);
+  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast, scoped]);
 
   const bulkRunner = useBulkRunner(executeRequest);
 

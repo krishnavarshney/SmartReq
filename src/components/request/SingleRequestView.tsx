@@ -15,6 +15,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useLog } from '../../context/LogContext';
 import { useToast } from '../../context/ToastContext';
 import { buildFinalRequest } from '../../api';
+import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
 import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
@@ -53,15 +54,17 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 }) => {
   const { layout, isMobile } = useApp();
   const { activeTab, activeRequest, updateTab, isBodyInvalid } = useTabs();
-  const { globals, findNode, updateNode, activeEnvironmentId, environments } = useWorkspace();
+  const { globals, findNode, updateNode, activeEnvironmentId, environments, workspace } = useWorkspace();
   const { logs } = useLog();
   const { addToast } = useToast();
   const [isCodeOpen, setIsCodeOpen] = useState(false);
 
+  // A saved request also sees its folder's and collection's variables, and may inherit their auth.
+  const scope = useMemo(() => scopeOf(workspace.collections, activeTab?.originalRequestId), [workspace.collections, activeTab?.originalRequestId]);
   const allVariables = useMemo(() => {
     const activeEnv = environments.find((e) => e.id === activeEnvironmentId);
-    return [...globals, ...(activeEnv ? activeEnv.variables : [])];
-  }, [globals, environments, activeEnvironmentId]);
+    return layerVariables(globals, scope, activeEnv ? activeEnv.variables : []);
+  }, [globals, environments, activeEnvironmentId, scope]);
 
   const activeLogForResponsePanel = useMemo<SingleRequestLog | null>(() => {
     if (!activeTab?.latestResponse || !activeRequest) return null;
@@ -70,7 +73,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
     return {
       id: 0,
       mode: 'single',
-      request: buildFinalRequest(activeRequest, {}, allVariables, { runScripts: false }),
+      request: buildFinalRequest(applyScope(activeRequest, scope), {}, allVariables, { runScripts: false }),
       originalRequest: activeRequest,
       response: activeTab.latestResponse,
       timestamp: new Date().toISOString(),
@@ -232,6 +235,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   activeTab={composerActiveTab}
                   onTabChange={setComposerActiveTab}
                   showCodeAction={isMobile}
+                  scope={scope}
                 />
               </section>
             }
@@ -262,7 +266,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
           />
           {isCodeOpen && (
         <Suspense fallback={null}>
-          <CodeSnippetModal request={activeRequest} globals={allVariables} onClose={() => setIsCodeOpen(false)} />
+          <CodeSnippetModal request={applyScope(activeRequest, scope)} globals={allVariables} onClose={() => setIsCodeOpen(false)} />
         </Suspense>
       )}
         </>

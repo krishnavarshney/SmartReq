@@ -64,7 +64,7 @@ describe('openApiToCollection', () => {
 
 describe('parsePostmanCollection', () => {
   it('converts folders, urls, headers, bodies, auth and variables', () => {
-    const { collection, variables } = parsePostmanCollection({
+    const { collection } = parsePostmanCollection({
       info: { name: 'PM', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
       auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
       variable: [{ key: 'baseUrl', value: 'https://pm.dev' }],
@@ -87,7 +87,8 @@ describe('parsePostmanCollection', () => {
       ],
     });
     expect(collection.name).toBe('PM');
-    expect(variables.map((v) => v.key)).toEqual(['baseUrl']);
+    expect(collection.variables?.map((v) => v.key)).toEqual(['baseUrl']);
+    expect(collection.auth).toEqual({ type: 'bearer', token: '{{token}}' });
     const folder = collection.children[0];
     if (folder.type !== 'folder') throw new Error('expected folder');
     const create = folder.children[0];
@@ -97,7 +98,8 @@ describe('parsePostmanCollection', () => {
     expect(create.request.queryParams[0].key).toBe('x');
     expect(create.request.headers.find((h) => h.key === 'X-Off')?.enabled).toBe(false);
     expect(create.request.body).toEqual({ type: 'json', jsonBody: '{"a":1}' });
-    expect(create.request.auth).toEqual({ type: 'bearer', token: '{{token}}' });
+    // No auth of its own: it inherits the collection's instead of getting a copy.
+    expect(create.request.auth).toEqual({ type: 'inherit' });
     const ping = collection.children[1];
     expect(ping.type === 'request' && ping.request.url).toBe('https://pm.dev/ping');
   });
@@ -108,14 +110,24 @@ describe('parsePostmanCollection', () => {
 });
 
 describe('parsePostmanCollection edge cases', () => {
+  it('keeps folder auth on the folder and maps noauth to No auth', () => {
+    const { collection } = parsePostmanCollection({
+      info: { name: 'f' },
+      item: [{ name: 'Admin', auth: { type: 'basic', basic: [{ key: 'username', value: 'a' }] }, item: [{ name: 'open', request: { method: 'GET', url: 'https://x.com', auth: { type: 'noauth' } } }] }],
+    });
+    const folder = collection.children[0];
+    if (folder.type !== 'folder') throw new Error('expected folder');
+    expect(folder.auth).toMatchObject({ type: 'basic', basicUser: 'a' });
+    expect(folder.children[0].type === 'request' && folder.children[0].request.auth).toEqual({ type: 'none' });
+  });
+
   it('reads v2.0 object-shaped auth', () => {
     const { collection } = parsePostmanCollection({
       info: { name: 'v2', schema: 'https://schema.getpostman.com/json/collection/v2.0.0/collection.json' },
       auth: { type: 'bearer', bearer: { token: 'abc' } },
       item: [{ name: 'r', request: { method: 'GET', url: 'https://x.com/a' } }],
     });
-    const req = collection.children[0];
-    expect(req.type === 'request' && req.request.auth).toMatchObject({ type: 'bearer', token: 'abc' });
+    expect(collection.auth).toMatchObject({ type: 'bearer', token: 'abc' });
   });
 
   it('does not throw on a lone % in a query string', () => {

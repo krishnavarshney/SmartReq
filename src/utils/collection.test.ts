@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { moveNode, duplicateNode, deleteNode, canMoveNode, findAncestorIds } from './collection';
-import { Workspace } from '../types';
+import { moveNode, duplicateNode, deleteNode, canMoveNode, findAncestorIds, scopeOf, applyScope, layerVariables, createDefaultRequest } from './collection';
+import type { ApiRequest, Collection, Workspace } from '../types';
 
 const req = (id: string) => ({ id, type: 'request' as const, name: id, request: { method: 'GET' as const, url: '', queryParams: [], headers: [], auth: { type: 'none' as const }, body: { type: 'none' as const }, settings: { sslVerification: true, followRedirects: true } }, responses: [] });
 const ws = (): Workspace => ({
@@ -38,5 +38,61 @@ describe('collection tree utils', () => {
   });
   it('finds ancestors', () => {
     expect(findAncestorIds(ws().collections, 'r2')).toEqual(['c1', 'f1']);
+  });
+});
+
+describe('collection and folder scope', () => {
+  const v = (key: string, value: string) => ({ id: Math.random(), key, value, enabled: true });
+  const request = (_id: string, auth: ApiRequest['auth']): ApiRequest => ({ ...createDefaultRequest(), auth });
+  const tree = (): Collection[] => [
+    {
+      id: 'c',
+      type: 'collection',
+      name: 'Shop',
+      variables: [v('base', 'https://api.shop'), v('page', '1')],
+      auth: { type: 'bearer', token: '{{token}}' },
+      children: [
+        {
+          id: 'f1',
+          type: 'folder',
+          name: 'Orders',
+          variables: [v('page', '2')],
+          auth: { type: 'inherit' },
+          children: [
+            { id: 'r1', type: 'request', name: 'List', request: request('r1', { type: 'inherit' }), responses: [] } as never,
+            { id: 'f2', type: 'folder', name: 'Public', auth: { type: 'none' }, children: [{ id: 'r2', type: 'request', name: 'Ping', request: request('r2', { type: 'inherit' }), responses: [] } as never] },
+          ],
+        },
+      ],
+    },
+  ];
+
+  it('collects variables from the collection down, nearest last', () => {
+    const scope = scopeOf(tree(), 'r1');
+    expect(scope.variables.map((x) => `${x.key}=${x.value}`)).toEqual(['base=https://api.shop', 'page=1', 'page=2']);
+    expect(layerVariables([v('page', 'g')], scope, [v('page', 'env')]).at(-1)?.value).toBe('env');
+  });
+
+  it('inherits auth from the nearest level that sets one', () => {
+    const scope = scopeOf(tree(), 'r1');
+    expect(scope.auth).toEqual({ type: 'bearer', token: '{{token}}' });
+    expect(scope.authFrom).toBe('Shop');
+    expect(applyScope(createDefaultRequest(), scope).auth.type).toBe('bearer');
+  });
+
+  it('stops at a folder set to No auth', () => {
+    const scope = scopeOf(tree(), 'r2');
+    expect(scope.auth).toBeUndefined();
+    expect(scope.authFrom).toBe('Public');
+    expect(applyScope(createDefaultRequest(), scope).auth).toEqual({ type: 'none' });
+  });
+
+  it('leaves a request with its own auth alone', () => {
+    const own = { ...createDefaultRequest(), auth: { type: 'basic' as const, basicUser: 'a' } };
+    expect(applyScope(own, scopeOf(tree(), 'r1'))).toBe(own);
+  });
+
+  it('gives a request outside any collection nothing to inherit', () => {
+    expect(scopeOf(tree(), 'nope')).toEqual({ variables: [] });
   });
 });
