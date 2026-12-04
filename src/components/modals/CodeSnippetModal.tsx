@@ -10,6 +10,7 @@ import { buildHarRequest } from '../../utils/har';
 import { applyPathVariables } from '../../utils/http-data';
 import { buildVariableMap, interpolateString } from '../../utils/interpolation';
 import { base64Utf8 } from '../../api';
+import { jsoncToJson } from '../../utils/jsonc';
 
 interface CodeSnippetModalProps {
   request: ApiRequest;
@@ -65,7 +66,7 @@ const prepare = (request: ApiRequest, globals: KeyValueItem[]) => {
   if (!noBody && request.body.type === 'graphql') {
     let variables: unknown;
     try {
-      variables = request.body.graphqlVariables?.trim() ? JSON.parse(i(request.body.graphqlVariables)) : undefined;
+      variables = request.body.graphqlVariables?.trim() ? JSON.parse(i(jsoncToJson(request.body.graphqlVariables))) : undefined;
     } catch {
       variables = undefined;
     }

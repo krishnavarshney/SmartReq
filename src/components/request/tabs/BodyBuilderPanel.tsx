@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { ConfirmDialog } from '../../ui/Modal';
 import { useBulk } from '../../../context/BulkContext';
 import { applyScope, EMPTY_SCOPE, type RequestScope } from '../../../utils/collection';
+import { jsoncToJson } from '../../../utils/jsonc';
 
 interface BodyBuilderPanelProps {
   request: ApiRequest;
@@ -49,7 +50,7 @@ export const BodyBuilderPanel: React.FC<BodyBuilderPanelProps> = ({ request, onR
   const baseJson = useMemo(() => {
     if (body.type !== 'json' || !body.jsonBody?.trim() || validateJsonTemplate(body.jsonBody)) return null;
     try {
-      const parsed = JSON.parse(body.jsonBody);
+      const parsed = JSON.parse(jsoncToJson(body.jsonBody));
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
     } catch {
       return null; // contains {{variables}}; the builder needs a concrete example body

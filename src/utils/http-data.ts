@@ -1,4 +1,5 @@
 import { KeyValueItem } from '../types';
+import { formatJsonc, maskJsonc, scanJsonc } from './jsonc';
 
 export const COMMON_HEADERS: string[] = [
   'Accept',
@@ -151,14 +152,18 @@ export const extractVariableNames = (text: string): string[] => {
   return names;
 };
 
+/** Same length as the input: comments and trailing commas blanked, `{{variables}}` replaced by `0`. */
+export const jsonTemplateForParse = (text: string) => maskJsonc(text).replace(/\{\{[^{}\n]*\}\}/g, (v) => '0'.padEnd(v.length));
+
 /**
- * Validate JSON that may contain `{{variables}}`, which are only replaced at send time.
+ * Validate JSON that may contain `{{variables}}` (replaced at send time) and
+ * `//` or `/* *\/` comments (removed at send time).
  * Returns null when valid (or empty), otherwise the parser's message.
  */
 export const validateJsonTemplate = (text: string): string | null => {
   if (!text || !text.trim()) return null;
   try {
-    JSON.parse(text.replace(VARIABLE_RE, '0'));
+    JSON.parse(jsonTemplateForParse(text));
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : 'Invalid JSON';
@@ -170,6 +175,10 @@ export const validateJsonTemplate = (text: string): string | null => {
  * Throws when the text is not valid JSON even with variables substituted.
  */
 export const formatJsonTemplate = (text: string, indent: number | '' = 2): string => {
+  // With comments (or trailing commas), use the formatter that keeps them in place.
+  const scan = scanJsonc(text);
+  if ((scan.hasComments || scan.hasTrailingCommas) && indent !== '') return formatJsonc(text, indent);
+  if (scan.hasComments || scan.hasTrailingCommas) text = scan.masked;
   const tokens: string[] = [];
   const base = 7_310_000_000;
   const withSentinels = text.replace(VARIABLE_RE, (whole) => {

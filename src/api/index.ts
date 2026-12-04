@@ -2,6 +2,7 @@ import { FinalApiRequest, ApiResponse, ResponseCookie, ApiRequest, KeyValueItem,
 import { buildVariableMap, interpolateString } from '../utils/interpolation';
 import { applyPathVariables, parseQueryString, splitUrl } from '../utils/http-data';
 import { runPreRequestScript } from '../utils/scripting';
+import { jsoncToJson } from '../utils/jsonc';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -312,7 +313,7 @@ export const buildFinalRequest = (
       method,
       url: urlTemplate,
       headers: userHeaders,
-      body: request.body.type === 'json' ? request.body.jsonBody : request.body.type === 'raw' ? request.body.rawBody : undefined,
+      body: request.body.type === 'json' ? jsoncToJson(request.body.jsonBody) : request.body.type === 'raw' ? request.body.rawBody : undefined,
       variables: vars,
     });
     vars = result.variables;
@@ -384,7 +385,8 @@ export const buildFinalRequest = (
   if (canHaveBody) {
     switch (request.body.type) {
       case 'json':
-        body = interp(request.body.jsonBody);
+        // Comments go first, so a variable value containing `//` is never touched.
+        body = interp(jsoncToJson(request.body.jsonBody));
         contentType = 'application/json';
         break;
       case 'raw':
@@ -395,7 +397,7 @@ export const buildFinalRequest = (
         let variables: unknown;
         if (request.body.graphqlVariables?.trim()) {
           try {
-            variables = JSON.parse(interp(request.body.graphqlVariables));
+            variables = JSON.parse(interp(jsoncToJson(request.body.graphqlVariables)));
           } catch {
             variables = undefined;
           }

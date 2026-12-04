@@ -2,6 +2,12 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 
 export type CodeLanguage = 'json' | 'javascript' | 'graphql' | 'xml' | 'text';
 
+import { jsonTemplateForParse } from '../../utils/http-data';
+import { toggleLineComments } from '../../utils/jsonc';
+
+/** Line comment syntax per language, for Ctrl/Cmd + /. */
+const COMMENT_PREFIX: Partial<Record<CodeLanguage, string>> = { json: '//', javascript: '//', graphql: '#' };
+
 const escapeHtml = (str: string) => str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const VAR_HTML = (v: string) => `<span class="rounded-sm bg-info-bg text-info-text">${escapeHtml(v)}</span>`;
@@ -26,7 +32,7 @@ const tokenize = (code: string, re: RegExp, classify: (match: RegExpExecArray) =
   return out + escapeHtml(code.slice(last));
 };
 
-const JSON_RE = /(\{\{[^{}\n]*\}\})|("(?:\\.|[^"\\\n])*")(\s*:)?|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([{}[\],:])/g;
+const JSON_RE = /(\{\{[^{}\n]*\}\})|("(?:\\.|[^"\\\n])*")(\s*:)?|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([{}[\],:])|(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))/g;
 const highlightJson = (code: string) =>
   tokenize(code, JSON_RE, (m) => {
     if (m[1]) return 'var';
@@ -34,6 +40,7 @@ const highlightJson = (code: string) =>
     if (m[4]) return 'boolean';
     if (m[5]) return 'null';
     if (m[6]) return 'number';
+    if (m[8]) return 'comment';
     return 'punctuation';
   }).replace(/<span class="token key">([^<]*?)(\s*:)<\/span>/g, '<span class="token key">$1</span><span class="token punctuation">$2</span>');
 
@@ -205,7 +212,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     if (language !== 'json' || !onError) return;
     if (!value.trim()) return onError(null);
     try {
-      JSON.parse(value.replace(/\{\{[^{}]*\}\}/g, '0'));
+      // Comments and {{variables}} are fine: both are dealt with at send time.
+      JSON.parse(jsonTemplateForParse(value));
       onError(null);
     } catch (e) {
       onError(describeJsonError(e instanceof Error ? e.message : 'Invalid JSON', value));
@@ -266,6 +274,15 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     }
     if (e.key === 'Escape') {
       escaped.current = true;
+      return;
+    }
+    // Ctrl/Cmd + /: comment or uncomment the selected lines.
+    const commentPrefix = COMMENT_PREFIX[language];
+    if (commentPrefix && (e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '/' || e.code === 'Slash')) {
+      e.preventDefault();
+      const r = toggleLineComments(ta.value, ta.selectionStart, ta.selectionEnd, commentPrefix);
+      insertText(r.text, r.from, r.to);
+      ta.setSelectionRange(r.selectionStart, r.selectionEnd);
       return;
     }
     if (e.key === 'Tab' && !escaped.current && !e.ctrlKey && !e.metaKey && !e.altKey) {
