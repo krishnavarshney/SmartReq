@@ -50,6 +50,8 @@ Method, URL and Send in one bar. `{{variables}}` are highlighted by where they c
 
 Pretty, raw and table views with search, headers, cookies, test results, comparison with earlier responses, and CSV/XLS export. Save a response as a named **example**; the mock server serves it later.
 
+**Act on any value** in a JSON response: right-click it (long-press on a phone, or Enter on the focused line) to add a test (equals, exists, is a type, has length), save it as a variable, or copy its path or value. Tests are written into the request's Tests script as plain `pm.test` lines you can read and edit. Variables go to the active environment, else the collection, else globals.
+
 <table>
 <tr>
 <td width="50%"><img src="docs/images/timeline.png" alt="Timeline tab with request phases and a response time history chart"></td>
