@@ -20,6 +20,8 @@ export interface CodeLine {
   foldLabel?: string;
   /** Tokens shown after the summary when folded, e.g. "}," */
   foldClose?: CodeToken[];
+  /** JSON lines: path of the value on this line (closing brackets carry their container's path). */
+  path?: (string | number)[];
 }
 
 export const getContentType = (headers: Record<string, string> | undefined): string => {
@@ -107,7 +109,7 @@ const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n ==
 /** Pretty-print a JSON value into foldable, syntax-tokenized lines. */
 export const buildJsonLines = (value: unknown): CodeLine[] => {
   const lines: CodeLine[] = [];
-  const walk = (v: unknown, depth: number, prefix: CodeToken[], comma: boolean) => {
+  const walk = (v: unknown, depth: number, prefix: CodeToken[], comma: boolean, path: (string | number)[]) => {
     const tail = comma ? [P(',')] : [];
     if (v !== null && typeof v === 'object') {
       const isArr = Array.isArray(v);
@@ -116,7 +118,7 @@ export const buildJsonLines = (value: unknown): CodeLine[] => {
       const open = isArr ? '[' : '{';
       const close = isArr ? ']' : '}';
       if (count === 0) {
-        lines.push({ tokens: [...prefix, P(open + close), ...tail], depth });
+        lines.push({ tokens: [...prefix, P(open + close), ...tail], depth, path });
         return;
       }
       const opener: CodeLine = {
@@ -124,24 +126,25 @@ export const buildJsonLines = (value: unknown): CodeLine[] => {
         depth,
         foldLabel: isArr ? plural(count, 'item') : plural(count, 'key'),
         foldClose: [P(close), ...tail],
+        path,
       };
       lines.push(opener);
       if (isArr) {
         const arr = v as unknown[];
-        for (let i = 0; i < arr.length; i++) walk(arr[i], depth + 1, [], i < arr.length - 1);
+        for (let i = 0; i < arr.length; i++) walk(arr[i], depth + 1, [], i < arr.length - 1, [...path, i]);
       } else {
         const obj = v as Record<string, unknown>;
         keys!.forEach((k, i) => {
-          walk(obj[k], depth + 1, [{ text: JSON.stringify(k), cls: 'token key' }, P(': ')], i < keys!.length - 1);
+          walk(obj[k], depth + 1, [{ text: JSON.stringify(k), cls: 'token key' }, P(': ')], i < keys!.length - 1, [...path, k]);
         });
       }
-      lines.push({ tokens: [P(close), ...tail], depth });
+      lines.push({ tokens: [P(close), ...tail], depth, path });
       opener.foldEnd = lines.length - 1;
       return;
     }
-    lines.push({ tokens: [...prefix, primitiveToken(v), ...tail], depth });
+    lines.push({ tokens: [...prefix, primitiveToken(v), ...tail], depth, path });
   };
-  walk(value, 0, [], false);
+  walk(value, 0, [], false, []);
   return lines;
 };
 

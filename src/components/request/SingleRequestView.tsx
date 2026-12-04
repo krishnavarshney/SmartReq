@@ -16,7 +16,9 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useLog } from '../../context/LogContext';
 import { useToast } from '../../context/ToastContext';
 import { buildFinalRequest } from '../../api';
-import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
+import { applyScope, findCollectionOf, layerVariables, scopeOf } from '../../utils/collection';
+import { appendToScript, truncate, upsertVariable } from '../../utils/responseActions';
+import { toast } from 'sonner';
 import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
@@ -58,7 +60,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 }) => {
   const { layout, isMobile } = useApp();
   const { activeTab, activeRequest, updateTab, isBodyInvalid } = useTabs();
-  const { globals, findNode, updateNode, activeEnvironmentId, environments, workspace } = useWorkspace();
+  const { globals, findNode, updateNode, activeEnvironmentId, environments, workspace, setWorkspace } = useWorkspace();
   const { logs } = useLog();
   const { addToast } = useToast();
   const [isCodeOpen, setIsCodeOpen] = useState(false);
@@ -188,6 +190,49 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
     [handleRequestUpdate, protocol]
   );
 
+  // Acting on a value in the response body: tests go into this request's test script, variables
+  // into the active environment, else the request's collection, else globals.
+  const activeEnv = environments.find((e) => e.id === activeEnvironmentId);
+  const ownerCollection = activeTab?.originalRequestId ? findCollectionOf(workspace, activeTab.originalRequestId) : undefined;
+  const variableTarget = activeEnv ? `environment “${activeEnv.name}”` : ownerCollection ? `collection “${ownerCollection.name}”` : 'globals';
+
+  const openTests = useCallback(() => {
+    setComposerActiveTab('Tests');
+    setMobilePane('request');
+  }, [setComposerActiveTab]);
+
+  const handleAddTest = useCallback(
+    (code: string, name: string) => {
+      if (!activeTab || !activeRequest) return;
+      updateTab(activeTab.id, { request: { ...activeRequest, testScript: appendToScript(activeRequest.testScript, code) }, isDirty: true });
+      toast.success(`Added test: ${truncate(name, 80)}`, { id: 'response-action-test', action: { label: 'Open Tests', onClick: openTests } });
+    },
+    [activeTab, activeRequest, updateTab, openTests]
+  );
+
+  const handleSaveVariable = useCallback(
+    (name: string, value: string) => {
+      if (activeEnv) {
+        const envId = activeEnv.id;
+        setWorkspace((ws) => ({
+          ...ws,
+          environments: (ws.environments ?? []).map((e) => (e.id === envId ? { ...e, variables: upsertVariable(e.variables, name, value) } : e)),
+        }));
+      } else if (ownerCollection) {
+        updateNode(ownerCollection.id, (node) => (node.type === 'collection' ? { ...node, variables: upsertVariable(node.variables ?? [], name, value) } : node));
+      } else {
+        setWorkspace((ws) => ({ ...ws, globals: upsertVariable(ws.globals ?? [], name, value) }));
+      }
+      addToast(`Saved {{${name}}} to ${variableTarget}`, 'success');
+    },
+    [activeEnv, ownerCollection, setWorkspace, updateNode, addToast, variableTarget]
+  );
+
+  const valueActions = useMemo(
+    () => ({ onAddTest: handleAddTest, onSaveVariable: handleSaveVariable, variableTarget }),
+    [handleAddTest, handleSaveVariable, variableTarget]
+  );
+
   const copyText = useCallback(
     (text: string) => {
       navigator.clipboard?.writeText(text).then(
@@ -278,6 +323,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   examples={examples}
                   onSaveExample={activeTab.originalRequestId ? handleSaveExample : undefined}
                   onDeleteExample={handleDeleteExample}
+                  valueActions={valueActions}
                 />
                 )}
               </section>
