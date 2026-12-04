@@ -218,7 +218,12 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
             />
           </TabsContent>
           <TabsContent value="Body">
-            <BodyBuilder body={request.body} onBodyChange={(body) => update({ body })} onValidationChange={noop} method={request.method} variables={variables} />
+            <BodyBuilder
+              body={request.body}
+              // GraphQL goes over POST; a GET body would be dropped by the browser.
+              onBodyChange={(body) =>
+                update(body.type === 'graphql' && request.body.type !== 'graphql' && (request.method === 'GET' || request.method === 'HEAD') && request.protocol !== 'sse' ? { body, method: 'POST' } : { body })
+              } onValidationChange={noop} method={request.method} variables={variables} request={request} />
           </TabsContent>
           <TabsContent value="Body Builder">
             <BodyBuilderPanel request={request} onRequestChange={onRequestChange} onGenerateBulkData={onGenerateBulkData} />

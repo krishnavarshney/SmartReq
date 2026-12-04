@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export type CodeLanguage = 'json' | 'javascript' | 'graphql' | 'xml' | 'text';
 
@@ -99,6 +99,20 @@ export const describeJsonError = (message: string, source: string): string => {
   return `${message.replace(/\s*in JSON at position \d+.*$/i, '').replace(/\s*at position \d+.*$/i, '')} (line ${line}, column ${col})`;
 };
 
+export interface EditorCompletion {
+  label: string;
+  kind?: string;
+  detail?: string;
+  documentation?: string;
+  deprecated?: boolean;
+}
+
+export interface EditorProblem {
+  message: string;
+  line?: number;
+  column?: number;
+}
+
 interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
@@ -110,7 +124,21 @@ interface CodeEditorProps {
   className?: string;
   /** Minimum editor height in px (default 200). */
   minHeight?: number;
+  /** Autocomplete source: words to offer at the cursor. Opens while typing and with Ctrl+Space. */
+  completions?: (text: string, cursor: number) => { from: number; items: EditorCompletion[] } | null;
+  /** Problems to flag in the gutter (1-based lines). */
+  problems?: EditorProblem[];
 }
+
+interface Popup {
+  from: number;
+  items: EditorCompletion[];
+  index: number;
+}
+
+const LINE_HEIGHT = 20;
+const PAD = 12;
+const KIND_MARK: Record<string, string> = { field: 'f', argument: 'a', type: 'T', keyword: 'k', variable: '$', enum: 'e', fragment: '…' };
 
 const INDENT = '  ';
 
@@ -125,8 +153,47 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   'aria-label': ariaLabel,
   className = '',
   minHeight = 200,
+  completions,
+  problems,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [popup, setPopup] = useState<Popup | null>(null);
+  /** Set while a suggestion is being inserted, so that insertion doesn't reopen the popup. */
+  const accepting = useRef(false);
+  const [scroll, setScroll] = useState({ top: 0, left: 0 });
+  const listId = useId();
+
+  const problemLines = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const p of problems ?? []) if (p.line && !map.has(p.line)) map.set(p.line, p.message);
+    return map;
+  }, [problems]);
+
+  const refreshCompletions = (text: string, cursor: number, force = false) => {
+    if (!completions) return;
+    const result = completions(text, cursor);
+    if (!result || !result.items.length || (!force && result.from === cursor && !/[$:(@.\s]$/.test(text.slice(0, cursor)))) {
+      setPopup(null);
+      return;
+    }
+    setPopup((prev) => ({ from: result.from, items: result.items, index: prev && prev.from === result.from ? Math.min(prev.index, result.items.length - 1) : 0 }));
+  };
+
+  const accept = (item: EditorCompletion) => {
+    const ta = textareaRef.current;
+    if (!ta || !popup) return;
+    const end = ta.selectionStart;
+    setPopup(null);
+    accepting.current = true;
+    insertText(item.label, popup.from, end);
+    accepting.current = false;
+  };
+
+  useLayoutEffect(() => {
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [popup?.index, popup?.items]);
   const preRef = useRef<HTMLPreElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
   const escaped = useRef(false);
@@ -153,6 +220,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       preRef.current.scrollLeft = ta.scrollLeft;
     }
     if (gutterRef.current) gutterRef.current.style.transform = `translateY(${-ta.scrollTop}px)`;
+    if (popup) setScroll({ top: ta.scrollTop, left: ta.scrollLeft });
   };
 
   /** Insert text at the selection keeping the browser's undo stack where possible. */
@@ -172,6 +240,30 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (readOnly) return;
     const ta = e.currentTarget;
+    if (popup) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        setPopup({ ...popup, index: (popup.index + step + popup.items.length) % popup.items.length });
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        accept(popup.items[popup.index]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPopup(null);
+        return;
+      }
+    }
+    if (completions && e.key === ' ' && e.ctrlKey) {
+      e.preventDefault();
+      refreshCompletions(ta.value, ta.selectionStart, true);
+      return;
+    }
     if (e.key === 'Escape') {
       escaped.current = true;
       return;
@@ -223,9 +315,15 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     >
       <div aria-hidden="true" className="relative shrink-0 select-none overflow-hidden border-r border-border/60 text-right text-muted-foreground/60">
         <div ref={gutterRef} className="px-2 py-3" style={{ minWidth: `${Math.max(2, String(lineCount).length) + 2}ch` }}>
-          {Array.from({ length: lineCount }, (_, i) => (
-            <div key={i}>{i + 1}</div>
-          ))}
+          {Array.from({ length: lineCount }, (_, i) =>
+            problemLines.has(i + 1) ? (
+              <div key={i} className="font-semibold text-destructive" title={problemLines.get(i + 1)}>
+                {i + 1}
+              </div>
+            ) : (
+              <div key={i}>{i + 1}</div>
+            )
+          )}
         </div>
       </div>
       <div className="relative min-w-0 flex-1">
@@ -244,7 +342,24 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         <textarea
           ref={textareaRef}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            onChange(e.target.value);
+            if (!completions || accepting.current) return;
+            const ta = e.target;
+            const typed = (e.nativeEvent as InputEvent).data ?? '';
+            if (popup || /^[_A-Za-z0-9$]$/.test(typed) || (typed === ' ' && /\bon $/.test(ta.value.slice(0, ta.selectionStart)))) {
+              setScroll({ top: ta.scrollTop, left: ta.scrollLeft });
+              refreshCompletions(ta.value, ta.selectionStart);
+            }
+          }}
+          onBlur={() => setPopup(null)}
+          onClick={() => setPopup(null)}
+          role={completions ? 'combobox' : undefined}
+          aria-autocomplete={completions ? 'list' : undefined}
+          aria-expanded={completions ? !!popup : undefined}
+          aria-controls={popup ? listId : undefined}
+          aria-activedescendant={popup ? `${listId}-${popup.index}` : undefined}
+          aria-invalid={problemLines.size ? true : undefined}
           onScroll={syncScroll}
           onKeyDown={handleKeyDown}
           readOnly={readOnly}
@@ -256,6 +371,45 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           autoCorrect="off"
           autoCapitalize="off"
         />
+        {completions && (
+          <span ref={measureRef} aria-hidden="true" className="invisible absolute whitespace-pre">
+            {'0'.repeat(20)}
+          </span>
+        )}
+        {popup && (() => {
+          const before = value.slice(0, popup.from);
+          const line = before.split('\n').length - 1;
+          const col = popup.from - (before.lastIndexOf('\n') + 1);
+          const ch = (measureRef.current?.getBoundingClientRect().width ?? 144) / 20;
+          const top = PAD + (line + 1) * LINE_HEIGHT - scroll.top + 2;
+          const left = Math.max(4, PAD + col * ch - scroll.left - 22);
+          const active = popup.items[popup.index];
+          return (
+            <div className="absolute z-30 w-[min(22rem,calc(100%-8px))] overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-lg" style={{ top, left }}>
+              <ul ref={listRef} id={listId} role="listbox" aria-label="Suggestions" className="max-h-56 overflow-auto py-1">
+                {popup.items.map((item, i) => (
+                  <li
+                    key={`${item.label}-${i}`}
+                    id={`${listId}-${i}`}
+                    role="option"
+                    aria-selected={i === popup.index}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      accept(item);
+                    }}
+                    onMouseMove={() => i !== popup.index && setPopup({ ...popup, index: i })}
+                    className={`flex cursor-default items-center gap-2 px-2 py-0.5 ${i === popup.index ? 'bg-accent text-accent-foreground' : ''}`}
+                  >
+                    <span className="w-3 shrink-0 text-center text-meta text-muted-foreground">{KIND_MARK[item.kind ?? ''] ?? '·'}</span>
+                    <span className={`truncate ${item.deprecated ? 'text-muted-foreground line-through' : ''}`}>{item.label}</span>
+                    {item.detail && <span className="ml-auto max-w-[50%] shrink-0 truncate text-meta text-muted-foreground">{item.detail}</span>}
+                  </li>
+                ))}
+              </ul>
+              {active?.documentation && <div className="border-t border-border px-2 py-1.5 font-sans text-meta leading-snug text-muted-foreground">{active.documentation}</div>}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

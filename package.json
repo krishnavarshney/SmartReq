@@ -25,6 +25,7 @@
     "cmdk": "^1.1.1",
     "curlconverter": "^4.12.0",
     "diff": "^5.2.0",
+    "graphql": "16.15.0",
     "httpsnippet": "^2.0.0",
     "js-yaml": "4.1.0",
     "lucide-react": "^0.417.0",

@@ -1,5 +1,6 @@
 import React, { useCallback } from 'react';
-import { BodyDetails, BodyType, HttpMethod, KeyValueItem } from '../../types';
+import { ApiRequest, BodyDetails, BodyType, HttpMethod, KeyValueItem } from '../../types';
+import { GraphqlQueryEditor } from './GraphqlQueryEditor';
 import { JsonEditor } from './JsonEditor';
 import { KeyValueEditor } from '../ui/KeyValueEditor';
 import { EmptyState } from '../ui/EmptyState';
@@ -19,6 +20,8 @@ interface BodyBuilderProps {
   method?: HttpMethod;
   /** Environment variables for `{{var}}` highlighting in form fields. */
   variables?: KeyValueItem[];
+  /** The whole request: lets the GraphQL editor fetch the endpoint's schema with this request's auth. */
+  request?: ApiRequest;
 }
 
 const BODY_TYPES: { value: BodyType; label: string }[] = [
@@ -45,7 +48,7 @@ const SectionLabel: React.FC<{ children: React.ReactNode; right?: React.ReactNod
   </div>
 );
 
-export const BodyBuilder: React.FC<BodyBuilderProps> = ({ body, onBodyChange, onValidationChange, method, variables }) => {
+export const BodyBuilder: React.FC<BodyBuilderProps> = ({ body, onBodyChange, onValidationChange, method, variables, request }) => {
   const { addToast } = useToast();
   const noBodyMethod = method === 'GET' || method === 'HEAD';
 
@@ -88,17 +91,25 @@ export const BodyBuilder: React.FC<BodyBuilderProps> = ({ body, onBodyChange, on
       case 'graphql':
         return (
           <div className="flex h-full min-h-0 flex-col">
-            <SectionLabel>Query</SectionLabel>
-            <div className="min-h-0 flex-[3]">
-              <CodeEditor
-                value={body.graphqlQuery || ''}
-                onChange={(graphqlQuery) => onBodyChange({ ...body, graphqlQuery })}
-                language="graphql"
-                aria-label="GraphQL query"
-                placeholder={'query User($id: ID!) {\n  user(id: $id) {\n    id\n    name\n  }\n}'}
-                minHeight={140}
-              />
-            </div>
+            {request ? (
+              <div className="min-h-0 flex-[3]">
+                <GraphqlQueryEditor value={body.graphqlQuery || ''} onChange={(graphqlQuery) => onBodyChange({ ...body, graphqlQuery })} request={request} variables={variables ?? []} />
+              </div>
+            ) : (
+              <>
+                <SectionLabel>Query</SectionLabel>
+                <div className="min-h-0 flex-[3]">
+                  <CodeEditor
+                    value={body.graphqlQuery || ''}
+                    onChange={(graphqlQuery) => onBodyChange({ ...body, graphqlQuery })}
+                    language="graphql"
+                    aria-label="GraphQL query"
+                    placeholder={'query User($id: ID!) {\n  user(id: $id) {\n    id\n    name\n  }\n}'}
+                    minHeight={140}
+                  />
+                </div>
+              </>
+            )}
             <div className="border-t border-border" />
             <SectionLabel
               right={
