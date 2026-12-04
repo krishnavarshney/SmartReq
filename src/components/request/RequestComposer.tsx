@@ -10,7 +10,7 @@ import { ScriptEditorPanel } from './tabs/ScriptEditorPanel';
 import { BodyBuilderPanel } from './tabs/BodyBuilderPanel';
 import { IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
-import { Code2, Zap } from '../icons';
+import { Code2, Link, Zap } from '../icons';
 import { SegmentedControl } from '../ui/SegmentedControl';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
 const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
@@ -36,6 +36,8 @@ interface RequestComposerProps {
   onTabChange?: (tab: string | null) => void;
   /** Show the "Code" snippet button at the end of the tab strip (default true). */
   showCodeAction?: boolean;
+  /** Shows a "Share request" button beside the Code action (used on phones). */
+  onShare?: () => void;
   /** For a request in a collection: what it inherits. Enables "Inherit from parent" auth. */
   scope?: RequestScope;
 }
@@ -68,6 +70,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   activeTab: requestedTab,
   onTabChange,
   showCodeAction = true,
+  onShare,
   scope,
 }) => {
   const [activeTab, setActiveTab] = useState('Params');
@@ -156,13 +159,22 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
               </TabsTrigger>
             ))}
           </TabsList>
-          {showCodeAction && (
+          {(showCodeAction || onShare) && (
             <div className="flex h-full items-center">
+              {onShare && (
+                <Tooltip content="Share request">
+                  <IconButton size="sm" onClick={onShare} disabled={!request.url.trim()} aria-label="Share request">
+                    <Link className="h-4 w-4" />
+                  </IconButton>
+                </Tooltip>
+              )}
+              {showCodeAction && (
               <Tooltip content="Generate code snippet">
                 <IconButton size="sm" onClick={() => setIsCodeModalOpen(true)} disabled={!request.url.trim()} aria-label="Generate code snippet">
                   <Code2 className="h-4 w-4" />
                 </IconButton>
               </Tooltip>
+              )}
             </div>
           )}
         </div>

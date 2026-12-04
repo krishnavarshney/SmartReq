@@ -16,6 +16,7 @@ import { useApp } from '../../context/AppContext';
 import { useTabs } from '../../context/TabsContext';
 import { Input } from '../ui/Input';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { useShareRequest } from '../../hooks/useShareLink';
 
 interface CollectionsViewProps {
   workspace: Workspace;
@@ -55,6 +56,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   const { setIsImportModalOpen, isMobile } = useApp();
   const { activeTab, setTabs } = useTabs();
   const { addToast } = useToast();
+  const shareRequest = useShareRequest();
   const [filter, setFilter] = useState('');
   const [collapsedIds, setCollapsedIds] = usePersistentState<string[]>('collectionsCollapsed_v1', []);
   const [pendingDelete, setPendingDelete] = useState<RequestNode | Collection | null>(null);
@@ -224,6 +226,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
             }}
             onCreateNode={handleCreateNode}
             onDuplicateNode={handleDuplicate}
+            onShareNode={(node) => void shareRequest(node.request, node.name)}
             onOpenSettings={setSettingsNodeId}
             settingsForFolders
             onMoveNode={moveNode}

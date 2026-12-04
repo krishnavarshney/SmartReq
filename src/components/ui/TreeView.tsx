@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MenuItemComponent } from './menu';
 import { Collection, Folder, RequestItem, RequestNode } from '../../types';
-import { ChevronRight, Copy, Trash2, FilePlus, FolderPlus, ExternalLink, FolderKanban } from '../icons';
+import { ChevronRight, Copy, Trash2, FilePlus, FolderPlus, ExternalLink, FolderKanban, Link } from '../icons';
 import { FolderClosed, FolderOpen, MoreHorizontal, Pencil, CopyPlus, Plus, Settings2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from './ContextMenu';
@@ -33,6 +33,8 @@ interface TreeViewProps {
   /** Text to highlight in names. While set, every container is shown expanded. */
   highlight?: string;
   onDuplicateNode?: (nodeId: string) => void;
+  /** Adds a "Copy share link" item for requests. */
+  onShareNode?: (node: RequestItem) => void;
   /** Adds a "Settings…" item for collections (and folders, when `settingsForFolders`). */
   onOpenSettings?: (nodeId: string) => void;
   settingsForFolders?: boolean;
@@ -130,6 +132,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
   activeNodeId = null,
   highlight,
   onDuplicateNode,
+  onShareNode,
   onOpenSettings,
   settingsForFolders = false,
   onMoveNode,
@@ -358,6 +361,11 @@ export const TreeView: React.FC<TreeViewProps> = ({
       {node.type === 'request' && (
         <Item onClick={() => copyUrl(node)} disabled={!node.request.url}>
           <Copy /> Copy URL
+        </Item>
+      )}
+      {node.type === 'request' && onShareNode && (
+        <Item onClick={() => onShareNode(node)} disabled={!node.request.url}>
+          <Link /> Copy share link
         </Item>
       )}
       {onOpenSettings && (node.type === 'collection' || (settingsForFolders && node.type === 'folder')) && (
