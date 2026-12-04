@@ -58,6 +58,10 @@ Exit codes: `0` everything passed, `1` something failed, `2` bad arguments or an
 
 ### Variables between requests
 
+Variables resolve the same way as in the app: globals, then the collection's and folders' own variables, then the environment, then `--var` (later wins). Requests set to inherit auth use their nearest folder or collection auth.
+
+The app's secrets vault stays in the browser, so the CLI can't read it. Pass those values explicitly, for example `--var vault.apiToken="$API_TOKEN"`.
+
 In `run` and `bulk`, a value a test script sets with `pm.environment.set('token', …)` is available to the later requests in that run (or in that data row), the same way it works in Postman's collection runner. Flows use their own extraction and `{{steps.N.body…}}` references, as in the app.
 
 ### Secrets

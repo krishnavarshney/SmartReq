@@ -26,7 +26,7 @@ Debug a single request, run it against a spreadsheet of inputs, chain requests i
 ## Why SmartReq
 
 - **Local first.** No account, no sync server. Your workspace lives in the browser (IndexedDB), and the only network traffic is the APIs you call.
-- **Collections are files.** Connect a folder and every request, folder, environment and flow becomes a readable JSON file with stable key order, so it diffs and reviews like code. Secrets go to git-ignored `*.secret.json` files.
+- **Collections are files.** Connect a folder and every request, folder, environment and flow becomes a readable JSON file with stable key order, so it diffs and reviews like code. Secret values go to git-ignored `*.secret.json` files, and the most sensitive ones can live in an encrypted vault that never leaves the device.
 - **Same engine in the app and in CI.** The [`smartreq` CLI](cli/README.md) reads that folder and runs your collections, data-driven tests and flows with the request engine the app uses, then writes JUnit and JSON reports.
 - **Beyond single requests.** Bulk runs against CSV/JSON data, multi-step flows, OpenAPI contract checks, load tests, baselines and a mock server are built in.
 
@@ -37,8 +37,10 @@ Debug a single request, run it against a spreadsheet of inputs, chain requests i
 Method, URL and Send in one bar. `{{variables}}` are highlighted by where they come from (environment, data row, built-in), show their resolved value on hover, and autocomplete when you type `{{`. Paste a `curl` command into the URL field to import it.
 
 - Params kept in sync with the URL, `:id` path variables, headers with the auto-generated ones listed
-- Auth: Bearer, Basic, API key, JWT, OAuth 2.0 (client credentials and password)
+- Auth: Bearer, Basic, API key, JWT, OAuth 2.0 (client credentials and password), or **inherit** it from the folder or collection
 - Bodies: JSON, form-data, URL-encoded, raw text/XML/HTML/CSV, GraphQL
+- **GraphQL**: fetch the schema by introspection (or load an SDL / introspection file), then get field, argument and type completions and inline validation as you type
+- **WebSocket and Server-Sent Events**: connect, send and watch a live message log with filtering, pretty JSON and timestamps. SSE runs over `fetch`, so it can send headers, auth and a POST body (handy for streaming AI APIs).
 - Pre-request scripts and `pm.test` style test scripts
 - Cancel in-flight requests. Network, CORS, timeout and script errors come with the likely cause.
 
@@ -80,9 +82,11 @@ Give it a base URL and it crawls same-host GET endpoints, asks Gemini to suggest
 ### Workspace
 
 - Collections and folders with drag and drop, inline rename, duplicate and keyboard navigation
+- **Collection and folder settings**: variables and auth that every request inside inherits. Precedence is globals, then collection, then folders, then the environment, then the data row.
 - Environments and globals, with secret-looking values masked
+- **Secrets vault**: values encrypted on the device with your passphrase (AES-GCM, key from PBKDF2-SHA-256), used as `{{vault.name}}`. Previews show them masked, history stores them redacted, and the vault locks after 15 idle minutes.
 - History grouped by day; click an entry to restore the request or bulk run
-- Import OpenAPI 3 / Swagger (JSON or YAML), Postman v2.0/v2.1 collections and cURL; export the whole workspace as JSON
+- Import OpenAPI 3 / Swagger, Postman v2.0/v2.1, Insomnia (v4 and v5), Bruno (export or the collection folder), HAR recordings and cURL; export the whole workspace as JSON
 - Command palette, light/dark/system themes, mobile layout, installable PWA that works offline
 
 | Shortcut | Action |
@@ -151,6 +155,7 @@ SmartReq sends requests with `fetch` from the page, so the browser's rules apply
 - The API has to allow your origin through CORS. The CLI has no such restriction.
 - `Set-Cookie` and some response headers are hidden from JavaScript, and headers like `Host` and `Cookie` can't be set.
 - TLS verification can't be turned off.
+- WebSocket handshakes can't carry custom headers. Put credentials in the URL or the first message, or use a `Sec-WebSocket-Protocol` header for subprotocols.
 - Detailed network timing needs the server to send `Timing-Allow-Origin`.
 - Saving to a folder uses the File System Access API, which only Chromium-based browsers support.
 
@@ -167,8 +172,9 @@ src/
     sidebar/ modals/
     ui/             app primitives built on shadcn/ui
     shadcn/         shadcn/ui sources, kept close to upstream
-  storage/          IndexedDB store, smartreq/1 file format, folder sync
-  utils/            variables, scripting sandbox, OpenAPI, contract validator, importers
+  storage/          IndexedDB store, smartreq/1 file format, folder sync, secrets vault
+  utils/            variables, scripting sandbox, OpenAPI, GraphQL, contract validator
+    importers/      Insomnia, Bruno and HAR
 cli/src/            smartreq CLI: run, bulk, flow, load, mock, baseline, notify
 e2e/                Playwright suites (desktop and mobile) and a mock API
 examples/           demo workspace and GitHub Actions workflows
@@ -199,13 +205,11 @@ CI runs type checking, unit tests, a production build, the e2e suite and the CLI
 
 ## Roadmap
 
-In progress or planned, roughly in order:
+Being considered next, in no promised order:
 
-- WebSocket and Server-Sent Events requests with a message log
-- GraphQL schema introspection with autocomplete
-- Collection and folder variables, and auth inherited from folders
-- An encrypted secrets store separate from environments
-- Importers for Insomnia, Bruno and HAR files
+- OAuth 2.0 authorization code with PKCE, completed in a popup instead of pasting the token
+- Exporting to Postman, Insomnia and Bruno, so moving back out is as easy as moving in
+- Reading vault secrets in the CLI from environment variables or the OS keychain (today you pass them with `--var vault.name=…`)
 
 gRPC is not planned for the browser app, since browsers can't speak native gRPC.
 
