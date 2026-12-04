@@ -2,7 +2,9 @@ import React from 'react';
 import {
   Select as ShadSelect,
   SelectContent as ShadSelectContent,
+  SelectGroup,
   SelectItem as ShadSelectItem,
+  SelectLabel,
   SelectSeparator,
   SelectTrigger as ShadSelectTrigger,
   SelectValue as ShadSelectValue,
@@ -35,8 +37,11 @@ export const SelectTrigger = React.forwardRef<HTMLButtonElement, React.ButtonHTM
 ));
 SelectTrigger.displayName = 'SelectTrigger';
 
-export const SelectValue: React.FC<{ placeholder?: string; className?: string }> = ({ placeholder, className }) => (
-  <ShadSelectValue placeholder={placeholder} className={className} />
+/** `children` overrides what the trigger shows for the selected item (e.g. a short label). */
+export const SelectValue: React.FC<{ placeholder?: string; className?: string; children?: React.ReactNode }> = ({ placeholder, className, children }) => (
+  <ShadSelectValue placeholder={placeholder} className={className}>
+    {children}
+  </ShadSelectValue>
 );
 
 export const SelectContent: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className }) => (
@@ -45,13 +50,13 @@ export const SelectContent: React.FC<{ children: React.ReactNode; className?: st
   </ShadSelectContent>
 );
 
-export const SelectItem = React.forwardRef<HTMLDivElement, { value: string; disabled?: boolean; className?: string; children: React.ReactNode }>(
-  ({ value, disabled, className, children }, ref) => (
-    <ShadSelectItem ref={ref} value={value} disabled={disabled} className={cn('text-body touch:py-2.5', className)}>
+export const SelectItem = React.forwardRef<HTMLDivElement, { value: string; disabled?: boolean; className?: string; textValue?: string; children: React.ReactNode }>(
+  ({ value, disabled, className, textValue, children }, ref) => (
+    <ShadSelectItem ref={ref} value={value} disabled={disabled} textValue={textValue} className={cn('text-body touch:py-2.5', className)}>
       {children}
     </ShadSelectItem>
   )
 );
 SelectItem.displayName = 'SelectItem';
 
-export { SelectSeparator };
+export { SelectGroup, SelectLabel, SelectSeparator };

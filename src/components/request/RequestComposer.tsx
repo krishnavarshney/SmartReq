@@ -10,7 +10,8 @@ import { ScriptEditorPanel } from './tabs/ScriptEditorPanel';
 import { BodyBuilderPanel } from './tabs/BodyBuilderPanel';
 import { IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
-import { Code2 } from '../icons';
+import { Code2, Zap } from '../icons';
+import { SegmentedControl } from '../ui/SegmentedControl';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
 const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { PathVariablesPanel } from './tabs/PathVariablesPanel';
@@ -73,10 +74,14 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
     [request.url]
   );
 
-  const tabs = useMemo(
-    () => ['Params', ...(hasPathTab ? ['Path Variables'] : []), 'Authorization', 'Headers', 'Body', 'Body Builder', 'Pre-request Script', 'Tests', 'Settings'],
-    [hasPathTab]
-  );
+  const protocol = request.protocol ?? 'http';
+  const tabs = useMemo(() => {
+    const path = hasPathTab ? ['Path Variables'] : [];
+    // Tests, the body builder and HTTP settings don't apply to a stream; WebSocket handshakes have no body.
+    if (protocol === 'ws') return ['Params', ...path, 'Authorization', 'Headers', 'Pre-request Script'];
+    if (protocol === 'sse') return ['Params', ...path, 'Authorization', 'Headers', 'Body', 'Pre-request Script'];
+    return ['Params', ...path, 'Authorization', 'Headers', 'Body', 'Body Builder', 'Pre-request Script', 'Tests', 'Settings'];
+  }, [hasPathTab, protocol]);
 
   // Honour an externally requested tab once, then hand control back.
   useEffect(() => {
@@ -157,6 +162,33 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
           )}
         </div>
 
+        {protocol !== 'http' && (
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <Zap className="h-3.5 w-3.5 shrink-0 text-info" aria-hidden="true" />
+            {protocol === 'ws' ? (
+              <span className="min-w-0 flex-1">
+                <span className="font-medium text-foreground">WebSocket.</span> Browsers don't send custom headers on the handshake, so use a query parameter (Auth › API key › Query) or your first message for credentials. A{' '}
+                <code className="font-mono text-foreground">Sec-WebSocket-Protocol</code> header is sent as the subprotocol list.
+              </span>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium text-foreground">Server-Sent Events</span> over fetch, so headers, auth and a body are sent. Streaming AI APIs usually want POST.
+                </span>
+                <SegmentedControl
+                  size="sm"
+                  aria-label="SSE method"
+                  value={request.method === 'POST' ? 'POST' : 'GET'}
+                  onChange={(m) => update({ method: m as ApiRequest['method'] })}
+                  options={[
+                    { value: 'GET', label: 'GET' },
+                    { value: 'POST', label: 'POST' },
+                  ]}
+                />
+              </>
+            )}
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-auto">
           <TabsContent value="Params">
             <QueryParamsPanel params={request.queryParams} onParamsChange={(queryParams) => update({ queryParams })} variables={variables} />

@@ -7,7 +7,7 @@ import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from './ContextMenu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './DropdownMenu';
 import { Tooltip } from './Tooltip';
-import { getMethodClass, getMethodShort } from '../../utils/http-ui';
+import { getMethodClass, getMethodShort, requestLabel } from '../../utils/http-ui';
 import { countRequests, findAncestorIds, DropPosition } from '../../utils/collection';
 import { useWindowedList } from '../../hooks/useWindowedList';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -384,7 +384,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
         const isActive = activeNodeId === node.id;
         const isEditing = editingNodeId === node.id;
         const isDropInside = drop?.id === node.id && drop.position === 'inside';
-        const method = node.type === 'request' ? node.request.method : '';
+        const method = node.type === 'request' ? requestLabel(node.request) : '';
         const count = isContainer && !hideCounts ? countRequests(node) : null;
         const ContainerIcon = node.type === 'collection' ? FolderKanban : expanded ? FolderOpen : FolderClosed;
 

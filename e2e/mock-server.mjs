@@ -3,7 +3,10 @@
 //   GET /html      -> HTML page
 //   GET /fail      -> 500 JSON error
 //   GET /slow      -> JSON after 1.5s
+//   GET|POST /events -> Server-Sent Events: three `tick` events, then the stream ends
+//   ws://…/ws      -> WebSocket echo ("echo: <message>"), with a greeting on connect
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 
 const port = Number(process.env.MOCK_PORT || 4010);
 
@@ -22,6 +25,21 @@ http
     if (url.pathname.startsWith('/html')) {
       res.setHeader('Content-Type', 'text/html');
       return res.end('<h1>Hello</h1><p>preview</p>');
+    }
+    if (url.pathname.startsWith('/events')) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+      res.write(': stream start\n\n');
+      let n = 0;
+      const timer = setInterval(() => {
+        n += 1;
+        res.write(`event: tick\nid: ${n}\ndata: {"n":${n},"method":"${req.method}"}\n\n`);
+        if (n === 3) {
+          clearInterval(timer);
+          res.end();
+        }
+      }, 150);
+      req.on('close', () => clearInterval(timer));
+      return;
     }
     if (url.pathname.startsWith('/fail')) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -48,5 +66,45 @@ http
     };
     if (url.pathname.startsWith('/slow')) return setTimeout(send, 1500);
     send();
+  })
+  .on('upgrade', (req, socket) => {
+    // Minimal RFC 6455 server: handshake, then echo unfragmented text frames.
+    const key = req.headers['sec-websocket-key'];
+    if (!key || !req.url?.startsWith('/ws')) return socket.destroy();
+    const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+    const proto = String(req.headers['sec-websocket-protocol'] ?? '').split(',')[0].trim();
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n${proto ? `Sec-WebSocket-Protocol: ${proto}\r\n` : ''}\r\n`
+    );
+    const frame = (opcode, payload) => {
+      const len = payload.length;
+      const head = len < 126 ? Buffer.from([0x80 | opcode, len]) : Buffer.from([0x80 | opcode, 126, len >> 8, len & 255]);
+      socket.write(Buffer.concat([head, payload]));
+    };
+    frame(1, Buffer.from(JSON.stringify({ hello: 'mock', path: req.url })));
+    let buf = Buffer.alloc(0);
+    socket.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 6) {
+        const opcode = buf[0] & 15;
+        let len = buf[1] & 127;
+        let offset = 2;
+        if (len === 126) {
+          len = buf.readUInt16BE(2);
+          offset = 4;
+        }
+        if (buf.length < offset + 4 + len) return;
+        const mask = buf.subarray(offset, offset + 4);
+        const data = Buffer.from(buf.subarray(offset + 4, offset + 4 + len).map((b, i) => b ^ mask[i % 4]));
+        buf = buf.subarray(offset + 4 + len);
+        if (opcode === 8) {
+          frame(8, data.subarray(0, 2));
+          return socket.end();
+        }
+        if (opcode === 9) frame(10, data);
+        if (opcode === 1) frame(1, Buffer.from(`echo: ${data.toString('utf8')}`));
+      }
+    });
+    socket.on('error', () => {});
   })
   .listen(port, () => console.log(`mock API on http://localhost:${port}`));

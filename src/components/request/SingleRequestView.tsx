@@ -1,7 +1,9 @@
-import React, { Suspense, lazy, useMemo, useCallback, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useCallback, useState, useSyncExternalStore } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { ButtonGroup } from '../ui/ButtonGroup';
-import { ApiRequest, SingleRequestLog } from '../../types';
+import { ApiRequest, HttpMethod, RequestProtocol, SingleRequestLog } from '../../types';
+import { RealtimePanel } from '../response/RealtimePanel';
+import { clearRealtimeLog, disconnectRealtime, getRealtimeSession, sendRealtime, subscribeRealtime } from '../../api/realtime';
 import { RequestTabs } from './RequestTabs';
 import { RequestPanel } from './RequestPanel';
 import { RequestComposer } from './RequestComposer';
@@ -139,6 +141,42 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 
   const stacked = isMobile || layout === 'vertical';
 
+  const tabId = activeTab?.id;
+  const session = useSyncExternalStore(subscribeRealtime, () => getRealtimeSession(tabId));
+  const protocol: RequestProtocol = activeRequest?.protocol ?? 'http';
+  const realtime = protocol === 'ws' || protocol === 'sse';
+
+  const handleProtocolChange = useCallback(
+    (next: RequestProtocol, method?: HttpMethod) => {
+      if (!activeRequest) return;
+      if (tabId && next !== protocol) disconnectRealtime(tabId);
+      let url = activeRequest.url;
+      if (next === 'ws') url = url.replace(/^http(s?):\/\//i, (_, sec) => `ws${sec}://`);
+      else url = url.replace(/^ws(s?):\/\//i, (_, sec) => `http${sec}://`);
+      handleRequestUpdate({ protocol: next === 'http' ? undefined : next, method: method ?? (next === 'ws' ? 'GET' : activeRequest.method), url });
+    },
+    [activeRequest, handleRequestUpdate, protocol, tabId]
+  );
+
+  const handleUrlChange = useCallback(
+    (url: string) => {
+      // Typing or pasting a ws:// URL switches the request to WebSocket.
+      if (/^wss?:\/\//i.test(url) && protocol !== 'ws') handleRequestUpdate({ url, protocol: 'ws', method: 'GET' });
+      else handleRequestUpdate({ url });
+    },
+    [handleRequestUpdate, protocol]
+  );
+
+  const copyText = useCallback(
+    (text: string) => {
+      navigator.clipboard?.writeText(text).then(
+        () => addToast('Copied', 'success'),
+        () => addToast('Could not copy to the clipboard', 'error')
+      );
+    },
+    [addToast]
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <RequestTabs onNewTab={handleNewRequest} />
@@ -149,7 +187,10 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
               method={activeRequest.method}
               onMethodChange={(method) => handleRequestUpdate({ method })}
               url={activeRequest.url}
-              onUrlChange={(url) => handleRequestUpdate({ url })}
+              onUrlChange={handleUrlChange}
+              protocol={protocol}
+              onProtocolChange={handleProtocolChange}
+              realtimeStatus={session?.status}
               onSend={handleSingleSend}
               onCancel={handleCancelRequest}
               isLoading={isLoading}
@@ -165,7 +206,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                     </Button>
                   </Tooltip>
                   <Tooltip content="Generate code snippet" side="bottom">
-                    <IconButton variant="secondary" className="hidden size-9 md:inline-flex" onClick={() => setIsCodeOpen(true)} disabled={!activeRequest.url.trim()} aria-label="Generate code snippet">
+                    <IconButton variant="secondary" className="hidden size-9 md:inline-flex" onClick={() => setIsCodeOpen(true)} disabled={!activeRequest.url.trim() || realtime} aria-label="Generate code snippet">
                       <Code2 className="h-4 w-4" />
                     </IconButton>
                   </Tooltip>
@@ -195,7 +236,16 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
               </section>
             }
             second={
-              <section aria-label="Response" className="flex h-full min-h-0 flex-col bg-card">
+              <section aria-label={realtime ? 'Messages' : 'Response'} className="flex h-full min-h-0 flex-col bg-card">
+                {realtime && tabId ? (
+                  <RealtimePanel
+                    protocol={protocol}
+                    session={session?.protocol === protocol ? session : undefined}
+                    onSend={(text) => sendRealtime(tabId, text)}
+                    onClear={() => clearRealtimeLog(tabId)}
+                    onCopy={copyText}
+                  />
+                ) : (
                 <ResponsePanel
                   currentLog={activeLogForResponsePanel}
                   isLoading={isLoading}
@@ -206,6 +256,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   onSaveExample={activeTab.originalRequestId ? handleSaveExample : undefined}
                   onDeleteExample={handleDeleteExample}
                 />
+                )}
               </section>
             }
           />

@@ -25,6 +25,7 @@ import { Header, MODES, MOD_KEY } from './components/Header';
 import { BulkWorkspace } from './components/bulk/BulkWorkspace';
 import { Sidebar } from './components/sidebar/Sidebar';
 import { buildFinalRequest, realApiCall } from './api';
+import { connectRealtime, disconnectRealtime, getRealtimeSession, pruneRealtime } from './api/realtime';
 import { SaveRequestModal } from './components/modals/SaveRequestModal';
 import { useUrlSync } from './hooks/useUrlSync';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -88,6 +89,9 @@ const AppContent: React.FC = () => {
   const { addToast } = useToast();
 
   const [isLoading, setIsLoading] = useState(false);
+
+  // Closing a tab closes its WebSocket / SSE connection.
+  useEffect(() => pruneRealtime(new Set(tabs.map((t) => t.id))), [tabs]);
   const [isTestSending, setIsTestSending] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isGeneratingTests, setIsGeneratingTests] = useState(false);
@@ -179,6 +183,14 @@ const AppContent: React.FC = () => {
       addToast('Enter a URL before sending.', 'info');
       return;
     }
+    const protocol = activeRequest.protocol;
+    if (protocol === 'ws' || protocol === 'sse') {
+      // Connect / Disconnect toggle for streaming requests.
+      const live = getRealtimeSession(activeTab.id);
+      if (live && live.protocol === protocol && live.status !== 'closed') disconnectRealtime(activeTab.id);
+      else connectRealtime(activeTab.id, protocol, buildFinalRequest(activeRequest, {}, allVariables));
+      return;
+    }
     if (isBodyInvalid) {
       addToast('Request body is invalid JSON. Fix it before sending.', 'error');
       return;
@@ -222,7 +234,7 @@ const AppContent: React.FC = () => {
       if (sendControllerRef.current === controller) sendControllerRef.current = null;
       setIsLoading(false);
     }
-  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast]);
+  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast, allVariables]);
 
   const bulkRunner = useBulkRunner(executeRequest);
 

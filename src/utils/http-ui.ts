@@ -9,11 +9,17 @@ const METHOD_TEXT: Record<string, string> = {
   PUT: 'text-method-put',
   PATCH: 'text-method-patch',
   DELETE: 'text-method-delete',
+  WS: 'text-info',
+  SSE: 'text-[color:var(--token-keyword)]',
 };
 
 /** Text color class for an HTTP method label. */
 export const getMethodClass = (method?: string): string =>
   METHOD_TEXT[(method || '').toUpperCase()] ?? 'text-method-other';
+
+/** What to show in a request's method column: WS / SSE for streaming requests, else the HTTP method. */
+export const requestLabel = (request: { method?: string; protocol?: string }): string =>
+  request.protocol === 'ws' ? 'WS' : request.protocol === 'sse' ? 'SSE' : (request.method ?? '');
 
 /** Short label that fits a fixed-width method column ("DELETE" -> "DEL"). */
 export const getMethodShort = (method?: string): string => {
