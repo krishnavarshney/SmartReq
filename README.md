@@ -43,6 +43,7 @@ Method, URL and Send in one bar. `{{variables}}` are highlighted by where they c
 - **WebSocket and Server-Sent Events**: connect, send and watch a live message log with filtering, pretty JSON and timestamps. SSE runs over `fetch`, so it can send headers, auth and a POST body (handy for streaming AI APIs).
 - Pre-request scripts and `pm.test` style test scripts
 - Cancel in-flight requests. Network, CORS, timeout and script errors come with the likely cause.
+- **SmartReq agent**: run `smartreq agent` and the app sends requests from your computer instead of the browser. No CORS limits, any header (`Cookie`, `Host`, `Origin`), readable `Set-Cookie`, self-signed certificates with `--insecure`, and DNS, connect and TLS timings. It's paired with a token and only answers the app's origin; see [the security model](cli/README.md#security-model).
 
 ### Response inspection
 
@@ -143,6 +144,7 @@ Requests 2 passed of 2, 6/6 tests passed in 24ms
 | `smartreq load ./api "Users/Get user" --rate 100 --duration 2m -t "p95<300"` | Open-model load test with ramp-up and pass/fail thresholds. |
 | `smartreq mock ./api --port 4010` | Serve saved examples and OpenAPI responses as a local API. |
 | `smartreq list ./api` | Show what's in the folder. |
+| `smartreq agent` | Local helper the app can send requests through, without the browser's limits. |
 
 Useful flags: `--baseline report.json` fails on regressions and breaking response changes against an earlier run, `--contract spec.yaml` checks responses against a spec, and `--notify <webhook>` posts to Slack, Discord, Teams or Google Chat when a run fails. Exit codes are `0` passed, `1` failed, `2` usage or load error.
 
@@ -159,11 +161,14 @@ SmartReq sends requests with `fetch` from the page, so the browser's rules apply
 - Detailed network timing needs the server to send `Timing-Allow-Origin`.
 - Saving to a folder uses the File System Access API, which only Chromium-based browsers support.
 
+The [SmartReq agent](cli/README.md#agent-send-the-apps-requests-from-your-computer) removes the CORS, header, Set-Cookie, TLS and timing limits: run `smartreq agent`, paste its pairing token in **Settings › Agent**, and HTTP requests go from your computer with Node. It listens on 127.0.0.1 only, checks the Host header, answers only the app's origins and rejects calls without the token. WebSocket and SSE connections still go from the browser.
+
 ## Architecture
 
 ```text
 src/
   api/              request engine: builds and sends requests (shared with the CLI)
+  agent/            wire protocol shared with `smartreq agent`, and the app's client for it
   components/
     request/        request composer, tabs, URL bar
     response/       response viewer, Timeline, Visualize, tests
@@ -176,7 +181,7 @@ src/
   storage/          IndexedDB store, smartreq/1 file format, folder sync, secrets vault
   utils/            variables, scripting sandbox, OpenAPI, GraphQL, contract validator
     importers/      Insomnia, Bruno and HAR
-cli/src/            smartreq CLI: run, bulk, flow, load, mock, baseline, notify
+cli/src/            smartreq CLI: run, bulk, flow, load, mock, agent, baseline, notify
 e2e/                Playwright suites (desktop and mobile) and a mock API
 examples/           demo workspace and GitHub Actions workflows
 ```

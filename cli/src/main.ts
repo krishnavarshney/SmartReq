@@ -14,6 +14,8 @@ import { applyBaseline, compareWithBaseline, loadBaseline, type BaselineReport }
 import { evaluateThreshold, parseDuration, parseThreshold, runLoad, type LoadStats, type Threshold } from './loadtest';
 import { ciRunUrl, sendNotification, type Notification } from './notify';
 import { routesFromExamples, routesFromSpec, startMock, type Route } from './mock';
+import { DEFAULT_ALLOWED_ORIGINS, generateToken, normalizeOrigin, startAgent } from './agent';
+import { AGENT_DEFAULT_MAX_BODY, AGENT_DEFAULT_PORT } from '../../src/agent/protocol';
 
 declare const __SMARTREQ_VERSION__: string;
 const VERSION = typeof __SMARTREQ_VERSION__ === 'string' ? __SMARTREQ_VERSION__ : 'dev';
@@ -37,6 +39,7 @@ Usage
                                                      Load test at a sustained arrival rate
   smartreq mock  <folder|spec> [--port 4010]         Serve saved examples and OpenAPI responses as a local API
   smartreq list  <folder>                            Show the collections, flows and environments in a folder
+  smartreq agent [--port 9119]                       Local helper the app sends requests through (no CORS limits)
 
 <folder> is a workspace saved with "Save to a folder (Git)" in the app (it has a smartreq.json).
 A selector is a path of names: "Users", "Users/Admin" or "Users/Admin/Delete user". Matching ignores case.
@@ -86,6 +89,14 @@ Mock server (smartreq mock)
       --delay <ms>          Delay every response
   Pick a response per request with "Prefer: code=404", "Prefer: example=<name>" or ?__example=<name>.
 
+Agent (smartreq agent)
+  -p, --port <n>            Port on 127.0.0.1 (default 9119). It never listens on other interfaces
+      --allow-origin <url>  Also accept calls from this app origin; repeatable
+      --insecure            Skip TLS certificate checks for upstream requests (off by default)
+      --max-body <MB>       Largest request or response body (default 50)
+      --allow-no-origin     Accept calls without an Origin header (curl, scripts); they still need the token
+  Prints a pairing token to paste into SmartReq › Settings › Agent. Set SMARTREQ_AGENT_TOKEN to choose it.
+
 Exit codes: 0 all passed, 1 something failed, 2 bad arguments or an unreadable workspace.
 A request fails on a network error or pre-request script error. Without tests it also fails on a
 4xx/5xx status; with tests, the tests decide (so "expect 404" cases can pass).`;
@@ -117,6 +128,10 @@ const OPTIONS = {
   host: { type: 'string' },
   spec: { type: 'string' },
   quiet: { type: 'boolean', short: 'q' },
+  'allow-origin': { type: 'string', multiple: true },
+  insecure: { type: 'boolean' },
+  'max-body': { type: 'string' },
+  'allow-no-origin': { type: 'boolean' },
   'no-color': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean' },
@@ -260,6 +275,62 @@ const runMock = async (target: string, o: { port?: string; host?: string; spec?:
   return 0;
 };
 
+/** Start the agent and keep it running until SIGINT/SIGTERM (or `io.signal` aborts, in tests). */
+const runAgent = async (
+  o: { port?: string; host?: string; 'allow-origin'?: string[]; insecure?: boolean; 'max-body'?: string; 'allow-no-origin'?: boolean },
+  io: Io,
+  c: Colors
+): Promise<number> => {
+  if (o.host) throw new UsageError('The agent only listens on 127.0.0.1, so --host is not available.');
+  const extra = (o['allow-origin'] ?? []).map((v) => {
+    const origin = normalizeOrigin(v);
+    if (!origin) throw new UsageError(`--allow-origin needs an origin such as https://smartreq.example.com (got "${v}").`);
+    return origin;
+  });
+  const allowedOrigins = [...new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra])];
+  const fromEnv = io.env.SMARTREQ_AGENT_TOKEN?.trim();
+  if (fromEnv !== undefined && fromEnv.length < 32) throw new UsageError('SMARTREQ_AGENT_TOKEN must be at least 32 characters.');
+  const token = fromEnv || generateToken();
+  const maxMb = o['max-body'] === undefined ? undefined : Number(o['max-body']);
+  if (maxMb !== undefined && !(maxMb > 0 && maxMb <= 2048)) throw new UsageError('--max-body must be between 1 and 2048 (MB).');
+  const port = int(o.port, 'port', 0) ?? AGENT_DEFAULT_PORT;
+  let agent;
+  try {
+    agent = await startAgent({
+      port,
+      token,
+      allowedOrigins,
+      insecure: !!o.insecure,
+      allowNoOrigin: !!o['allow-no-origin'],
+      maxBodyBytes: maxMb ? Math.round(maxMb * 1024 * 1024) : AGENT_DEFAULT_MAX_BODY,
+      version: VERSION,
+      log: (l) => io.out(c.dim(`${new Date().toISOString().slice(11, 19)} `) + l),
+    });
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    throw new UsageError(code === 'EADDRINUSE' ? `Port ${port} is in use. Is an agent already running? Pick another port with --port.` : `Couldn't start the agent: ${(e as Error).message}`);
+  }
+  io.out(`${c.bold('SmartReq agent')} ${VERSION} listening on ${c.cyan(agent.url)} ${c.dim('(Ctrl+C to stop)')}`);
+  io.out('');
+  io.out(`Pairing token ${c.dim('(paste it in SmartReq › Settings › Agent)')}:`);
+  io.out(`  ${c.bold(token)}`);
+  io.out('');
+  io.out(c.dim(`Accepting calls from: ${allowedOrigins.join(', ')}`));
+  if (o['allow-no-origin']) io.out(c.yellow('! Calls without an Origin header are accepted (--allow-no-origin). They still need the token.'));
+  if (o.insecure) {
+    io.err(c.red(c.bold('! TLS CERTIFICATE VERIFICATION IS OFF (--insecure).')));
+    io.err(c.red('  Every HTTPS request sent through this agent accepts any certificate, including forged ones.'));
+  }
+  io.out(c.dim('Anyone with the token can send requests from this machine. Keep it private; restart the agent for a new one.'));
+  await new Promise<void>((done) => {
+    const stop = () => void agent.close().then(done);
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    io.signal?.addEventListener('abort', stop, { once: true });
+  });
+  return 0;
+};
+
 export const main = async (argv: string[], io: Io): Promise<number> => {
   let parsed;
   try {
@@ -282,7 +353,8 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
   const c = makeColors(color);
 
   try {
-    if (!['run', 'bulk', 'flow', 'load', 'mock', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow, load, mock or list.`);
+    if (command === 'agent') return await runAgent(o, io, c);
+    if (!['run', 'bulk', 'flow', 'load', 'mock', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow, load, mock, list or agent.`);
     const notifyOn = o['notify-on'] ?? 'failure';
     if (!['failure', 'always'].includes(notifyOn)) throw new UsageError('--notify-on must be failure or always.');
     if (o.notify && !/^https?:\/\//i.test(o.notify)) throw new UsageError('--notify must be an http(s) webhook URL.');

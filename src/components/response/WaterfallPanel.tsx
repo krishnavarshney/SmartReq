@@ -16,6 +16,8 @@ interface WaterfallPanelProps {
   timing?: Record<string, number>;
   /** Phases SmartReq measured around fetch(); present for every response that arrived. */
   clientTiming?: Record<string, number>;
+  /** Sent through the SmartReq agent: `timing` was measured in Node, not by the browser. */
+  viaAgent?: boolean;
   total: number;
   /** Earlier sends of the same request, oldest first, including the current one. */
   history?: TimelineRun[];
@@ -164,7 +166,7 @@ const RecentRuns: React.FC<{ runs: TimelineRun[]; currentId?: number }> = ({ run
  * (DNS, TCP, TLS, TTFB) when the server allows it, and otherwise the phases
  * SmartReq measures itself around fetch(). Neither is invented.
  */
-export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, clientTiming, total, history = [], currentId }) => {
+export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, clientTiming, viaAgent, total, history = [], currentId }) => {
   const detailed = hasTiming(timing);
   const source = detailed ? timing : hasTiming(clientTiming) ? clientTiming : undefined;
   const runs = history.length >= 2 ? <RecentRuns runs={history} currentId={currentId} /> : null;
@@ -203,10 +205,14 @@ export const WaterfallPanel: React.FC<WaterfallPanelProps> = ({ timing, clientTi
           </div>
         )}
         <p className="min-w-[14rem] flex-1 text-xs text-muted-foreground">
-          {detailed
+          {detailed && viaAgent
+            ? 'Measured by the SmartReq agent on a fresh connection.'
+            : detailed
             ? "From the browser's resource timing entry."
             : 'Measured by SmartReq around the request. Connection and server time are both inside "Waiting for headers".'}
-          {overhead >= 1 ? ` ${formatMs(overhead)} of the total is outside these phases (scripts, queueing, redirects).` : ''}
+          {overhead >= 1
+            ? ` ${formatMs(overhead)} of the total is outside these phases (${viaAgent ? 'the hop to the agent, scripts, redirects' : 'scripts, queueing, redirects'}).`
+            : ''}
         </p>
       </div>
 

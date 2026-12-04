@@ -683,7 +683,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
           <TestResultsPanel results={testResults} onGenerateTests={onGenerateTests} isGeneratingTests={isGeneratingTests} />
         </TabsContent>
         <TabsContent value="timeline" className="min-h-0 flex-1 overflow-auto">
-          <WaterfallPanel timing={response.timing} clientTiming={response.clientTiming} total={response.duration} history={timelineHistory} currentId={currentLog.id} />
+          <WaterfallPanel timing={response.timing} clientTiming={response.clientTiming} viaAgent={response.via === 'agent'} total={response.duration} history={timelineHistory} currentId={currentLog.id} />
         </TabsContent>
         {visualizable && (
           <TabsContent value="visualize" className="min-h-0 flex-1">
