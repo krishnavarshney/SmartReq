@@ -6,7 +6,7 @@ import { createDefaultRequest } from './collection';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-export type ImportFormat = 'curl' | 'openapi' | 'postman' | 'unknown';
+export type ImportFormat = 'curl' | 'openapi' | 'postman' | 'insomnia' | 'bruno' | 'har' | 'unknown';
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'head'];
 
@@ -23,12 +23,16 @@ export const detectImportFormat = (text: string): ImportFormat => {
       const obj = JSON.parse(t);
       if (obj?.openapi || obj?.swagger) return 'openapi';
       if (obj?.info && Array.isArray(obj?.item)) return 'postman';
+      if ((obj?._type === 'export' && Array.isArray(obj?.resources)) || String(obj?.type ?? '').startsWith('collection.insomnia.rest/')) return 'insomnia';
+      if (obj?.log && Array.isArray(obj.log.entries)) return 'har';
+      if (Array.isArray(obj?.items) && typeof obj?.version === 'string' && ('brunoConfig' in obj || 'environments' in obj || 'root' in obj)) return 'bruno';
     } catch {
       return 'unknown';
     }
     return 'unknown';
   }
   if (/^\s*["']?(openapi|swagger)["']?\s*:/m.test(t)) return 'openapi';
+  if (/^type:\s*["']?collection\.insomnia\.rest\//m.test(t) || /^_type:\s*["']?export["']?\s*$/m.test(t)) return 'insomnia';
   return 'unknown';
 };
 

@@ -10,8 +10,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { UploadCloud, Link, Import, AlertTriangle, X } from '../icons';
 import { detectImportFormat, ImportFormat, openApiToCollection, parseOpenApiSpec } from '../../utils/openapi';
 import { parsePostmanCollection } from '../../utils/postman';
+import yaml from 'js-yaml';
+import type { ImportResult } from '../../utils/importers/common';
+import { getUniqueNodeName } from '../../utils/collection';
 import { parseCurl } from '../../utils/curl';
 import { countRequests, createDefaultRequest } from '../../utils/collection';
+import { FolderOpen } from 'lucide-react';
 import { Collection, ApiRequest, RequestItem } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { useApp } from '../../context/AppContext';
@@ -26,6 +30,9 @@ const FORMAT_LABEL: Record<ImportFormat, string> = {
   curl: 'cURL command',
   openapi: 'OpenAPI / Swagger',
   postman: 'Postman collection',
+  insomnia: 'Insomnia export',
+  bruno: 'Bruno collection',
+  har: 'HAR recording',
   unknown: 'Unrecognized format',
 };
 
@@ -35,17 +42,22 @@ curl -X POST https://api.example.com/users -H 'Content-Type: application/json' -
 
 { "openapi": "3.0.0", "info": { … }, "paths": { … } }        (JSON or YAML)
 
-{ "info": { "name": "…", "schema": "…/collection/v2.1.0/…" }, "item": [ … ] }`;
+{ "info": { "name": "…", "schema": "…/collection/v2.1.0/…" }, "item": [ … ] }
+
+Insomnia exports (JSON or YAML), Bruno collection exports and HAR files work too.`;
 
 export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
   const { isImportModalOpen, setIsImportModalOpen, revealSidebarPanel, isMobile, setMode } = useApp();
-  const { setWorkspace, addNode, workspace, handleGlobalsChange, globals } = useWorkspace();
+  const { setWorkspace, addNode, workspace } = useWorkspace();
   const { openTab } = useTabs();
   const { addToast } = useToast();
 
   const [tab, setTab] = useState('paste');
   const [text, setText] = useState('');
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  /** A picked Bruno collection folder: relative path -> file text. */
+  const [bruno, setBruno] = useState<{ name: string; files: Record<string, string>; count: number } | null>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -58,7 +70,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
       setIsLoading(false);
     }
   }, [isImportModalOpen]);
-  useEffect(() => setError(null), [tab, text, file, url]);
+  useEffect(() => setError(null), [tab, text, file, url, bruno]);
 
   const pastedFormat = useMemo(() => detectImportFormat(text), [text]);
   const fileFormat = useMemo(() => (file ? detectImportFormat(file.text) : 'unknown'), [file]);
@@ -73,8 +85,31 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
     if (!isMobile) revealSidebarPanel('collections');
     setText('');
     setFile(null);
+    setBruno(null);
     setUrl('');
     close();
+  };
+
+  /** Insomnia, Bruno and HAR: a collection plus any environments that came with it. */
+  const finishImport = (result: ImportResult) => {
+    const { collection, environments, warnings } = result;
+    if (environments.length) {
+      setWorkspace((ws) => {
+        const added = environments.reduce<typeof ws.environments>((acc, env) => [...acc, { ...env, name: getUniqueNodeName(acc, env.name) }], ws.environments);
+        return { ...ws, environments: added };
+      });
+    }
+    const parts = [
+      environments.length ? `${environments.length} environment${environments.length === 1 ? '' : 's'} added` : '',
+      ...warnings,
+    ].filter(Boolean);
+    finishCollection(collection, parts.length ? `. ${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}.` : '');
+  };
+
+  /** JSON, or YAML for Insomnia. */
+  const parseDoc = (content: string) => {
+    const t = content.trim();
+    return t.startsWith('{') || t.startsWith('[') ? JSON.parse(t) : yaml.load(t);
   };
 
   const importCurl = (command: string) => {
@@ -112,11 +147,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
   const importText = async (content: string, format: ImportFormat, sourceName?: string) => {
     if (format === 'curl') return importCurl(content);
     if (format === 'postman') return importPostman(JSON.parse(content));
+    if (format === 'insomnia') return finishImport((await import('../../utils/importers/insomnia')).parseInsomnia(parseDoc(content)));
+    if (format === 'bruno') return finishImport((await import('../../utils/importers/bruno')).parseBrunoExport(JSON.parse(content)));
+    if (format === 'har') return finishImport((await import('../../utils/importers/har')).parseHar(JSON.parse(content), sourceName?.replace(/\.har$/i, '') || 'HAR import'));
     if (format === 'openapi') {
       const collection = await parseOpenApiSpec(content);
       return finishCollection(sourceName && collection.openapi ? { ...collection, openapi: { ...collection.openapi, source: sourceName } } : collection);
     }
-    throw new Error('Could not recognize this content. Paste a cURL command, an OpenAPI / Swagger document (JSON or YAML) or a Postman v2 collection.');
+    throw new Error('Could not recognize this content. Paste a cURL command, an OpenAPI / Swagger document, a Postman, Insomnia or Bruno collection, or a HAR file.');
   };
 
   const importUrl = async (target: string) => {
@@ -134,6 +172,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
     }
     const format = detectImportFormat(body);
     if (format === 'postman') return importPostman(JSON.parse(body));
+    if (format === 'insomnia' || format === 'bruno' || format === 'har') return importText(body, format, target.split('/').pop());
     if (format === 'openapi') {
       // Parse from the URL so relative $refs and server URLs resolve.
       return finishCollection(
@@ -146,7 +185,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
     throw new Error('The URL did not return an OpenAPI / Swagger document or a Postman collection.');
   };
 
-  const canImport = tab === 'paste' ? !!text.trim() : tab === 'file' ? !!file : !!url.trim();
+  const canImport = tab === 'paste' ? !!text.trim() : tab === 'file' ? !!file || !!bruno : !!url.trim();
 
   const handleImport = async () => {
     if (!canImport || isLoading) return;
@@ -154,6 +193,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
     setError(null);
     try {
       if (tab === 'paste') await importText(text, pastedFormat);
+      else if (tab === 'file' && bruno) finishImport((await import('../../utils/importers/bruno')).parseBrunoFiles(bruno.files));
       else if (tab === 'file' && file) await importText(file.text, fileFormat, file.name);
       else await importUrl(url.trim());
     } catch (e) {
@@ -169,7 +209,22 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
       setError('That file is larger than 10 MB.');
       return;
     }
+    setBruno(null);
     setFile({ name: f.name, text: await f.text() });
+  };
+
+  /** A Bruno collection folder (or several .bru files). Only the files Bruno uses are read. */
+  const readFolder = async (list: FileList | null) => {
+    const picked = Array.from(list ?? []).filter((f) => /\.bru$|(^|\/)bruno\.json$/.test(f.webkitRelativePath || f.name) && f.size < 2 * 1024 * 1024);
+    if (!picked.length) {
+      setError('No Bruno files (.bru) in that folder.');
+      return;
+    }
+    const files: Record<string, string> = {};
+    for (const f of picked) files[f.webkitRelativePath || f.name] = await f.text();
+    const top = (picked[0].webkitRelativePath || '').split('/')[0];
+    setFile(null);
+    setBruno({ name: top || `${picked.length} .bru files`, files, count: picked.filter((f) => f.name.endsWith('.bru')).length });
   };
 
   return (
@@ -178,7 +233,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
       onClose={close}
       size="2xl"
       title="Import"
-      description="Bring in requests from a cURL command, an OpenAPI / Swagger spec or a Postman collection."
+      description="Bring in requests from cURL, OpenAPI / Swagger, Postman, Insomnia, Bruno or a HAR recording."
       icon={<Import />}
       dismissible={!isLoading}
       footer={
@@ -235,7 +290,23 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
         </TabsContent>
 
         <TabsContent value="file" className="flex flex-col gap-2">
-          {file ? (
+          {bruno ? (
+            <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground">
+                <FolderOpen className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-body font-medium text-foreground">{bruno.name}</p>
+                <p className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                  <Badge tone="primary">Bruno collection</Badge>
+                  {bruno.count} request file{bruno.count === 1 ? '' : 's'}
+                </p>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => setBruno(null)} aria-label="Remove folder">
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : file ? (
             <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground">
                 <FileJson className="h-4 w-4" />
@@ -273,14 +344,35 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
               <span className="text-body text-foreground">
                 <span className="font-medium text-primary">Choose a file</span> or drop it here
               </span>
-              <span className="text-xs text-muted-foreground">OpenAPI / Swagger (.json, .yaml) or Postman collection (.json)</span>
+              <span className="text-xs text-muted-foreground">OpenAPI / Swagger, Postman, Insomnia (.json, .yaml), Bruno export or HAR (.har)</span>
             </button>
           )}
+          {!file && !bruno && (
+            <p className="text-xs text-muted-foreground">
+              Using Bruno?{' '}
+              <button type="button" className="font-medium text-primary underline-offset-2 hover:underline focus-ring rounded-sm" onClick={() => folderInputRef.current?.click()}>
+                Choose the collection folder
+              </button>{' '}
+              to bring in its .bru files, folders and environments.
+            </p>
+          )}
+          <input
+            ref={folderInputRef}
+            type="file"
+            className="hidden"
+            multiple
+            aria-label="Bruno collection folder"
+            {...({ webkitdirectory: '' } as Record<string, string>)}
+            onChange={(e) => {
+              void readFolder(e.target.files);
+              e.target.value = '';
+            }}
+          />
           <input
             ref={fileInputRef}
             type="file"
             className="hidden"
-            accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
+            accept=".json,.yaml,.yml,.har,application/json,application/yaml,text/yaml"
             onChange={(e) => {
               void readFile(e.target.files?.[0]);
               e.target.value = '';
