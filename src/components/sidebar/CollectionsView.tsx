@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { FolderSyncButton } from '../FolderSyncPanel';
 import { v4 as uuidv4 } from 'uuid';
 import { Collection, Folder, RequestItem, RequestNode, Workspace } from '../../types';
 import { Button, IconButton } from '../ui/Button';
@@ -140,6 +141,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader title="Collections">
+        <FolderSyncButton />
         <Tooltip content="Import" side="bottom">
           <IconButton size="sm" aria-label="Import" onClick={() => setIsImportModalOpen(true)}>
             <Import className="h-4 w-4" />

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FolderSyncPanel } from '../FolderSyncPanel';
 import { estimateUsage } from '../../storage/db';
 import { HISTORY_LIMIT } from '../../context/LogContext';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '../shadcn/field';
@@ -278,6 +279,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
                     {importError}
                   </p>
                 )}
+              </Section>
+              <Section title="Folder sync" description="Keep this workspace as files in a folder you commit with Git.">
+                <FolderSyncPanel />
               </Section>
               <Section title="History" description={`${logs.length} entr${logs.length === 1 ? 'y' : 'ies'}. The latest ${HISTORY_LIMIT} requests are kept.`}>
                 <Button variant="secondary" onClick={() => setConfirm('clear-history')} disabled={logs.length === 0}>

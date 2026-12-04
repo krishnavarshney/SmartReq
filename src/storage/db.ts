@@ -133,6 +133,26 @@ export const flush = async () => {
   await Promise.all(keys.map((k) => persist(k)));
 };
 
+/**
+ * Direct (uncached) IndexedDB entries for things that aren't app state: the synced
+ * folder handle (structured-cloneable) and the last-synced file snapshot.
+ */
+export const readMeta = async <T>(key: string): Promise<T | undefined> => {
+  if (!db) return undefined;
+  try {
+    return (await req(db.transaction(STORE, 'readonly').objectStore(STORE).get(`meta:${key}`))) as T | undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const writeMeta = async (key: string, value: unknown) => {
+  if (!db) return;
+  const store = db.transaction(STORE, 'readwrite').objectStore(STORE);
+  if (value === undefined) await req(store.delete(`meta:${key}`));
+  else await req(store.put(value, `meta:${key}`));
+};
+
 /** Keep an unreadable value aside (never silently destroy user data). */
 export const stashCorrupt = async (key: string, value: unknown) => {
   const name = `corrupt:${key}:${new Date().toISOString()}`;

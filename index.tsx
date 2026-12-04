@@ -10,6 +10,7 @@ import { ThemeProvider } from './src/context/ThemeContext';
 import { AppContextProvider } from './src/context/AppContext';
 import { WorkspaceProvider } from './src/context/WorkspaceContext';
 import { TabsProvider } from './src/context/TabsContext';
+import { FolderSyncProvider } from './src/context/FolderSyncContext';
 import { LogProvider } from './src/context/LogContext';
 import { BulkProvider } from './src/context/BulkContext';
 
@@ -31,6 +32,7 @@ root.render(
       <ThemeProvider>
         <AppContextProvider>
           <WorkspaceProvider>
+            <FolderSyncProvider>
             <TabsProvider>
               <LogProvider>
                 <BulkProvider>
@@ -38,6 +40,7 @@ root.render(
                 </BulkProvider>
               </LogProvider>
             </TabsProvider>
+            </FolderSyncProvider>
           </WorkspaceProvider>
         </AppContextProvider>
       </ThemeProvider>
