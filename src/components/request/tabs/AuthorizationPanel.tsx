@@ -17,9 +17,17 @@ interface AuthorizationPanelProps {
   onAuthChange: (auth: AuthDetails) => void;
   /** Environment/global variables, for `{{variable}}` highlighting and token requests. */
   variables?: KeyValueItem[];
+  /**
+   * Offer "Inherit from parent" and show what it resolves to. `auth` undefined means no
+   * parent sets one. Omit to hide the option (a collection has no parent).
+   */
+  inherited?: { auth?: AuthDetails; from?: string };
+  /** What the user calls the thing being configured, for messages ("request", "folder"). */
+  subject?: string;
 }
 
 const AUTH_TYPES: { value: AuthType; label: string; description: string }[] = [
+  { value: 'inherit', label: 'Inherit from parent', description: 'Uses the auth of the folder or collection this is in.' },
   { value: 'none', label: 'No auth', description: 'No credentials are added.' },
   { value: 'bearer', label: 'Bearer token', description: 'Sends Authorization: Bearer <token>.' },
   { value: 'basic', label: 'Basic auth', description: 'Sends Authorization: Basic <base64 user:password>.' },
@@ -120,11 +128,16 @@ const JwtSummary: React.FC<{ token: string }> = ({ token }) => {
   );
 };
 
-export const AuthorizationPanel: React.FC<AuthorizationPanelProps> = ({ auth, onAuthChange, variables = [] }) => {
+export const AuthorizationPanel: React.FC<AuthorizationPanelProps> = ({ auth, onAuthChange, variables = [], inherited, subject = 'request' }) => {
   const id = useId();
   const { addToast } = useToast();
   const [isFetchingToken, setIsFetchingToken] = useState(false);
-  const typeInfo = AUTH_TYPES.find((t) => t.value === auth.type) ?? AUTH_TYPES[0];
+  const types = inherited ? AUTH_TYPES : AUTH_TYPES.filter((t) => t.value !== 'inherit');
+  // A collection can't inherit; treat a stray `inherit` as no auth there.
+  const shownType: AuthType = auth.type === 'inherit' && !inherited ? 'none' : auth.type;
+  const typeInfo = types.find((t) => t.value === shownType) ?? types[0];
+  /** What is actually sent: the inherited auth when inheriting. */
+  const effective: AuthDetails = auth.type === 'inherit' ? (inherited?.auth ?? { type: 'none' }) : auth;
   const oauth2 = auth.oauth2 ?? { grantType: 'client_credentials' as GrantType };
 
   const setOauth = (patch: Partial<NonNullable<AuthDetails['oauth2']>>) => onAuthChange({ ...auth, oauth2: { ...oauth2, ...patch } });
@@ -137,25 +150,25 @@ export const AuthorizationPanel: React.FC<AuthorizationPanelProps> = ({ auth, on
   const preview = useMemo(() => {
     const vars = buildVariableMap(variables);
     const mask = (v: string) => (v.length > 12 ? `${v.slice(0, 6)}…${v.slice(-4)}` : v);
-    switch (auth.type) {
+    switch (effective.type) {
       case 'bearer':
       case 'jwt':
-        return auth.token?.trim() ? `Authorization: Bearer ${mask(interpolateString(auth.token.trim(), vars))}` : null;
+        return effective.token?.trim() ? `Authorization: Bearer ${mask(interpolateString(effective.token.trim(), vars))}` : null;
       case 'oauth2':
-        return oauth2.accessToken?.trim() ? `Authorization: Bearer ${mask(interpolateString(oauth2.accessToken.trim(), vars))}` : null;
+        return effective.oauth2?.accessToken?.trim() ? `Authorization: Bearer ${mask(interpolateString(effective.oauth2.accessToken.trim(), vars))}` : null;
       case 'basic':
-        return auth.basicUser || auth.basicPass
-          ? `Authorization: Basic ${mask(base64Utf8(`${interpolateString(auth.basicUser || '', vars)}:${interpolateString(auth.basicPass || '', vars)}`))}`
+        return effective.basicUser || effective.basicPass
+          ? `Authorization: Basic ${mask(base64Utf8(`${interpolateString(effective.basicUser || '', vars)}:${interpolateString(effective.basicPass || '', vars)}`))}`
           : null;
       case 'apiKey':
-        if (!auth.apiKeyKey?.trim()) return null;
-        return auth.apiKeyAddTo === 'query'
-          ? `?${interpolateString(auth.apiKeyKey, vars)}=${mask(interpolateString(auth.apiKeyValue || '', vars))}`
-          : `${interpolateString(auth.apiKeyKey, vars)}: ${mask(interpolateString(auth.apiKeyValue || '', vars))}`;
+        if (!effective.apiKeyKey?.trim()) return null;
+        return effective.apiKeyAddTo === 'query'
+          ? `?${interpolateString(effective.apiKeyKey, vars)}=${mask(interpolateString(effective.apiKeyValue || '', vars))}`
+          : `${interpolateString(effective.apiKeyKey, vars)}: ${mask(interpolateString(effective.apiKeyValue || '', vars))}`;
       default:
         return null;
     }
-  }, [auth, oauth2.accessToken, variables]);
+  }, [effective, variables]);
 
   const canFetchToken = oauth2.grantType === 'client_credentials' || oauth2.grantType === 'password_credentials';
 
@@ -339,12 +352,12 @@ export const AuthorizationPanel: React.FC<AuthorizationPanelProps> = ({ auth, on
           Type
         </label>
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <Select value={auth.type} onValueChange={handleTypeChange}>
+          <Select value={shownType} onValueChange={handleTypeChange}>
             <SelectTrigger id={`${id}-type`} className="w-full sm:w-64" aria-label="Authorization type">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {AUTH_TYPES.map((t) => (
+              {types.map((t) => (
                 <SelectItem key={t.value} value={t.value}>
                   {t.label}
                 </SelectItem>
@@ -355,15 +368,29 @@ export const AuthorizationPanel: React.FC<AuthorizationPanelProps> = ({ auth, on
         </div>
       </div>
 
-      {auth.type === 'none' ? (
-        <EmptyState compact icon={<KeyRound />} title="No authorization" message="Pick a type above to add credentials to this request." className="!h-auto py-8" />
+      {shownType === 'inherit' ? (
+        <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-3 text-xs">
+          <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <p className="leading-relaxed text-muted-foreground">
+            {inherited?.auth ? (
+              <>
+                Uses <span className="font-medium text-foreground">{AUTH_TYPES.find((t) => t.value === inherited.auth!.type)?.label ?? inherited.auth.type}</span> from{' '}
+                <span className="font-medium text-foreground">{inherited.from}</span>. Change it in that {inherited.from ? 'folder or collection' : 'parent'}&apos;s Settings › Auth.
+              </>
+            ) : (
+              <>No folder or collection above this {subject} sets auth{inherited?.from ? ` (${inherited.from} sets “No auth”)` : ''}, so nothing is sent. Set it once in a collection&apos;s Settings › Auth and every request inside picks it up.</>
+            )}
+          </p>
+        </div>
+      ) : shownType === 'none' ? (
+        <EmptyState compact icon={<KeyRound />} title="No authorization" message={`Pick a type above to add credentials to this ${subject}.`} className="!h-auto py-8" />
       ) : (
         <div className="space-y-3 border-t border-border pt-4">{renderFields()}</div>
       )}
 
       {preview && (
         <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs">
-          <span className="text-muted-foreground">{auth.type === 'apiKey' && auth.apiKeyAddTo === 'query' ? 'Adds query param' : 'Adds header'}</span>
+          <span className="text-muted-foreground">{effective.type === 'apiKey' && effective.apiKeyAddTo === 'query' ? 'Adds query param' : 'Adds header'}</span>
           <code className="min-w-0 truncate font-mono text-foreground">{preview}</code>
         </div>
       )}

@@ -1,6 +1,9 @@
-import React, { Suspense, lazy, useMemo, useCallback, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useCallback, useState, useSyncExternalStore } from 'react';
+import { v4 as uuidv4 } from 'uuid';
 import { ButtonGroup } from '../ui/ButtonGroup';
-import { ApiRequest, SingleRequestLog } from '../../types';
+import { ApiRequest, HttpMethod, RequestProtocol, SingleRequestLog } from '../../types';
+import { RealtimePanel } from '../response/RealtimePanel';
+import { clearRealtimeLog, disconnectRealtime, getRealtimeSession, sendRealtime, subscribeRealtime } from '../../api/realtime';
 import { RequestTabs } from './RequestTabs';
 import { RequestPanel } from './RequestPanel';
 import { RequestComposer } from './RequestComposer';
@@ -12,6 +15,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useLog } from '../../context/LogContext';
 import { useToast } from '../../context/ToastContext';
 import { buildFinalRequest } from '../../api';
+import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
 import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
@@ -19,6 +23,8 @@ import { Code2, Save, FilePlus } from '../icons';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
 const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { MOD_KEY } from '../Header';
+import { vaultVariables } from '../../storage/vault';
+import { useVault } from '../vault/useVault';
 
 interface SingleRequestViewProps {
   handleNewRequest: () => void;
@@ -50,15 +56,19 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 }) => {
   const { layout, isMobile } = useApp();
   const { activeTab, activeRequest, updateTab, isBodyInvalid } = useTabs();
-  const { globals, findNode, activeEnvironmentId, environments } = useWorkspace();
+  const { globals, findNode, updateNode, activeEnvironmentId, environments, workspace } = useWorkspace();
   const { logs } = useLog();
   const { addToast } = useToast();
   const [isCodeOpen, setIsCodeOpen] = useState(false);
 
+  // A saved request also sees its folder's and collection's variables, and may inherit their auth.
+  const vault = useVault();
+  const scope = useMemo(() => scopeOf(workspace.collections, activeTab?.originalRequestId), [workspace.collections, activeTab?.originalRequestId]);
   const allVariables = useMemo(() => {
     const activeEnv = environments.find((e) => e.id === activeEnvironmentId);
-    return [...globals, ...(activeEnv ? activeEnv.variables : [])];
-  }, [globals, environments, activeEnvironmentId]);
+    // Vault secrets appear masked: enough for autocomplete and "resolves" hints, never the value.
+    return [...layerVariables(globals, scope, activeEnv ? activeEnv.variables : []), ...vaultVariables()];
+  }, [globals, environments, activeEnvironmentId, scope, vault]);
 
   const activeLogForResponsePanel = useMemo<SingleRequestLog | null>(() => {
     if (!activeTab?.latestResponse || !activeRequest) return null;
@@ -67,7 +77,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
     return {
       id: 0,
       mode: 'single',
-      request: buildFinalRequest(activeRequest, {}, allVariables, { runScripts: false }),
+      request: buildFinalRequest(applyScope(activeRequest, scope), {}, allVariables, { runScripts: false }),
       originalRequest: activeRequest,
       response: activeTab.latestResponse,
       timestamp: new Date().toISOString(),
@@ -79,6 +89,38 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
     const node = findNode(activeTab.originalRequestId);
     return node?.type === 'request' ? node.responses || [] : [];
   }, [findNode, activeTab?.originalRequestId, activeLogForResponsePanel]);
+
+  // Examples belong to the saved request (not the tab's copy), so a later save of the tab can't drop them.
+  const savedNode = activeTab?.originalRequestId ? findNode(activeTab.originalRequestId) : undefined;
+  const examples = savedNode?.type === 'request' ? (savedNode.examples ?? []) : [];
+
+  const handleSaveExample = useCallback(() => {
+    const response = activeTab?.latestResponse;
+    const id = activeTab?.originalRequestId;
+    if (!response || !id) return;
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(response.headers || {})) {
+      if (/^(content-type|location|cache-control|etag|link|x-total-count|retry-after)$/i.test(k)) headers[k.toLowerCase()] = v;
+    }
+    const body = typeof response.body === 'string' ? response.body : response.body == null ? '' : JSON.stringify(response.body, null, 2);
+    const base = `${response.status} ${response.statusText || ''}`.trim();
+    const taken = new Set(examples.map((e) => e.name));
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
+    const example = { id: uuidv4(), name, status: response.status, headers, body };
+    updateNode(id, (node) => (node.type === 'request' ? { ...node, examples: [...(node.examples ?? []), example] } : node));
+    addToast(`Saved example “${name}”. smartreq mock serves it for this request.`, 'success');
+  }, [activeTab, examples, updateNode, addToast]);
+
+  const handleDeleteExample = useCallback(
+    (exampleId: string) => {
+      const id = activeTab?.originalRequestId;
+      if (!id) return;
+      updateNode(id, (node) => (node.type === 'request' ? { ...node, examples: (node.examples ?? []).filter((e) => e.id !== exampleId) } : node));
+      addToast('Example deleted', 'info');
+    },
+    [activeTab, updateNode, addToast]
+  );
 
   const handlePasteCurl = useCallback(
     async (command: string) => {
@@ -106,6 +148,42 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 
   const stacked = isMobile || layout === 'vertical';
 
+  const tabId = activeTab?.id;
+  const session = useSyncExternalStore(subscribeRealtime, () => getRealtimeSession(tabId));
+  const protocol: RequestProtocol = activeRequest?.protocol ?? 'http';
+  const realtime = protocol === 'ws' || protocol === 'sse';
+
+  const handleProtocolChange = useCallback(
+    (next: RequestProtocol, method?: HttpMethod) => {
+      if (!activeRequest) return;
+      if (tabId && next !== protocol) disconnectRealtime(tabId);
+      let url = activeRequest.url;
+      if (next === 'ws') url = url.replace(/^http(s?):\/\//i, (_, sec) => `ws${sec}://`);
+      else url = url.replace(/^ws(s?):\/\//i, (_, sec) => `http${sec}://`);
+      handleRequestUpdate({ protocol: next === 'http' ? undefined : next, method: method ?? (next === 'ws' ? 'GET' : activeRequest.method), url });
+    },
+    [activeRequest, handleRequestUpdate, protocol, tabId]
+  );
+
+  const handleUrlChange = useCallback(
+    (url: string) => {
+      // Typing or pasting a ws:// URL switches the request to WebSocket.
+      if (/^wss?:\/\//i.test(url) && protocol !== 'ws') handleRequestUpdate({ url, protocol: 'ws', method: 'GET' });
+      else handleRequestUpdate({ url });
+    },
+    [handleRequestUpdate, protocol]
+  );
+
+  const copyText = useCallback(
+    (text: string) => {
+      navigator.clipboard?.writeText(text).then(
+        () => addToast('Copied', 'success'),
+        () => addToast('Could not copy to the clipboard', 'error')
+      );
+    },
+    [addToast]
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <RequestTabs onNewTab={handleNewRequest} />
@@ -116,7 +194,10 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
               method={activeRequest.method}
               onMethodChange={(method) => handleRequestUpdate({ method })}
               url={activeRequest.url}
-              onUrlChange={(url) => handleRequestUpdate({ url })}
+              onUrlChange={handleUrlChange}
+              protocol={protocol}
+              onProtocolChange={handleProtocolChange}
+              realtimeStatus={session?.status}
               onSend={handleSingleSend}
               onCancel={handleCancelRequest}
               isLoading={isLoading}
@@ -132,7 +213,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                     </Button>
                   </Tooltip>
                   <Tooltip content="Generate code snippet" side="bottom">
-                    <IconButton variant="secondary" className="hidden size-9 md:inline-flex" onClick={() => setIsCodeOpen(true)} disabled={!activeRequest.url.trim()} aria-label="Generate code snippet">
+                    <IconButton variant="secondary" className="hidden size-9 md:inline-flex" onClick={() => setIsCodeOpen(true)} disabled={!activeRequest.url.trim() || realtime} aria-label="Generate code snippet">
                       <Code2 className="h-4 w-4" />
                     </IconButton>
                   </Tooltip>
@@ -158,24 +239,38 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   activeTab={composerActiveTab}
                   onTabChange={setComposerActiveTab}
                   showCodeAction={isMobile}
+                  scope={scope}
                 />
               </section>
             }
             second={
-              <section aria-label="Response" className="flex h-full min-h-0 flex-col bg-card">
+              <section aria-label={realtime ? 'Messages' : 'Response'} className="flex h-full min-h-0 flex-col bg-card">
+                {realtime && tabId ? (
+                  <RealtimePanel
+                    protocol={protocol}
+                    session={session?.protocol === protocol ? session : undefined}
+                    onSend={(text) => sendRealtime(tabId, text)}
+                    onClear={() => clearRealtimeLog(tabId)}
+                    onCopy={copyText}
+                  />
+                ) : (
                 <ResponsePanel
                   currentLog={activeLogForResponsePanel}
                   isLoading={isLoading}
                   responseHistory={responseHistory}
                   onGenerateTests={onGenerateTests}
                   isGeneratingTests={isGeneratingTests}
+                  examples={examples}
+                  onSaveExample={activeTab.originalRequestId ? handleSaveExample : undefined}
+                  onDeleteExample={handleDeleteExample}
                 />
+                )}
               </section>
             }
           />
           {isCodeOpen && (
         <Suspense fallback={null}>
-          <CodeSnippetModal request={activeRequest} globals={allVariables} onClose={() => setIsCodeOpen(false)} />
+          <CodeSnippetModal request={applyScope(activeRequest, scope)} globals={allVariables} onClose={() => setIsCodeOpen(false)} />
         </Suspense>
       )}
         </>

@@ -2,13 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MenuItemComponent } from './menu';
 import { Collection, Folder, RequestItem, RequestNode } from '../../types';
 import { ChevronRight, Copy, Trash2, FilePlus, FolderPlus, ExternalLink, FolderKanban } from '../icons';
-import { FolderClosed, FolderOpen, MoreHorizontal, Pencil, CopyPlus, Plus } from 'lucide-react';
+import { FolderClosed, FolderOpen, MoreHorizontal, Pencil, CopyPlus, Plus, Settings2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from './ContextMenu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './DropdownMenu';
 import { Tooltip } from './Tooltip';
-import { getMethodClass, getMethodShort } from '../../utils/http-ui';
+import { getMethodClass, getMethodShort, requestLabel } from '../../utils/http-ui';
 import { countRequests, findAncestorIds, DropPosition } from '../../utils/collection';
+import { useWindowedList } from '../../hooks/useWindowedList';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 type TreeNode = Collection | Folder | RequestItem;
 
@@ -31,6 +33,9 @@ interface TreeViewProps {
   /** Text to highlight in names. While set, every container is shown expanded. */
   highlight?: string;
   onDuplicateNode?: (nodeId: string) => void;
+  /** Adds a "Settings…" item for collections (and folders, when `settingsForFolders`). */
+  onOpenSettings?: (nodeId: string) => void;
+  settingsForFolders?: boolean;
   /** Providing this enables drag and drop (disabled while `highlight` is set). */
   onMoveNode?: (dragId: string, targetId: string, position: DropPosition) => void;
   canMoveNode?: (dragId: string, targetId: string, position: DropPosition) => boolean;
@@ -125,6 +130,8 @@ export const TreeView: React.FC<TreeViewProps> = ({
   activeNodeId = null,
   highlight,
   onDuplicateNode,
+  onOpenSettings,
+  settingsForFolders = false,
   onMoveNode,
   canMoveNode,
   collapsedIds,
@@ -163,6 +170,22 @@ export const TreeView: React.FC<TreeViewProps> = ({
     return out;
   }, [nodes, collapsedSet, forceExpand]);
 
+  // Large trees render only the rows in view. Row heights are fixed (h-8, md:h-7).
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  const rowHeight = isDesktop ? 28 : 32;
+  const heights = useMemo(() => rows.map(() => rowHeight), [rows, rowHeight]);
+  const win = useWindowedList(heights);
+
+  /** Bring a row into the rendered window, then run `then` once it exists. */
+  const withRow = (id: string, then: (el: HTMLElement) => void) => {
+    const index = rows.findIndex((r) => r.node.id === id);
+    if (index >= 0) win.scrollToIndex(index);
+    requestAnimationFrame(() => {
+      const el = rowRefs.current.get(id);
+      if (el) then(el);
+    });
+  };
+
   const expand = useCallback(
     (ids: string[]) => {
       const toOpen = ids.filter((id) => collapsedSet.has(id));
@@ -183,7 +206,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
     const target = editingNodeId ?? activeNodeId;
     if (!target) return;
     expand(findAncestorIds(nodes, target));
-    const raf = requestAnimationFrame(() => rowRefs.current.get(target)?.scrollIntoView({ block: 'nearest' }));
+    const raf = requestAnimationFrame(() => withRow(target, (el) => el.scrollIntoView({ block: 'nearest' })));
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNodeId, editingNodeId]);
@@ -196,7 +219,9 @@ export const TreeView: React.FC<TreeViewProps> = ({
   const focusRow = (id: string | undefined) => {
     if (!id) return;
     setFocusedId(id);
-    rowRefs.current.get(id)?.focus();
+    const el = rowRefs.current.get(id);
+    if (el) el.focus();
+    else withRow(id, (row) => row.focus());
   };
 
   const copyUrl = (node: TreeNode) => {
@@ -335,6 +360,11 @@ export const TreeView: React.FC<TreeViewProps> = ({
           <Copy /> Copy URL
         </Item>
       )}
+      {onOpenSettings && (node.type === 'collection' || (settingsForFolders && node.type === 'folder')) && (
+        <Item onClick={() => onOpenSettings(node.id)}>
+          <Settings2 /> Settings…
+        </Item>
+      )}
       <Separator />
       <Item destructive onClick={() => onDeleteNode(node.id)}>
         <Trash2 /> Delete
@@ -345,14 +375,16 @@ export const TreeView: React.FC<TreeViewProps> = ({
   if (rows.length === 0) return null;
 
   return (
-    <div role="tree" aria-label={ariaLabel} className="flex flex-col py-0.5" onDragEnd={endDrag}>
-      {rows.map((row, index) => {
+    <div ref={win.listRef} role="tree" aria-label={ariaLabel} className="flex flex-col py-0.5" onDragEnd={endDrag}>
+      {win.padTop > 0 && <div aria-hidden="true" style={{ height: win.padTop }} className="shrink-0" />}
+      {rows.slice(win.start, win.end).map((row, i) => {
+        const index = win.start + i;
         const { node, level, isContainer, expanded } = row;
         const isSelected = selectedNodeId === node.id;
         const isActive = activeNodeId === node.id;
         const isEditing = editingNodeId === node.id;
         const isDropInside = drop?.id === node.id && drop.position === 'inside';
-        const method = node.type === 'request' ? node.request.method : '';
+        const method = node.type === 'request' ? requestLabel(node.request) : '';
         const count = isContainer && !hideCounts ? countRequests(node) : null;
         const ContainerIcon = node.type === 'collection' ? FolderKanban : expanded ? FolderOpen : FolderClosed;
 
@@ -500,6 +532,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
           </ContextMenu>
         );
       })}
+      {win.padBottom > 0 && <div aria-hidden="true" style={{ height: win.padBottom }} className="shrink-0" />}
     </div>
   );
 };

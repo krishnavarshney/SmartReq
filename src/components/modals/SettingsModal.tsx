@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FolderSyncPanel } from '../FolderSyncPanel';
+import { estimateUsage } from '../../storage/db';
+import { HISTORY_LIMIT } from '../../context/LogContext';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '../shadcn/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../shadcn/input-group';
 import { Monitor, Moon, Sun, Eye, EyeOff, KeyRound, Palette, Database, Keyboard, Info, Upload } from 'lucide-react';
@@ -47,19 +50,6 @@ const Section: React.FC<{ title: string; description?: React.ReactNode; children
   </FieldSet>
 );
 
-const storageBytes = (): number => {
-  try {
-    let total = 0;
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const key = window.localStorage.key(i) ?? '';
-      total += key.length + (window.localStorage.getItem(key)?.length ?? 0);
-    }
-    return total * 2; // UTF-16
-  } catch {
-    return 0;
-  }
-};
-
 const formatBytes = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 const SHORTCUTS: { keys: string[]; label: string }[] = [
@@ -96,7 +86,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show]);
 
-  const usage = useMemo(() => (show ? storageBytes() : 0), [show, workspace, logs]);
+  // IndexedDB + localStorage usage as reported by the browser (null when it doesn't say).
+  const [usage, setUsage] = useState<number | null>(null);
+  useEffect(() => {
+    if (show) void estimateUsage().then(setUsage);
+  }, [show, workspace, logs]);
   const requestCount = useMemo(() => workspace.collections.reduce((n, c) => n + countRequests(c), 0), [workspace.collections]);
 
   const keyDirty = keyDraft.trim() !== savedKey;
@@ -267,7 +261,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
                   <>
                     {workspace.collections.length} collection{workspace.collections.length === 1 ? '' : 's'}, {requestCount} request
                     {requestCount === 1 ? '' : 's'}, {workspace.environments.length} environment{workspace.environments.length === 1 ? '' : 's'}. Everything is
-                    stored in this browser ({formatBytes(usage)} used).
+                    stored in this browser{usage !== null ? ` (${formatBytes(usage)} used)` : ''}.
                   </>
                 }
               >
@@ -286,7 +280,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
                   </p>
                 )}
               </Section>
-              <Section title="History" description={`${logs.length} entr${logs.length === 1 ? 'y' : 'ies'}. The latest 100 requests are kept.`}>
+              <Section title="Folder sync" description="Keep this workspace as files in a folder you commit with Git.">
+                <FolderSyncPanel />
+              </Section>
+              <Section title="History" description={`${logs.length} entr${logs.length === 1 ? 'y' : 'ies'}. The latest ${HISTORY_LIMIT} requests are kept.`}>
                 <Button variant="secondary" onClick={() => setConfirm('clear-history')} disabled={logs.length === 0}>
                   <Trash2 className="h-4 w-4" /> Clear history
                 </Button>

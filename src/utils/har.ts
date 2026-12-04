@@ -1,5 +1,6 @@
 import { ApiRequest, KeyValueItem } from '../types';
 import { interpolateString } from './interpolation';
+import { jsoncToJson } from './jsonc';
 
 // btoa() throws on non-Latin1 characters, which real credentials can contain.
 const base64Utf8 = (value: string): string => {
@@ -14,7 +15,7 @@ const buildGraphqlPayload = (request: ApiRequest, vars: Record<string, string>):
     const rawVars = request.body.graphqlVariables;
     if (rawVars && rawVars.trim()) {
         try {
-            variables = JSON.parse(interpolateString(rawVars, vars));
+            variables = JSON.parse(interpolateString(jsoncToJson(rawVars), vars));
         } catch {
             variables = undefined;
         }
@@ -102,7 +103,7 @@ export const buildHarRequest = (request: ApiRequest, globals: KeyValueItem[]): a
         case 'json':
             if (request.body.jsonBody) {
                 postData.mimeType = 'application/json';
-                postData.text = interpolateString(request.body.jsonBody, combinedVariables);
+                postData.text = interpolateString(jsoncToJson(request.body.jsonBody), combinedVariables);
             }
             break;
         case 'raw':

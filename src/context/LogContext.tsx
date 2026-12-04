@@ -13,6 +13,9 @@ interface LogContextType {
 
 const LogContext = createContext<LogContextType | undefined>(undefined);
 
+/** History entries kept (IndexedDB has room; responses are included). */
+export const HISTORY_LIMIT = 500;
+
 export const LogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [logs, setLogs] = usePersistentState<LogEntry[]>('apiLogs_v5', []);
   

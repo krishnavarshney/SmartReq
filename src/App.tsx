@@ -1,4 +1,8 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { clearAll as clearAllStorage } from './storage/db';
+import { HISTORY_LIMIT } from './context/LogContext';
+import { PwaUpdater } from './components/PwaUpdater';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { v4 as uuidv4 } from 'uuid';
 import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe } from './components/icons';
 import { Monitor, Moon, Sun, PanelLeft } from 'lucide-react';
@@ -21,10 +25,12 @@ import { Header, MODES, MOD_KEY } from './components/Header';
 import { BulkWorkspace } from './components/bulk/BulkWorkspace';
 import { Sidebar } from './components/sidebar/Sidebar';
 import { buildFinalRequest, realApiCall } from './api';
+import { connectRealtime, disconnectRealtime, getRealtimeSession, pruneRealtime } from './api/realtime';
 import { SaveRequestModal } from './components/modals/SaveRequestModal';
 import { useUrlSync } from './hooks/useUrlSync';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { runTestScript } from './utils/scripting';
+import { checkContract, contractTestResult } from './utils/contract';
 import { SingleRequestView } from './components/request/SingleRequestView';
 import { AppMode, useApp } from './context/AppContext';
 import { useWorkspace } from './context/WorkspaceContext';
@@ -32,7 +38,7 @@ import { useTabs } from './context/TabsContext';
 import { useLog } from './context/LogContext';
 import { useBulk } from './context/BulkContext';
 import { useTheme } from './context/ThemeContext';
-import { createDefaultRequest, addNode as addNodeUtil } from './utils/collection';
+import { createDefaultRequest, addNode as addNodeUtil, applyScope, findCollectionOf, layerVariables, scopeOf } from './utils/collection';
 import { OnboardingModal } from './components/modals/OnboardingModal';
 import { FlowWorkspace } from './components/flow/FlowWorkspace';
 import { DiscoveryWorkspace } from './components/discovery/DiscoveryWorkspace';
@@ -40,6 +46,8 @@ import { getApiKey } from './utils/apiKey';
 import { DiscoveryProvider } from './context/DiscoveryContext';
 import type { CommandItem } from './components/ui/CommandPalette';
 import { useBulkRunner } from './hooks/useBulkRunner';
+import { ensureVaultFor, redactVault, vaultVariables } from './storage/vault';
+import { VaultUnlockDialog } from './components/vault/VaultUnlockDialog';
 
 // Heavy parsers (OpenAPI, curl/tree-sitter) only load when the import dialog opens.
 // cmdk only loads once the palette is first opened.
@@ -83,6 +91,9 @@ const AppContent: React.FC = () => {
   const { addToast } = useToast();
 
   const [isLoading, setIsLoading] = useState(false);
+
+  // Closing a tab closes its WebSocket / SSE connection.
+  useEffect(() => pruneRealtime(new Set(tabs.map((t) => t.id))), [tabs]);
   const [isTestSending, setIsTestSending] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isGeneratingTests, setIsGeneratingTests] = useState(false);
@@ -106,23 +117,41 @@ const AppContent: React.FC = () => {
     return () => clearTimeout(timer);
   }, [hasOnboarded, setIsOnboardingOpen]);
 
-  const allVariables: KeyValueItem[] = useMemo(() => {
-    const activeEnv = workspace.environments.find((e) => e.id === activeEnvironmentId);
-    return [...globals, ...(activeEnv ? activeEnv.variables : [])];
-  }, [workspace.environments, activeEnvironmentId, globals]);
+  // Read at send time (contract specs) without re-creating executeRequest on every edit.
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+
+  const envVariables: KeyValueItem[] = useMemo(
+    () => workspace.environments.find((e) => e.id === activeEnvironmentId)?.variables ?? [],
+    [workspace.environments, activeEnvironmentId]
+  );
+  const allVariables: KeyValueItem[] = useMemo(() => [...globals, ...envVariables], [globals, envVariables]);
+
+  /** A saved request's inherited auth and folder/collection variables, applied at send time. */
+  const scoped = useCallback(
+    (request: ApiRequest, sourceRequestId?: string) => {
+      const scope = scopeOf(workspaceRef.current.collections, sourceRequestId);
+      // Vault values are added last (their `vault.` names can't clash) and only here, on the way out.
+      return { request: applyScope(request, scope), variables: [...layerVariables(globals, scope, envVariables), ...vaultVariables(true)] };
+    },
+    [globals, envVariables]
+  );
 
   /** Build, send and test one request. Pure: no logging or UI state. */
   const executeRequest = useCallback(
     async (
       requestToSend: ApiRequest,
       dataForRow: Record<string, string> = {},
-      signal?: AbortSignal
+      signal?: AbortSignal,
+      /** The saved request this came from: its collection's OpenAPI spec is checked first. */
+      sourceRequestId?: string
     ): Promise<{ request: FinalApiRequest; response: ApiResponse }> => {
-      const finalRequest = buildFinalRequest(requestToSend, dataForRow, allVariables);
+      const { request: withScope, variables } = scoped(requestToSend, sourceRequestId);
+      const finalRequest = buildFinalRequest(withScope, dataForRow, variables);
       let response = await realApiCall(finalRequest, { signal });
 
       if (requestToSend.testScript) {
-        const scriptEnv = allVariables.reduce(
+        const scriptEnv = variables.reduce(
           (acc, v) => {
             if (v.enabled && v.key) acc[v.key] = v.value;
             return acc;
@@ -133,6 +162,19 @@ const AppContent: React.FC = () => {
         response = { ...response, testResults };
       }
 
+      // Contract testing: the source collection's spec, else any collection spec that describes this URL.
+      if (response.status) {
+        const origin = sourceRequestId ? findCollectionOf(workspaceRef.current, sourceRequestId) : undefined;
+        const specs = [origin, ...workspaceRef.current.collections.filter((c) => c !== origin)].flatMap((c) => (c?.openapi ? [c.openapi.spec] : []));
+        for (const spec of specs) {
+          const contract = contractTestResult(checkContract(spec, finalRequest.method, finalRequest.url, response));
+          if (contract) {
+            response = { ...response, testResults: [...(response.testResults ?? []), contract] };
+            break;
+          }
+        }
+      }
+
       const headerBytes = byteLength(
         finalRequest.headers
           .filter((h) => h.enabled)
@@ -141,9 +183,10 @@ const AppContent: React.FC = () => {
       );
       const bodyBytes = typeof finalRequest.body === 'string' ? byteLength(finalRequest.body) : 0;
       finalRequest.size = { headers: headerBytes, body: bodyBytes, total: headerBytes + bodyBytes };
-      return { request: finalRequest, response };
+      // Everything returned ends up in history, tabs or bulk results: mask vault values first.
+      return redactVault({ request: finalRequest, response });
     },
-    [allVariables]
+    [scoped]
   );
 
   const sendControllerRef = useRef<AbortController | null>(null);
@@ -153,6 +196,19 @@ const AppContent: React.FC = () => {
     if (!activeRequest || !activeTab || isLoading) return;
     if (!activeRequest.url.trim()) {
       addToast('Enter a URL before sending.', 'info');
+      return;
+    }
+    // A request using {{vault.*}} while the vault is locked: ask for the passphrase instead of sending.
+    if (!ensureVaultFor(scoped(activeRequest, activeTab.originalRequestId))) return;
+    const protocol = activeRequest.protocol;
+    if (protocol === 'ws' || protocol === 'sse') {
+      // Connect / Disconnect toggle for streaming requests.
+      const live = getRealtimeSession(activeTab.id);
+      if (live && live.protocol === protocol && live.status !== 'closed') disconnectRealtime(activeTab.id);
+      else {
+        const { request, variables } = scoped(activeRequest, activeTab.originalRequestId);
+        connectRealtime(activeTab.id, protocol, buildFinalRequest(request, {}, variables));
+      }
       return;
     }
     if (isBodyInvalid) {
@@ -165,7 +221,7 @@ const AppContent: React.FC = () => {
     const controller = new AbortController();
     sendControllerRef.current = controller;
     try {
-      const { request, response } = await executeRequest(activeRequest, {}, controller.signal);
+      const { request, response } = await executeRequest(activeRequest, {}, controller.signal, originalRequestId);
       const newLog: SingleRequestLog = {
         id: Date.now(),
         mode: 'single',
@@ -175,7 +231,7 @@ const AppContent: React.FC = () => {
         response,
         timestamp: new Date().toISOString(),
       };
-      setLogs((prev) => [newLog, ...prev.slice(0, 99)]);
+      setLogs((prev) => [newLog, ...prev.slice(0, HISTORY_LIMIT - 1)]);
       if (originalRequestId) {
         updateNode(originalRequestId, (node) =>
           node.type === 'request' ? { ...node, responses: [newLog, ...(node.responses || []).slice(0, 19)] } : node
@@ -198,7 +254,7 @@ const AppContent: React.FC = () => {
       if (sendControllerRef.current === controller) sendControllerRef.current = null;
       setIsLoading(false);
     }
-  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast]);
+  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast, scoped]);
 
   const bulkRunner = useBulkRunner(executeRequest);
 
@@ -311,9 +367,9 @@ const AppContent: React.FC = () => {
     [setTabs, setActiveTabId, setMode, setBulkRequest, setBulkData, setBulkSettings, setBulkRunState, bulkRunner, isMobile, setIsSidebarOpen]
   );
 
-  const handleClearCache = useCallback(() => {
+  const handleClearCache = useCallback(async () => {
     try {
-      window.localStorage.clear();
+      await clearAllStorage();
       addToast('All local data cleared. Reloading…', 'success');
       setTimeout(() => window.location.reload(), 800);
     } catch {
@@ -468,7 +524,9 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       <Header />
 
       <div className="relative flex min-h-0 flex-1">
-        <Sidebar onLogClick={handleLogClick} openRequestInTab={openTab} selectedNodeId={selectedNodeId} setSelectedNodeId={setSelectedNodeId} />
+        <ErrorBoundary area="Sidebar">
+          <Sidebar onLogClick={handleLogClick} openRequestInTab={openTab} selectedNodeId={selectedNodeId} setSelectedNodeId={setSelectedNodeId} />
+        </ErrorBoundary>
 
         {/*
           Layout contract for workspaces: each mode renders into a box that exactly
@@ -477,57 +535,66 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
         */}
         <main id="main" className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <section aria-label="Request" hidden={mode !== 'single'} className="absolute inset-0">
-            {showWelcomeScreen ? (
-              <WelcomeScreen
-                onCreateRequest={handleNewRequest}
-                onCreateCollection={handleCreateCollection}
-                onImport={() => setIsImportModalOpen(true)}
-              />
-            ) : (
-              <SingleRequestView
-                handleNewRequest={handleNewRequest}
-                handleRequestUpdate={handleRequestUpdate}
-                handleSingleSend={handleSingleSend}
-                handleCancelRequest={handleCancelRequest}
-                isLoading={isLoading}
-                handleGenerateBulkData={handleGenerateBulkData}
-                handleSaveRequest={handleSaveRequest}
-                onGenerateTests={handleGenerateTests}
-                isGeneratingTests={isGeneratingTests}
-                composerActiveTab={composerActiveTab}
-                setComposerActiveTab={setComposerActiveTab}
-              />
-            )}
+            <ErrorBoundary area="Request mode" resetKey={activeTab?.id}>
+              {showWelcomeScreen ? (
+                <WelcomeScreen
+                  onCreateRequest={handleNewRequest}
+                  onCreateCollection={handleCreateCollection}
+                  onImport={() => setIsImportModalOpen(true)}
+                />
+              ) : (
+                <SingleRequestView
+                  handleNewRequest={handleNewRequest}
+                  handleRequestUpdate={handleRequestUpdate}
+                  handleSingleSend={handleSingleSend}
+                  handleCancelRequest={handleCancelRequest}
+                  isLoading={isLoading}
+                  handleGenerateBulkData={handleGenerateBulkData}
+                  handleSaveRequest={handleSaveRequest}
+                  onGenerateTests={handleGenerateTests}
+                  isGeneratingTests={isGeneratingTests}
+                  composerActiveTab={composerActiveTab}
+                  setComposerActiveTab={setComposerActiveTab}
+                />
+              )}
+            </ErrorBoundary>
           </section>
           <section aria-label="Bulk" hidden={mode !== 'bulk'} className="absolute inset-0">
-            <BulkWorkspace
-              request={bulkRequest}
-              onRequestChange={setBulkRequest}
-              data={bulkData}
-              onDataChange={setBulkData}
-              results={bulkResults}
-              runState={bulkRunState}
-              onRun={bulkRunner.start}
-              onPause={bulkRunner.pause}
-              onResume={bulkRunner.resume}
-              onStop={bulkRunner.stop}
-              onTestSend={handleTestSend}
-              isTestSending={isTestSending}
-              settings={bulkSettings}
-              onSettingsChange={setBulkSettings}
-              onGenerateBulkData={handleGenerateBulkData}
-              globals={allVariables}
-            />
+            <ErrorBoundary area="Bulk mode" resetKey={mode}>
+              <BulkWorkspace
+                request={bulkRequest}
+                onRequestChange={setBulkRequest}
+                data={bulkData}
+                onDataChange={setBulkData}
+                results={bulkResults}
+                runState={bulkRunState}
+                onRun={bulkRunner.start}
+                onPause={bulkRunner.pause}
+                onResume={bulkRunner.resume}
+                onStop={bulkRunner.stop}
+                onTestSend={handleTestSend}
+                isTestSending={isTestSending}
+                settings={bulkSettings}
+                onSettingsChange={setBulkSettings}
+                onGenerateBulkData={handleGenerateBulkData}
+                globals={allVariables}
+              />
+            </ErrorBoundary>
           </section>
           <section aria-label="Flow" hidden={mode !== 'flow'} className="absolute inset-0">
-            <FlowWorkspace />
+            <ErrorBoundary area="Flow mode" resetKey={mode}>
+              <FlowWorkspace />
+            </ErrorBoundary>
           </section>
           <section aria-label="Discovery" hidden={mode !== 'discovery'} className="absolute inset-0">
-            <DiscoveryWorkspace />
+            <ErrorBoundary area="Discovery mode" resetKey={mode}>
+              <DiscoveryWorkspace />
+            </ErrorBoundary>
           </section>
         </main>
       </div>
 
+      <VaultUnlockDialog />
       {saveRequestState.isOpen && (
         <SaveRequestModal onClose={() => setSaveRequestState({ isOpen: false, tabId: null })} onSave={handleSaveAsRequest} />
       )}
@@ -544,6 +611,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
         </Suspense>
       )}
       <ToastContainer />
+      <PwaUpdater />
     </div>
   );
 };

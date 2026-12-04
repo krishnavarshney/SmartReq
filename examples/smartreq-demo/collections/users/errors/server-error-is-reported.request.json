@@ -1,0 +1,19 @@
+{
+  "id": "server-error",
+  "name": "Server error is reported",
+  "method": "GET",
+  "url": "{{baseUrl}}/fail",
+  "params": [],
+  "headers": [],
+  "auth": {
+    "type": "none"
+  },
+  "body": {
+    "type": "none"
+  },
+  "testScript": "pm.test('responds 500 with an error body', () => { pm.response.to.have.status(500); pm.expect(pm.response.json().error).to.eql('boom'); });",
+  "settings": {
+    "sslVerification": true,
+    "followRedirects": true
+  }
+}

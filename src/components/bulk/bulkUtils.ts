@@ -1,5 +1,6 @@
 import Papa from 'papaparse';
 import { ApiRequest, BulkResult, KeyValueItem } from '../../types';
+import { jsoncToJson } from '../../utils/jsonc';
 
 export type DataRow = Record<string, string>;
 
@@ -152,9 +153,10 @@ export const extractTemplateVariables = (request: ApiRequest): TemplateVariable[
   if (auth.type === 'oauth2') scan(auth.oauth2?.accessToken, 'Auth');
 
   const { body } = request;
-  if (body.type === 'json') scan(body.jsonBody, 'Body');
+  // Commented-out lines aren't sent, so their {{variables}} aren't needed.
+  if (body.type === 'json') scan(jsoncToJson(body.jsonBody), 'Body');
   if (body.type === 'raw') scan(body.rawBody, 'Body');
-  if (body.type === 'graphql') [body.graphqlQuery, body.graphqlVariables].forEach((t) => scan(t, 'Body'));
+  if (body.type === 'graphql') [body.graphqlQuery, jsoncToJson(body.graphqlVariables)].forEach((t) => scan(t, 'Body'));
   if (body.type === 'form-data') enabledPairs(body.formData).forEach((t) => scan(t, 'Body'));
   if (body.type === 'x-www-form-urlencoded') enabledPairs(body.urlEncoded).forEach((t) => scan(t, 'Body'));
 

@@ -1,0 +1,18 @@
+{
+  "id": "local",
+  "name": "Local",
+  "variables": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4010"
+    },
+    {
+      "key": "userId",
+      "value": "1"
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    }
+  ]
+}

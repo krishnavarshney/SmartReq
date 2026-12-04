@@ -13,10 +13,65 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Builds the app, serves it with `vite preview`, starts the mock API, runs desktop + mobile projects.
+      - run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build:cli
+      # Run the example workspace through the bundled CLI against the mock API, the way a user's pipeline would.
+      - name: Run example collection, data rows, flow and a short load test
+        env:
+          API_KEY: ci-only-value
+        run: |
+          node e2e/mock-server.mjs &
+          for i in $(seq 1 40); do curl -s localhost:4010 >/dev/null && break; sleep 0.25; done
+          node cli/dist/smartreq.mjs run  examples/smartreq-demo -e local --var apiKey=$API_KEY --junit reports/run.xml
+          node cli/dist/smartreq.mjs bulk examples/smartreq-demo "Users/Get user" -e local --var apiKey=$API_KEY --data examples/smartreq-demo/data/users.csv --junit reports/bulk.xml
+          node cli/dist/smartreq.mjs flow examples/smartreq-demo -e local --var apiKey=$API_KEY --junit reports/flow.xml
+          node cli/dist/smartreq.mjs load examples/smartreq-demo "Users/Get user" -e local --var apiKey=$API_KEY --rate 50 --duration 5s --ramp 1s -t "errors<1%" -t "p95<500" --junit reports/load.xml
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cli-junit
+          path: reports/
+          retention-days: 7

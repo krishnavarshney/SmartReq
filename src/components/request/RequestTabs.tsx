@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../ui/Modal';
 import { useTabs } from '../../context/TabsContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { TypingAnimator } from '../ui/TypingAnimator';
-import { getMethodClass, getMethodShort } from '../../utils/http-ui';
+import { getMethodClass, getMethodShort, requestLabel } from '../../utils/http-ui';
 import { Tab } from '../../types';
 
 interface RequestTabsProps {
@@ -105,7 +105,7 @@ export const RequestTabs: React.FC<RequestTabsProps> = ({ onNewTab }) => {
               }`}
             >
               {active && <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-primary" />}
-              <span className={`shrink-0 font-mono text-meta font-semibold ${getMethodClass(tab.request.method)}`}>{getMethodShort(tab.request.method)}</span>
+              <span className={`shrink-0 font-mono text-meta font-semibold ${getMethodClass(requestLabel(tab.request))}`}>{getMethodShort(requestLabel(tab.request))}</span>
               {renaming ? (
                 <input
                   autoFocus

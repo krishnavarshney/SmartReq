@@ -2,12 +2,16 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AppTooltipProvider } from './src/components/ui/Tooltip';
 import App from './src/App';
+import { initStorage } from './src/storage/db';
+import { loadVault } from './src/storage/vault';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { ToastProvider } from './src/context/ToastContext';
 import './src/styles/index.css';
 import { ThemeProvider } from './src/context/ThemeContext';
 import { AppContextProvider } from './src/context/AppContext';
 import { WorkspaceProvider } from './src/context/WorkspaceContext';
 import { TabsProvider } from './src/context/TabsContext';
+import { FolderSyncProvider } from './src/context/FolderSyncContext';
 import { LogProvider } from './src/context/LogContext';
 import { BulkProvider } from './src/context/BulkContext';
 
@@ -18,13 +22,20 @@ if (!rootElement) {
 }
 
 const root = ReactDOM.createRoot(rootElement);
+// Load saved data from IndexedDB (migrating older localStorage data) before the first render.
+void initStorage()
+  .then(() => loadVault())
+  .finally(() =>
 root.render(
   <React.StrictMode>
+    {/* Outermost net: anything not caught by an area boundary (providers, shell). */}
+    <ErrorBoundary area="SmartReq" fullscreen>
     <AppTooltipProvider>
     <ToastProvider>
       <ThemeProvider>
         <AppContextProvider>
           <WorkspaceProvider>
+            <FolderSyncProvider>
             <TabsProvider>
               <LogProvider>
                 <BulkProvider>
@@ -32,10 +43,13 @@ root.render(
                 </BulkProvider>
               </LogProvider>
             </TabsProvider>
+            </FolderSyncProvider>
           </WorkspaceProvider>
         </AppContextProvider>
       </ThemeProvider>
     </ToastProvider>
     </AppTooltipProvider>
+    </ErrorBoundary>
   </React.StrictMode>
+)
 );

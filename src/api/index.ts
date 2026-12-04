@@ -2,6 +2,7 @@ import { FinalApiRequest, ApiResponse, ResponseCookie, ApiRequest, KeyValueItem,
 import { buildVariableMap, interpolateString } from '../utils/interpolation';
 import { applyPathVariables, parseQueryString, splitUrl } from '../utils/http-data';
 import { runPreRequestScript } from '../utils/scripting';
+import { jsoncToJson } from '../utils/jsonc';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -105,6 +106,14 @@ const readTiming = (url: string): Record<string, number> => {
   }
 };
 
+/** Data URL without FileReader (Node, for the CLI). */
+const blobToDataUrl = async (blob: Blob): Promise<string> => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`;
+};
+
 export interface ApiCallOptions {
   /** Abort the request (e.g. a Cancel button). Resolves with a `Cancelled` response. */
   signal?: AbortSignal;
@@ -165,6 +174,7 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
     }
 
     const hasBody = !['GET', 'HEAD'].includes(req.method);
+    const tSend = performance.now();
     const response = await fetch(url, {
       method: req.method,
       headers,
@@ -183,6 +193,7 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
       );
     }
 
+    const tHeaders = performance.now();
     const responseHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => {
       responseHeaders[key.toLowerCase()] = value;
@@ -191,11 +202,13 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
 
     let responseBody: unknown;
     let bodyBytes = 0;
+    let tBody = tHeaders;
     const contentType = (responseHeaders['content-type'] || '').toLowerCase();
     if (contentType.startsWith('image/')) {
       const blob = await response.blob();
+      tBody = performance.now();
       bodyBytes = blob.size;
-      responseBody = await new Promise<string>((resolve) => {
+      responseBody = typeof FileReader === 'undefined' ? await blobToDataUrl(blob) : await new Promise<string>((resolve) => {
         const reader = new FileReader();
         reader.onloadend = () => resolve(String(reader.result ?? ''));
         reader.onerror = () => resolve('');
@@ -203,6 +216,7 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
       });
     } else {
       const text = await response.text();
+      tBody = performance.now();
       bodyBytes = byteLength(text);
       responseBody = text;
       if (text && (contentType.includes('/json') || contentType.includes('+json'))) {
@@ -214,6 +228,13 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
       }
     }
     const duration = Date.now() - startTime;
+    const tDone = performance.now();
+    // Measured here, so always available. The browser's per-phase entry needs Timing-Allow-Origin.
+    const clientTiming = {
+      'Waiting for headers': tHeaders - tSend,
+      'Downloading body': tBody - tHeaders,
+      Processing: tDone - tBody,
+    };
 
     const headerBytes = byteLength(Object.entries(responseHeaders).map(([k, v]) => `${k}: ${v}`).join('\r\n'));
     // Let the browser record the resource timing entry.
@@ -228,6 +249,7 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
       size: { headers: headerBytes, body: bodyBytes, total: headerBytes + bodyBytes },
       cookies,
       timing: readTiming(response.url || url),
+      clientTiming,
     };
   } catch (error) {
     if (abortReason === 'cancelled') {
@@ -242,7 +264,13 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
         'Check that the server is responding, or raise the timeout in the request Settings tab.'
       );
     }
-    const mixedContent = typeof window !== 'undefined' && window.location.protocol === 'https:' && url.startsWith('http:');
+    if (typeof window === 'undefined') {
+      // Node (the CLI): no CORS, and fetch puts the real reason (ECONNREFUSED, ENOTFOUND, a TLS error) on `cause`.
+      const cause = (error as { cause?: { code?: string; message?: string } })?.cause;
+      const reason = cause?.code || cause?.message || (error instanceof Error ? error.message : '');
+      return errorResponse('Network Error', 'Could not send request', `Could not reach ${new URL(url).host}${reason ? ` (${reason})` : ''}.`, startTime);
+    }
+    const mixedContent = window.location.protocol === 'https:' && url.startsWith('http:');
     return errorResponse(
       'Network Error',
       'Could not send request',
@@ -285,7 +313,7 @@ export const buildFinalRequest = (
       method,
       url: urlTemplate,
       headers: userHeaders,
-      body: request.body.type === 'json' ? request.body.jsonBody : request.body.type === 'raw' ? request.body.rawBody : undefined,
+      body: request.body.type === 'json' ? jsoncToJson(request.body.jsonBody) : request.body.type === 'raw' ? request.body.rawBody : undefined,
       variables: vars,
     });
     vars = result.variables;
@@ -357,7 +385,8 @@ export const buildFinalRequest = (
   if (canHaveBody) {
     switch (request.body.type) {
       case 'json':
-        body = interp(request.body.jsonBody);
+        // Comments go first, so a variable value containing `//` is never touched.
+        body = interp(jsoncToJson(request.body.jsonBody));
         contentType = 'application/json';
         break;
       case 'raw':
@@ -368,7 +397,7 @@ export const buildFinalRequest = (
         let variables: unknown;
         if (request.body.graphqlVariables?.trim()) {
           try {
-            variables = JSON.parse(interp(request.body.graphqlVariables));
+            variables = JSON.parse(interp(jsoncToJson(request.body.graphqlVariables)));
           } catch {
             variables = undefined;
           }

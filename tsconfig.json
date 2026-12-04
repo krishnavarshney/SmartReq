@@ -11,7 +11,9 @@
     ],
     "skipLibCheck": true,
     "types": [
-      "node"
+      "node",
+      "vite/client",
+      "vite-plugin-pwa/client"
     ],
     "moduleResolution": "bundler",
     "isolatedModules": true,
@@ -29,7 +31,8 @@
   },
   "include": [
     "index.tsx",
-    "src"
+    "src",
+    "cli/src"
   ],
   "exclude": [
     "node_modules",

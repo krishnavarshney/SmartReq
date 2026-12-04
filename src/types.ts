@@ -8,7 +8,8 @@ export interface KeyValueItem {
   encode?: boolean;
 }
 
-export type AuthType = 'none' | 'bearer' | 'basic' | 'apiKey' | 'jwt' | 'oauth2';
+/** `inherit` takes the auth of the nearest folder or collection that sets one. */
+export type AuthType = 'inherit' | 'none' | 'bearer' | 'basic' | 'apiKey' | 'jwt' | 'oauth2';
 export type BodyType = 'none' | 'json' | 'form-data' | 'x-www-form-urlencoded' | 'graphql' | 'raw';
 export type GrantType = 'authorization_code' | 'password_credentials' | 'client_credentials' | 'implicit';
 
@@ -64,7 +65,12 @@ export interface DependencyRule {
   template: string;
 }
 
+/** http (default); ws = WebSocket; sse = Server-Sent Events (GET, streamed). */
+export type RequestProtocol = 'http' | 'ws' | 'sse';
+
 export interface ApiRequest {
+  /** Omitted for plain HTTP. */
+  protocol?: RequestProtocol;
   method: HttpMethod;
   url: string;
   queryParams: KeyValueItem[];
@@ -124,7 +130,10 @@ export interface ApiResponse {
       body: number;
       total: number;
   };
+  /** Per-phase browser timing (DNS, TCP, TLS, TTFB, download). Empty unless the server sends Timing-Allow-Origin. */
   timing?: Record<string, number>;
+  /** Phases SmartReq measures itself: always present for responses that arrived. */
+  clientTiming?: Record<string, number>;
   testResults?: TestResult[];
   cookies?: ResponseCookie[];
 }
@@ -239,12 +248,24 @@ export interface DiscoverySession {
 
 // New Types for Collections & Workspaces
 
+/** A saved response, served by `smartreq mock` and kept in the request's file. */
+export interface ResponseExample {
+  id: string;
+  name: string;
+  status: number;
+  /** Response headers worth replaying (content-type and the like). */
+  headers: Record<string, string>;
+  body: string;
+}
+
 export interface RequestItem {
   id: string;
   type: 'request';
   name: string;
   request: ApiRequest;
   responses: SingleRequestLog[];
+  /** Saved example responses (Git-tracked; used by the mock server). */
+  examples?: ResponseExample[];
 }
 
 export interface Folder {
@@ -252,15 +273,33 @@ export interface Folder {
   type: 'folder';
   name: string;
   children: RequestNode[];
+  /** Variables for requests inside; override the collection's, overridden by the environment's. */
+  variables?: KeyValueItem[];
+  /** Auth for requests inside that inherit it. Unset or `inherit` defers to the parent. */
+  auth?: AuthDetails;
 }
 
 export type RequestNode = RequestItem | Folder;
+
+/** An OpenAPI / Swagger document responses in a collection are checked against. */
+export interface OpenApiContract {
+  /** Where it came from (URL or file name), for display. */
+  source?: string;
+  /** The bundled document (internal $refs kept). */
+  spec: Record<string, unknown>;
+}
 
 export interface Collection {
   id: string;
   type: 'collection';
   name: string;
   children: RequestNode[];
+  /** Responses are validated against this spec (contract testing). */
+  openapi?: OpenApiContract;
+  /** Variables for every request inside; override globals, overridden by the environment. */
+  variables?: KeyValueItem[];
+  /** Auth for requests that inherit it. */
+  auth?: AuthDetails;
 }
 
 export interface Environment {

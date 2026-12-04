@@ -10,10 +10,14 @@ import { Input } from '../../ui/Input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/Select';
 import { ConfirmDialog } from '../../ui/Modal';
 import { useBulk } from '../../../context/BulkContext';
+import { applyScope, EMPTY_SCOPE, type RequestScope } from '../../../utils/collection';
+import { jsoncToJson } from '../../../utils/jsonc';
 
 interface BodyBuilderPanelProps {
   request: ApiRequest;
   onRequestChange: (request: ApiRequest) => void;
+  /** The saved request's folder/collection scope: Bulk has no parent, so inherited auth is copied in. */
+  scope?: RequestScope;
   onGenerateBulkData: (data: Record<string, any>[]) => void;
 }
 
@@ -37,7 +41,7 @@ const typeLabel = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'arr
 
 const display = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
 
-export const BodyBuilderPanel: React.FC<BodyBuilderPanelProps> = ({ request, onRequestChange, onGenerateBulkData }) => {
+export const BodyBuilderPanel: React.FC<BodyBuilderPanelProps> = ({ request, onRequestChange, onGenerateBulkData, scope }) => {
   const { body, bodyBuilderVariables = {}, dependencyRules = [] } = request;
   const { bulkData, setBulkRequest } = useBulk();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -46,7 +50,7 @@ export const BodyBuilderPanel: React.FC<BodyBuilderPanelProps> = ({ request, onR
   const baseJson = useMemo(() => {
     if (body.type !== 'json' || !body.jsonBody?.trim() || validateJsonTemplate(body.jsonBody)) return null;
     try {
-      const parsed = JSON.parse(body.jsonBody);
+      const parsed = JSON.parse(jsoncToJson(body.jsonBody));
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
     } catch {
       return null; // contains {{variables}}; the builder needs a concrete example body
@@ -88,7 +92,8 @@ export const BodyBuilderPanel: React.FC<BodyBuilderPanelProps> = ({ request, onR
   const sendToBulk = () => {
     if (!baseJson) return;
     const plan = planBodyCombinations(baseJson, varsInUse, dependencyRules, MAX_ROWS);
-    setBulkRequest({ ...request, body: { ...request.body, type: 'json', jsonBody: plan.template } });
+    const resolved = applyScope(request, scope ?? EMPTY_SCOPE);
+    setBulkRequest({ ...resolved, body: { ...request.body, type: 'json', jsonBody: plan.template } });
     onGenerateBulkData(plan.rows);
     setConfirmOpen(false);
   };

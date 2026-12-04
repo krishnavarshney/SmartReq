@@ -1,0 +1,7 @@
+{
+  "id": "errors",
+  "name": "Errors",
+  "order": [
+    "server-error-is-reported.request.json"
+  ]
+}

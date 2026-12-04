@@ -318,6 +318,9 @@ const PHASE_COLORS: Record<string, string> = {
   'SSL Handshake': 'bg-[color:var(--token-keyword)]',
   'Waiting (TTFB)': 'bg-method-patch',
   'Content Download': 'bg-success',
+  'Waiting for headers': 'bg-method-patch',
+  'Downloading body': 'bg-success',
+  Processing: 'bg-info',
 };
 const FALLBACK_COLORS = ['bg-info', 'bg-warning', 'bg-method-patch', 'bg-method-delete', 'bg-success', 'bg-muted-foreground'];
 
@@ -327,6 +330,9 @@ export const PHASE_HINTS: Record<string, string> = {
   'SSL Handshake': 'Negotiating TLS. Overlaps the end of the TCP connection.',
   'Waiting (TTFB)': 'From sending the request until the first response byte.',
   'Content Download': 'Receiving the response body.',
+  'Waiting for headers': 'From handing the request to the browser until the status and headers arrived: connecting, TLS, upload and server time.',
+  'Downloading body': 'Reading the response body off the network.',
+  Processing: 'Parsing JSON or decoding the image in SmartReq.',
 };
 
 /** True when the timing record holds at least one measured phase. */

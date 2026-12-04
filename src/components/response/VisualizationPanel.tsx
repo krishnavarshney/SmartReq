@@ -5,7 +5,7 @@ import { EmptyState } from '../ui/EmptyState';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { ChartBar } from '../icons';
-import { Candidate, findVisualizableData } from './visualizable';
+import { COUNT_KEY, Candidate, countBy, findVisualizableData } from './visualizable';
 
 export { findVisualizableData };
 
@@ -46,6 +46,17 @@ const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, 
   </label>
 );
 
+const KIND_LABEL: Record<Candidate['kind'], string> = { rows: 'items', numbers: 'numbers', values: 'values', fields: 'fields' };
+
+const fmt = (n: number) => (Number.isInteger(n) ? n.toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 2 }));
+
+const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <div className="min-w-0">
+    <div className="text-meta font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+    <div className="truncate font-mono text-body font-semibold tabular-nums text-foreground">{value}</div>
+  </div>
+);
+
 export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ data }) => {
   const candidates = useMemo(() => findVisualizableData(data), [data]);
   const [path, setPath] = useState('');
@@ -55,37 +66,64 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ data }) 
   const colors = useThemeColors();
 
   const current = candidates.find((c) => c.path === path) ?? candidates[0];
+  const counting = valueKey === COUNT_KEY;
+  const labelOptions = current ? (counting ? current.groupKeys : current.labelKeys) : [];
 
   // Pick sensible defaults whenever the data set changes.
   useEffect(() => {
     if (!current) return;
-    if (!current.labelKeys.includes(labelKey)) {
-      const preferred = current.labelKeys.find((k) => /name|title|label|date|time|key/i.test(k)) ?? current.labelKeys.find((k) => k !== current.valueKeys[0]) ?? '';
-      setLabelKey(preferred);
+    const nextValue = current.valueKeys.includes(valueKey) || (valueKey === COUNT_KEY && current.groupKeys.length)
+      ? valueKey
+      : current.valueKeys.find((k) => /total|amount|price|revenue|cost|count|value|score|duration|latency|size|quantity/i.test(k)) ??
+        current.valueKeys.find((k) => !/^id$|_id$|Id$/.test(k)) ??
+        current.valueKeys[0] ??
+        COUNT_KEY;
+    if (nextValue !== valueKey) setValueKey(nextValue);
+    const options = nextValue === COUNT_KEY ? current.groupKeys : current.labelKeys;
+    if (!options.includes(labelKey)) {
+      const preferred =
+        nextValue === COUNT_KEY
+          ? options.find((k) => /status|state|type|kind|category|role|level|active|enabled/i.test(k)) ?? options[0]
+          : options.find((k) => /name|title|label|date|time|key|field/i.test(k)) ?? options.find((k) => k !== nextValue && !/^id$/i.test(k)) ?? options[0];
+      setLabelKey(preferred ?? '');
     }
-    if (!current.valueKeys.includes(valueKey)) setValueKey(current.valueKeys.find((k) => !/^id$/i.test(k)) ?? current.valueKeys[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current]);
+  }, [current, valueKey]);
 
   if (!current) {
     return (
       <EmptyState
         icon={<ChartBar />}
-        title="Nothing to chart"
-        message="Visualize works with an array of objects that has at least one numeric field, at the root or one level down."
+        title="Nothing to chart in this response"
+        message="Visualize looks for lists of objects (plotted by a numeric field or counted by a field like status), lists of numbers, repeating values, and objects with several numeric fields, up to four levels deep."
       />
     );
   }
 
-  const rows = current.array.slice(0, MAX_POINTS);
-  const labels = rows.map((r, i) => (labelKey ? String(r[labelKey] ?? `#${i}`) : `#${i}`));
-  const values = rows.map((r) => (typeof r[valueKey] === 'number' ? r[valueKey] : null));
+  let labels: string[];
+  let values: (number | null)[];
+  let total = current.array.length;
+  if (counting) {
+    const groups = countBy(current.array, labelKey);
+    total = groups.length;
+    const shown = groups.slice(0, MAX_POINTS);
+    labels = shown.map((g) => g.label);
+    values = shown.map((g) => g.count);
+  } else {
+    const rows = current.array.slice(0, MAX_POINTS);
+    labels = rows.map((r, i) => (labelKey ? String(r[labelKey] ?? `#${i}`) : `#${i}`));
+    values = rows.map((r) => (typeof r[valueKey] === 'number' ? r[valueKey] : null));
+  }
+  const valueName = counting ? 'count' : current.kind === 'fields' || current.kind === 'numbers' ? 'value' : valueKey;
+  const present = values.filter((v): v is number => v !== null);
+  const sum = present.reduce((a, b) => a + b, 0);
+  const nullCount = values.length - present.length;
 
   const chartData = {
     labels,
     datasets: [
       {
-        label: valueKey,
+        label: valueName,
         data: values,
         backgroundColor: chartType === 'bar' ? colors.primary : colors.primaryFill,
         hoverBackgroundColor: colors.primaryHover,
@@ -93,7 +131,7 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ data }) 
         borderWidth: chartType === 'line' ? 2 : 0,
         borderRadius: 4,
         maxBarThickness: 28,
-        pointRadius: rows.length > 40 ? 0 : 3,
+        pointRadius: values.length > 40 ? 0 : 3,
         pointHoverRadius: 5,
         pointBackgroundColor: colors.primary,
         pointBorderColor: colors.surface,
@@ -119,16 +157,22 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ data }) 
         borderWidth: 1,
         padding: 8,
         displayColors: false,
-        callbacks: { label: (ctx: any) => `${valueKey}: ${ctx.raw ?? 'null'}` },
+        callbacks: { label: (ctx: any) => `${valueName}: ${ctx.raw ?? 'empty'}` },
       },
     },
     scales: {
       x: { grid: { display: false }, border: { color: colors.grid }, ticks: { color: colors.text, maxRotation: 0, autoSkipPadding: 12, font: { size: 11 } } },
-      y: { beginAtZero: true, grid: { color: colors.grid }, border: { display: false }, ticks: { color: colors.text, font: { size: 11 } } },
+      y: { beginAtZero: true, grid: { color: colors.grid }, border: { display: false }, ticks: { color: colors.text, font: { size: 11 }, precision: counting ? 0 : undefined } },
     },
   };
 
-  const nullCount = values.filter((v) => v === null).length;
+  const title = counting
+    ? <>Count <span className="text-muted-foreground">by {labelKey || 'value'}</span></>
+    : current.kind === 'fields'
+      ? <>Numeric fields <span className="text-muted-foreground">of {current.path}</span></>
+      : current.kind === 'numbers'
+        ? <>Values <span className="text-muted-foreground">by position</span></>
+        : <>{valueKey} <span className="text-muted-foreground">by {labelKey || 'index'}</span></>;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto p-3 sm:p-4">
@@ -142,43 +186,49 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ data }) 
               <SelectContent>
                 {candidates.map((c) => (
                   <SelectItem key={c.path} value={c.path}>
-                    {c.path === 'root' ? 'root' : c.path} ({c.array.length})
+                    {c.path} <span className="text-muted-foreground">· {c.array.length} {KIND_LABEL[c.kind]}</span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </Field>
         )}
-        <Field label="Label">
-          <Select value={labelKey} onValueChange={setLabelKey}>
-            <SelectTrigger aria-label="Label field">
-              <SelectValue placeholder="Index" />
-            </SelectTrigger>
-            <SelectContent>
-              {current.labelKeys.map((k) => (
-                <SelectItem key={k} value={k}>
-                  {k}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label="Value">
-          <Select value={valueKey} onValueChange={setValueKey}>
-            <SelectTrigger aria-label="Value field">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {current.valueKeys.map((k) => (
-                <SelectItem key={k} value={k}>
-                  {k}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        {current.kind === 'rows' && (
+          <>
+            <Field label="Value">
+              <Select value={valueKey} onValueChange={setValueKey}>
+                <SelectTrigger aria-label="Value field">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {current.valueKeys.map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {k}
+                    </SelectItem>
+                  ))}
+                  {current.groupKeys.length > 0 && <SelectItem value={COUNT_KEY}>Count of items</SelectItem>}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label={counting ? 'Group by' : 'Label'}>
+              <Select value={labelKey} onValueChange={setLabelKey}>
+                <SelectTrigger aria-label={counting ? 'Group by field' : 'Label field'}>
+                  <SelectValue placeholder="Index" />
+                </SelectTrigger>
+                <SelectContent>
+                  {labelOptions.map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {k}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </>
+        )}
         <SegmentedControl
           aria-label="Chart type"
+          className="ml-auto"
           value={chartType}
           onChange={(v) => setChartType(v as 'bar' | 'line')}
           options={[
@@ -187,12 +237,31 @@ export const VisualizationPanel: React.FC<VisualizationPanelProps> = ({ data }) 
           ]}
         />
       </div>
+
+      {present.length > 0 && (
+        <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-border px-3 py-2.5 sm:grid-cols-4">
+          {counting ? (
+            <>
+              <Stat label="Items" value={fmt(sum)} />
+              <Stat label="Groups" value={fmt(total)} />
+              <Stat label="Largest" value={`${labels[0]} (${fmt(present[0])})`} />
+              <Stat label="Share" value={`${Math.round((present[0] / Math.max(sum, 1)) * 100)}%`} />
+            </>
+          ) : (
+            <>
+              <Stat label="Min" value={fmt(Math.min(...present))} />
+              <Stat label="Average" value={fmt(sum / present.length)} />
+              <Stat label="Max" value={fmt(Math.max(...present))} />
+              <Stat label="Sum" value={fmt(sum)} />
+            </>
+          )}
+        </div>
+      )}
+
       <div className="mt-4 flex items-baseline justify-between gap-2">
-        <h3 className="text-body font-medium text-foreground">
-          {valueKey} <span className="text-muted-foreground">by {labelKey || 'index'}</span>
-        </h3>
+        <h3 className="text-body font-medium text-foreground">{title}</h3>
         <span className="text-meta tabular-nums text-muted-foreground">
-          {current.array.length > MAX_POINTS ? `First ${MAX_POINTS} of ${current.array.length}` : `${rows.length} points`}
+          {total > MAX_POINTS ? `First ${MAX_POINTS} of ${total}` : `${values.length} ${counting ? 'groups' : 'points'}`}
           {nullCount > 0 ? ` · ${nullCount} empty` : ''}
         </span>
       </div>

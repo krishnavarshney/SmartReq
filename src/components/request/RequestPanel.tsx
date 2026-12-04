@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
-import { HttpMethod, KeyValueItem } from '../../types';
+import { HttpMethod, KeyValueItem, RequestProtocol } from '../../types';
 import { Button } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select';
-import { Send, X } from '../icons';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '../ui/Select';
+import { Send, X, Zap } from '../icons';
 import { VariablePreviewInput } from '../ui/VariablePreviewInput';
 import { getMethodClass } from '../../utils/http-ui';
 import { resolveVariable } from '../../utils/interpolation';
@@ -26,6 +26,11 @@ interface RequestPanelProps {
   onPasteCurl?: (command: string) => boolean | Promise<boolean>;
   /** Extra controls rendered after the Send button (e.g. Save). */
   actions?: React.ReactNode;
+  /** WebSocket / SSE: offer them in the method picker and show Connect / Disconnect. */
+  protocol?: RequestProtocol;
+  onProtocolChange?: (protocol: RequestProtocol, method?: HttpMethod) => void;
+  /** Connection state of a WebSocket / SSE request. */
+  realtimeStatus?: 'connecting' | 'open' | 'closed';
 }
 
 const httpMethods: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
@@ -51,12 +56,35 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
   onCancel,
   onPasteCurl,
   actions,
+  protocol = 'http',
+  onProtocolChange,
+  realtimeStatus,
 }) => {
+  const realtime = protocol === 'ws' || protocol === 'sse';
+  const live = realtime && (realtimeStatus === 'open' || realtimeStatus === 'connecting');
+  const pickerValue = protocol === 'ws' ? 'WS' : protocol === 'sse' ? 'SSE' : method;
+  const onPick = (value: string) => {
+    if (value === 'WS') onProtocolChange?.('ws');
+    else if (value === 'SSE') onProtocolChange?.('sse', method === 'POST' ? 'POST' : 'GET');
+    else if (realtime && onProtocolChange) onProtocolChange('http', value as HttpMethod);
+    else onMethodChange(value as HttpMethod);
+  };
   const resolved = useMemo(() => (url.includes('{{') ? previewUrl(url, globals, dataVariables) : null), [url, globals, dataVariables]);
   const label = sendButtonLabel || 'Send';
 
-  const sendButton =
-    isLoading && onCancel ? (
+  const sendButton = realtime ? (
+    <Tooltip content={live ? 'Close the connection' : protocol === 'ws' ? 'Open the WebSocket' : 'Start streaming events'} shortcut={`${MOD_KEY} Enter`} side="bottom">
+      <Button
+        variant={live ? 'secondary' : 'primary'}
+        onClick={onSend}
+        className="h-9 w-9 px-0 sm:w-auto sm:min-w-[104px] sm:px-4"
+        aria-label={live ? 'Disconnect' : 'Connect'}
+      >
+        {live ? <X className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}
+        <span className="hidden sm:inline">{live ? 'Disconnect' : 'Connect'}</span>
+      </Button>
+    </Tooltip>
+  ) : isLoading && onCancel ? (
       <Button variant="secondary" onClick={onCancel} className="h-9 px-2.5 sm:min-w-[84px]" aria-label="Cancel request">
         <X className="h-3.5 w-3.5" />
         <span className="hidden sm:inline">Cancel</span>
@@ -74,19 +102,35 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
     <div className="min-w-0">
       <div className="flex min-w-0 items-center gap-2">
         <div className="flex h-9 min-w-0 flex-1 items-stretch rounded-md border border-input bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
-          <Select value={method} onValueChange={(value) => onMethodChange(value as HttpMethod)}>
+          <Select value={pickerValue} onValueChange={onPick}>
             <SelectTrigger
-              aria-label="HTTP method"
-              className={`!h-full w-[70px] shrink-0 !rounded-r-none !border-0 !border-r !border-border bg-transparent pl-2.5 pr-2 font-mono text-xs font-semibold sm:w-[96px] ${getMethodClass(method)} focus-visible:!ring-0`}
+              aria-label={onProtocolChange ? 'Method or protocol' : 'HTTP method'}
+              className={`!h-full w-[70px] shrink-0 !rounded-r-none !border-0 !border-r !border-border bg-transparent pl-2.5 pr-2 font-mono text-xs font-semibold sm:w-[96px] ${getMethodClass(pickerValue)} focus-visible:!ring-0`}
             >
-              <SelectValue />
+              <SelectValue>{pickerValue}</SelectValue>
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="max-h-[min(26rem,var(--radix-select-content-available-height))] min-w-[13rem]">
               {httpMethods.map((m) => (
                 <SelectItem key={m} value={m}>
                   <span className={`font-mono text-xs font-semibold ${getMethodClass(m)}`}>{m}</span>
                 </SelectItem>
               ))}
+              {onProtocolChange && (
+                <>
+                  <SelectSeparator />
+                  <SelectGroup>
+                    <SelectLabel className="text-meta">Realtime</SelectLabel>
+                    <SelectItem value="WS" textValue="WebSocket">
+                      <span className={`font-mono text-xs font-semibold ${getMethodClass('WS')}`}>WS</span>
+                      <span className="ml-2 text-xs text-muted-foreground">WebSocket</span>
+                    </SelectItem>
+                    <SelectItem value="SSE" textValue="Server-Sent Events">
+                      <span className={`font-mono text-xs font-semibold ${getMethodClass('SSE')}`}>SSE</span>
+                      <span className="ml-2 text-xs text-muted-foreground">Server-Sent Events</span>
+                    </SelectItem>
+                  </SelectGroup>
+                </>
+              )}
             </SelectContent>
           </Select>
           <VariablePreviewInput
@@ -94,9 +138,9 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
             onUrlChange={onUrlChange}
             globals={globals}
             dataVariables={dataVariables}
-            placeholder="Enter a URL or paste a cURL command"
+            placeholder={protocol === 'ws' ? 'wss://example.com/socket' : protocol === 'sse' ? 'https://example.com/events' : 'Enter a URL or paste a cURL command'}
             aria-label="Request URL"
-            onSubmit={() => !isLoading && !isBodyInvalid && onSend()}
+            onSubmit={() => (realtime || (!isLoading && !isBodyInvalid)) && onSend()}
             onPasteCurl={onPasteCurl}
             className="h-full flex-1"
           />

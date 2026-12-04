@@ -1,0 +1,24 @@
+{
+  "id": "get-user",
+  "name": "Get user",
+  "method": "GET",
+  "url": "{{baseUrl}}/users/{{userId}}",
+  "params": [],
+  "headers": [
+    {
+      "key": "X-Api-Key",
+      "value": "{{apiKey}}"
+    }
+  ],
+  "auth": {
+    "type": "none"
+  },
+  "body": {
+    "type": "none"
+  },
+  "testScript": "pm.test('responds 200', () => pm.response.to.have.status(200));\npm.test('returns the requested user', () => pm.expect(pm.response.json().id).to.eql(Number(pm.variables.get('userId') || 1)));\npm.test('has an address', () => pm.expect(pm.response.json().address.city).to.be.a('string'));",
+  "settings": {
+    "sslVerification": true,
+    "followRedirects": true
+  }
+}

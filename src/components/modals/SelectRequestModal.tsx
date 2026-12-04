@@ -6,7 +6,7 @@ import { Input } from '../ui/Input';
 import { EmptyState } from '../ui/EmptyState';
 import { RequestItem, RequestNode } from '../../types';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { getMethodClass, getMethodShort } from '../../utils/http-ui';
+import { getMethodClass, getMethodShort, requestLabel } from '../../utils/http-ui';
 
 interface SelectRequestModalProps {
   onClose: () => void;
@@ -136,8 +136,8 @@ export const SelectRequestModal: React.FC<SelectRequestModalProps> = ({ onClose,
                       >
                         {isPicked && (picked.length > 1 ? order + 1 : <Check className="h-3 w-3" strokeWidth={3} />)}
                       </span>
-                      <span className={`w-9 shrink-0 font-mono text-meta font-semibold ${getMethodClass(item.request.method)}`}>
-                        {getMethodShort(item.request.method)}
+                      <span className={`w-9 shrink-0 font-mono text-meta font-semibold ${getMethodClass(requestLabel(item.request))}`}>
+                        {getMethodShort(requestLabel(item.request))}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-body text-foreground">{item.name}</span>

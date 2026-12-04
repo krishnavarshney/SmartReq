@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 import { ToastMessage } from '../types';
-import { STORAGE_ERROR_EVENT } from '../hooks/usePersistentState';
+import { STORAGE_CORRUPT_EVENT, STORAGE_ERROR_EVENT } from '../hooks/usePersistentState';
 
 interface ToastContextType {
   /** duration in ms (0 keeps it until dismissed). Errors default to a longer duration. */
@@ -34,8 +34,23 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     const onStorageError = () =>
       addToast('Browser storage is full. Recent changes are kept in memory but will be lost on reload. Export your workspace from Settings.', 'error', 0);
+    const LABELS: Record<string, string> = {
+      apiWorkspace_v2: 'Collections',
+      apiLogs_v5: 'History',
+      apiTabs_v1: 'Open tabs',
+      bulkData_v1: 'Bulk data',
+      bulkRequest_v1: 'The Bulk request',
+    };
+    const onCorrupt = (e: Event) => {
+      const { key } = (e as CustomEvent<{ key: string }>).detail;
+      addToast(`${LABELS[key] ?? 'Some saved data'} couldn't be read and was reset. The original was kept in browser storage.`, 'error', 0);
+    };
     window.addEventListener(STORAGE_ERROR_EVENT, onStorageError);
-    return () => window.removeEventListener(STORAGE_ERROR_EVENT, onStorageError);
+    window.addEventListener(STORAGE_CORRUPT_EVENT, onCorrupt);
+    return () => {
+      window.removeEventListener(STORAGE_ERROR_EVENT, onStorageError);
+      window.removeEventListener(STORAGE_CORRUPT_EVENT, onCorrupt);
+    };
   }, [addToast]);
 
   const value = useMemo(() => ({ addToast, dismissToast }), [addToast, dismissToast]);

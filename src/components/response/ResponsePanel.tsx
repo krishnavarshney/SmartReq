@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
-import { ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex, SendHorizontal } from 'lucide-react';
-import { SingleRequestLog } from '../../types';
+import { BookmarkPlus, ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex, SendHorizontal, Trash2 } from 'lucide-react';
+import { ResponseExample, SingleRequestLog } from '../../types';
 import { EmptyState } from '../ui/EmptyState';
 import { Badge } from '../ui/Badge';
 import { Button, IconButton } from '../ui/Button';
@@ -25,7 +25,6 @@ import { HeadersPanel } from './HeadersPanel';
 import { CookiesPanel } from './CookiesPanel';
 import { TestResultsPanel } from './TestResultsPanel';
 import { WaterfallPanel } from './WaterfallPanel';
-import { findVisualizableData } from './visualizable';
 
 // Heavy, occasionally used views load on first use (chart.js, diff, AI dialog).
 const VisualizationPanel = lazy(() => import('./VisualizationPanel').then((m) => ({ default: m.VisualizationPanel })));
@@ -45,7 +44,6 @@ import {
   detectBody,
   downloadBlob,
   getContentType,
-  hasTiming,
   statusLabel,
   suggestFilename,
 } from './utils';
@@ -56,6 +54,11 @@ interface ResponsePanelProps {
   responseHistory: SingleRequestLog[];
   onGenerateTests: () => void;
   isGeneratingTests: boolean;
+  /** Saved examples of the request this response belongs to (mock server). Omit to hide the menu. */
+  examples?: ResponseExample[];
+  /** Save the shown response as an example. Undefined when the request isn't saved in a collection. */
+  onSaveExample?: () => void;
+  onDeleteExample?: (id: string) => void;
 }
 
 type Format = 'pretty' | 'raw' | 'table' | 'source' | 'preview' | 'image';
@@ -117,7 +120,16 @@ const ToolbarButton: React.FC<{
   </Tooltip>
 );
 
-export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoading, responseHistory, onGenerateTests, isGeneratingTests }) => {
+export const ResponsePanel: React.FC<ResponsePanelProps> = ({
+  currentLog,
+  isLoading,
+  responseHistory,
+  onGenerateTests,
+  isGeneratingTests,
+  examples,
+  onSaveExample,
+  onDeleteExample,
+}) => {
   const { addToast } = useToast();
   const rootRef = useRef<HTMLDivElement>(null);
   const width = useWidth(rootRef);
@@ -189,7 +201,8 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
     return cur;
   }, [tableRoot, dataPath]);
 
-  const visualizable = useMemo(() => kind === 'json' && findVisualizableData(detected.json).length > 0, [kind, detected]);
+  // Always offered for JSON; the panel explains when there's nothing to chart.
+  const visualizable = kind === 'json';
 
   useEffect(() => {
     if (activeTab === 'visualize' && !visualizable) setActiveTab('body');
@@ -277,6 +290,16 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
     [responseHistory, currentLog]
   );
 
+  // Recent sends of this request, oldest first, for the Timeline's response-time chart.
+  const timelineHistory = useMemo(() => {
+    const seen = new Set<number>();
+    return [...responseHistory, ...(currentLog ? [currentLog] : [])]
+      .filter((h) => h?.response && h.response.status > 0 && !seen.has(h.id) && seen.add(h.id))
+      .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+      .slice(-30)
+      .map((h) => ({ id: h.id, timestamp: h.timestamp, duration: h.response.duration, status: h.response.status }));
+  }, [responseHistory, currentLog]);
+
   // ---------------------------------------------------------------------------
   // States without a response
 
@@ -333,7 +356,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
       <Badge tone={tone} className="mr-1.5 !h-6 !px-2 !text-xs" title={receivedAt ? `Received ${receivedAt.toLocaleString()}` : undefined}>
         {statusLabel(response.status, response.statusText)}
       </Badge>
-      <MetricPopover label={`Response time ${formatDuration(response.duration)}. Show timing details`} content={<TimeMetrics timing={response.timing} total={response.duration} />}>
+      <MetricPopover label={`Response time ${formatDuration(response.duration)}. Show timing details`} content={<TimeMetrics timing={response.timing} clientTiming={response.clientTiming} total={response.duration} />}>
         <Timer className="h-3.5 w-3.5" aria-hidden="true" />
         <span className="font-mono text-foreground">{formatDuration(response.duration)}</span>
       </MetricPopover>
@@ -485,6 +508,38 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
       <ToolbarButton label={`Download ${filename}`} onClick={handleDownload}>
         <Download />
       </ToolbarButton>
+      {examples && (
+        <DropdownMenu>
+          <Tooltip content="Examples (served by smartreq mock)">
+            <DropdownMenuTrigger asChild>
+              <IconButton size="sm" aria-label={`Examples${examples.length ? ` (${examples.length})` : ''}`} className="relative [&_svg]:h-3.5 [&_svg]:w-3.5">
+                <BookmarkPlus />
+                {examples.length > 0 && (
+                  <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full bg-primary px-1 text-[10px] leading-3.5 font-semibold text-primary-foreground">
+                    {examples.length}
+                  </span>
+                )}
+              </IconButton>
+            </DropdownMenuTrigger>
+          </Tooltip>
+          <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuLabel>Examples</DropdownMenuLabel>
+            <DropdownMenuItem onClick={onSaveExample} disabled={!onSaveExample || isNetworkError}>
+              <BookmarkPlus /> Save this response as an example
+            </DropdownMenuItem>
+            {!onSaveExample && <p className="px-2 pb-1.5 text-xs text-muted-foreground">Save the request to a collection first.</p>}
+            {examples.length > 0 && <DropdownMenuSeparator />}
+            {examples.map((ex) => (
+              <DropdownMenuItem key={ex.id} onClick={() => onDeleteExample?.(ex.id)} aria-label={`Delete example ${ex.name}`}>
+                <Trash2 />
+                <span className="min-w-0 flex-1 truncate">{ex.name}</span>
+                <span className="font-mono text-meta text-muted-foreground">{ex.status}</span>
+              </DropdownMenuItem>
+            ))}
+            {examples.length > 0 && <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">Click an example to delete it.</p>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 
@@ -606,7 +661,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
             <TabsTrigger value="tests" badge={testsBadge}>
               Tests
             </TabsTrigger>
-            <TabsTrigger value="timeline" title={hasTiming(response.timing) ? undefined : 'Timing breakdown unavailable for this response'}>
+            <TabsTrigger value="timeline">
               Timeline
             </TabsTrigger>
             {visualizable && <TabsTrigger value="visualize">Visualize</TabsTrigger>}
@@ -627,7 +682,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
           <TestResultsPanel results={testResults} onGenerateTests={onGenerateTests} isGeneratingTests={isGeneratingTests} />
         </TabsContent>
         <TabsContent value="timeline" className="min-h-0 flex-1 overflow-auto">
-          <WaterfallPanel timing={response.timing} total={response.duration} />
+          <WaterfallPanel timing={response.timing} clientTiming={response.clientTiming} total={response.duration} history={timelineHistory} currentId={currentLog.id} />
         </TabsContent>
         {visualizable && (
           <TabsContent value="visualize" className="min-h-0 flex-1">

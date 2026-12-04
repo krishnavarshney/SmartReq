@@ -1,0 +1,36 @@
+# Copy to .github/workflows/api-tests.yml in the repository that holds your SmartReq folder.
+# Runs the collections on every push and pull request, checks responses against the OpenAPI
+# contract attached to each collection, and compares with the last good run (the baseline).
+name: API tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Secret variable values aren't committed: pass them in from repository secrets.
+      - name: Run API tests
+        env:
+          apiToken: ${{ secrets.STAGING_API_TOKEN }}
+        run: >
+          npx --yes smartreq-cli run ./api
+          --env staging --var apiToken
+          --baseline ./api/baseline.json
+          --junit reports/api.xml --json reports/api.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-reports
+          path: reports/
+
+# To refresh the baseline after an intended API change, run locally and commit the result:
+#   npx smartreq-cli run ./api --env staging --var apiToken --json ./api/baseline.json

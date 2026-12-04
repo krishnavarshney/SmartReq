@@ -1,11 +1,12 @@
 import SwaggerParser from '@apidevtools/swagger-parser';
+import yaml from 'js-yaml';
 import { v4 as uuidv4 } from 'uuid';
 import { Collection, Folder, RequestItem, RequestNode, HttpMethod, KeyValueItem, ApiRequest } from '../types';
 import { createDefaultRequest } from './collection';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-export type ImportFormat = 'curl' | 'openapi' | 'postman' | 'unknown';
+export type ImportFormat = 'curl' | 'openapi' | 'postman' | 'insomnia' | 'bruno' | 'har' | 'unknown';
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'head'];
 
@@ -22,12 +23,16 @@ export const detectImportFormat = (text: string): ImportFormat => {
       const obj = JSON.parse(t);
       if (obj?.openapi || obj?.swagger) return 'openapi';
       if (obj?.info && Array.isArray(obj?.item)) return 'postman';
+      if ((obj?._type === 'export' && Array.isArray(obj?.resources)) || String(obj?.type ?? '').startsWith('collection.insomnia.rest/')) return 'insomnia';
+      if (obj?.log && Array.isArray(obj.log.entries)) return 'har';
+      if (Array.isArray(obj?.items) && typeof obj?.version === 'string' && ('brunoConfig' in obj || 'environments' in obj || 'root' in obj)) return 'bruno';
     } catch {
       return 'unknown';
     }
     return 'unknown';
   }
   if (/^\s*["']?(openapi|swagger)["']?\s*:/m.test(t)) return 'openapi';
+  if (/^type:\s*["']?collection\.insomnia\.rest\//m.test(t) || /^_type:\s*["']?export["']?\s*$/m.test(t)) return 'insomnia';
   return 'unknown';
 };
 
@@ -45,14 +50,29 @@ const generateValueFromSchema = (schema: any, depth = 0): any => {
       if (schema.format === 'date') return new Date().toISOString().slice(0, 10);
       if (schema.format === 'email') return 'user@example.com';
       if (schema.format === 'uuid') return '00000000-0000-0000-0000-000000000000';
-      return 'string';
+      if (schema.format === 'uri' || schema.format === 'url') return 'https://example.com';
+      {
+        // Respect length limits so generated examples pass the schema they came from.
+        const min = typeof schema.minLength === 'number' ? schema.minLength : 0;
+        const max = typeof schema.maxLength === 'number' ? schema.maxLength : Infinity;
+        return 'string'.padEnd(min, 'x').slice(0, Math.max(min, Math.min(max, 6)));
+      }
     case 'number':
-    case 'integer':
+    case 'integer': {
+      const step = schema.type === 'integer' ? 1 : 0.5;
+      const lo = typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum + step : typeof schema.minimum === 'number' ? schema.minimum + (schema.exclusiveMinimum === true ? step : 0) : undefined;
+      const hi = typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum - step : typeof schema.maximum === 'number' ? schema.maximum - (schema.exclusiveMaximum === true ? step : 0) : undefined;
+      if (lo !== undefined) return lo;
+      if (hi !== undefined && hi < 0) return hi;
       return 0;
+    }
     case 'boolean':
       return false;
-    case 'array':
-      return schema.items ? [generateValueFromSchema(schema.items, depth + 1)] : [];
+    case 'array': {
+      const item = schema.items ? generateValueFromSchema(schema.items, depth + 1) : undefined;
+      const count = Math.max(schema.items ? 1 : 0, typeof schema.minItems === 'number' ? schema.minItems : 0);
+      return Array.from({ length: Math.min(count, typeof schema.maxItems === 'number' ? schema.maxItems : count) }, () => item);
+    }
     case 'object':
     default: {
       if (!schema.properties) return schema.type === 'object' ? {} : '';
@@ -88,6 +108,9 @@ const derefSchema = (api: any, schema: any, depth = 0): any => {
   for (const k of ['allOf', 'oneOf', 'anyOf']) if (Array.isArray(s[k])) out[k] = s[k].map((x: any) => derefSchema(api, x, depth + 1));
   return out;
 };
+
+/** A plausible value for a schema in `api` (its example, default, enum or a placeholder), $refs resolved. */
+export const exampleFromSchema = (api: any, schema: any): any => generateValueFromSchema(derefSchema(api, schema));
 
 const resolveBaseUrl = (api: any, sourceUrl?: string): string => {
   let base = '';
@@ -194,17 +217,21 @@ export const openApiToCollection = (api: any, sourceUrl?: string): Collection =>
   return { id: uuidv4(), type: 'collection', name: api.info?.title || 'Imported API', children: root };
 };
 
-/** Parse OpenAPI text (JSON or YAML) without touching the network. External $refs are not followed. */
+/**
+ * Parse OpenAPI text (JSON or YAML) without touching the network. Internal $refs are kept
+ * as-is (consumers resolve them); external $refs are not followed.
+ *
+ * This deliberately avoids swagger-parser's in-memory resolver: under the browser's URL
+ * polyfill it mis-resolves refs inside keys such as "application/json"
+ * (`Token "application/json#" does not exist`).
+ */
 const bundleText = async (text: string): Promise<any> => {
-  const isJson = text.trim().startsWith('{');
-  const file = isJson ? 'memory://spec.json' : 'memory://spec.yaml';
-  return SwaggerParser.bundle(file, {
-    resolve: {
-      file: false,
-      http: false,
-      memory: { order: 1, canRead: /^memory:/i, read: () => text },
-    } as any,
-  });
+  const trimmed = text.trim();
+  try {
+    return trimmed.startsWith('{') ? JSON.parse(trimmed) : yaml.load(trimmed);
+  } catch (e: any) {
+    throw new Error(`Could not read the document: ${String(e?.reason || e?.message || e).split('\n')[0]}`);
+  }
 };
 
 /**
@@ -212,18 +239,44 @@ const bundleText = async (text: string): Promise<any> => {
  * `source` may be a URL (fetched by the browser, so it must allow CORS), raw JSON / YAML text, or a File.
  */
 export const parseOpenApiSpec = async (source: string | File): Promise<Collection> => {
+  const { spec, source: from } = await loadOpenApiDocument(source);
+  // Keep the document so responses can be checked against it (contract testing).
+  return { ...openApiToCollection(spec, /^https?:/i.test(from ?? '') ? from : undefined), openapi: { spec, ...(from ? { source: from } : {}) } };
+};
+
+/** Parse a spec from a URL, JSON/YAML text or a File into a bundled document (internal $refs kept). */
+export const loadOpenApiDocument = async (source: string | File): Promise<{ spec: Record<string, unknown>; source?: string }> => {
   try {
-    if (source instanceof File) return openApiToCollection(await bundleText(await source.text()));
-    const trimmed = source.trim();
-    if (/^https?:\/\//i.test(trimmed) && !/\s/.test(trimmed)) {
-      return openApiToCollection(await SwaggerParser.bundle(trimmed), trimmed);
+    let spec: any;
+    let from: string | undefined;
+    if (source instanceof File) {
+      spec = await bundleText(await source.text());
+      from = source.name;
+    } else {
+      const trimmed = source.trim();
+      if (/^https?:\/\//i.test(trimmed) && !/\s/.test(trimmed)) {
+        from = trimmed;
+        // swagger-parser also pulls in relative external $refs; if it trips, read the document as-is.
+        spec = await SwaggerParser.bundle(trimmed).catch(async (e) => {
+          const res = await fetch(trimmed).catch(() => {
+            throw e;
+          });
+          if (!res.ok) throw new Error(`The server responded with ${res.status} ${res.statusText}.`);
+          return bundleText(await res.text());
+        });
+      } else spec = await bundleText(trimmed);
     }
-    return openApiToCollection(await bundleText(trimmed));
+    if (!spec || typeof spec !== 'object' || !(spec.openapi || spec.swagger)) throw new Error('This is not an OpenAPI or Swagger document.');
+    if (!spec.paths || typeof spec.paths !== 'object') throw new Error('The document has no paths.');
+    return { spec, source: from };
   } catch (err: any) {
     const msg: string = err?.message || '';
     if (/failed to fetch|networkerror|load failed/i.test(msg)) {
       throw new Error('Could not download the spec. The server may block cross-origin requests (CORS); download the file and upload it instead.');
     }
-    throw new Error(msg.replace(/^Error (parsing|resolving) .*?:\s*/i, '') || 'Failed to parse the OpenAPI/Swagger specification.');
+    throw new Error(
+      msg.replace(/^Error (parsing|resolving) .*?:\s*/i, '').replace(/memory:\/\/spec\.(json|yaml) is not/i, 'This is not') ||
+        'Failed to parse the OpenAPI/Swagger specification.'
+    );
   }
 };

@@ -10,13 +10,15 @@ import { ScriptEditorPanel } from './tabs/ScriptEditorPanel';
 import { BodyBuilderPanel } from './tabs/BodyBuilderPanel';
 import { IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
-import { Code2 } from '../icons';
+import { Code2, Zap } from '../icons';
+import { SegmentedControl } from '../ui/SegmentedControl';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
 const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { PathVariablesPanel } from './tabs/PathVariablesPanel';
 import { extractPathVariableNames, extractVariableNames } from '../../utils/http-data';
 import { getBodyError } from '../../context/TabsContext';
 import { buildFinalRequest } from '../../api';
+import { applyScope, type RequestScope } from '../../utils/collection';
 
 interface RequestComposerProps {
   request: ApiRequest;
@@ -34,6 +36,8 @@ interface RequestComposerProps {
   onTabChange?: (tab: string | null) => void;
   /** Show the "Code" snippet button at the end of the tab strip (default true). */
   showCodeAction?: boolean;
+  /** For a request in a collection: what it inherits. Enables "Inherit from parent" auth. */
+  scope?: RequestScope;
 }
 
 /** Tab values are stable identifiers (other code selects them by name); labels are what's shown. */
@@ -64,6 +68,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   activeTab: requestedTab,
   onTabChange,
   showCodeAction = true,
+  scope,
 }) => {
   const [activeTab, setActiveTab] = useState('Params');
   const [isCodeModalOpen, setIsCodeModalOpen] = useState(false);
@@ -73,10 +78,14 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
     [request.url]
   );
 
-  const tabs = useMemo(
-    () => ['Params', ...(hasPathTab ? ['Path Variables'] : []), 'Authorization', 'Headers', 'Body', 'Body Builder', 'Pre-request Script', 'Tests', 'Settings'],
-    [hasPathTab]
-  );
+  const protocol = request.protocol ?? 'http';
+  const tabs = useMemo(() => {
+    const path = hasPathTab ? ['Path Variables'] : [];
+    // Tests, the body builder and HTTP settings don't apply to a stream; WebSocket handshakes have no body.
+    if (protocol === 'ws') return ['Params', ...path, 'Authorization', 'Headers', 'Pre-request Script'];
+    if (protocol === 'sse') return ['Params', ...path, 'Authorization', 'Headers', 'Body', 'Pre-request Script'];
+    return ['Params', ...path, 'Authorization', 'Headers', 'Body', 'Body Builder', 'Pre-request Script', 'Tests', 'Settings'];
+  }, [hasPathTab, protocol]);
 
   // Honour an externally requested tab once, then hand control back.
   useEffect(() => {
@@ -99,11 +108,11 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
 
   const autoHeaders = useMemo(() => {
     try {
-      return buildFinalRequest(request, data?.[0] ?? {}, globals, { runScripts: false }).headers.filter((h) => h.id < 0);
+      return buildFinalRequest(scope ? applyScope(request, scope) : request, data?.[0] ?? {}, globals, { runScripts: false }).headers.filter((h) => h.id < 0);
     } catch {
       return [];
     }
-  }, [request, data, globals]);
+  }, [request, data, globals, scope]);
 
   const update = useCallback((patch: Partial<ApiRequest>) => onRequestChange({ ...request, ...patch }), [onRequestChange, request]);
   const noop = useCallback(() => {}, []);
@@ -117,7 +126,8 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
       case 'Headers':
         return request.headers.filter((h) => h.enabled && h.key).length;
       case 'Authorization':
-        return request.auth.type !== 'none' ? <Dot /> : undefined;
+        // A dot means credentials are sent, including inherited ones.
+        return (request.auth.type === 'inherit' ? scope?.auth : request.auth.type !== 'none') ? <Dot /> : undefined;
       case 'Body':
         if (bodyError) return <Dot tone="destructive" />;
         return request.body.type !== 'none' ? <Dot /> : undefined;
@@ -157,6 +167,33 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
           )}
         </div>
 
+        {protocol !== 'http' && (
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <Zap className="h-3.5 w-3.5 shrink-0 text-info" aria-hidden="true" />
+            {protocol === 'ws' ? (
+              <span className="min-w-0 flex-1">
+                <span className="font-medium text-foreground">WebSocket.</span> Browsers don't send custom headers on the handshake, so use a query parameter (Auth › API key › Query) or your first message for credentials. A{' '}
+                <code className="font-mono text-foreground">Sec-WebSocket-Protocol</code> header is sent as the subprotocol list.
+              </span>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium text-foreground">Server-Sent Events</span> over fetch, so headers, auth and a body are sent. Streaming AI APIs usually want POST.
+                </span>
+                <SegmentedControl
+                  size="sm"
+                  aria-label="SSE method"
+                  value={request.method === 'POST' ? 'POST' : 'GET'}
+                  onChange={(m) => update({ method: m as ApiRequest['method'] })}
+                  options={[
+                    { value: 'GET', label: 'GET' },
+                    { value: 'POST', label: 'POST' },
+                  ]}
+                />
+              </>
+            )}
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-auto">
           <TabsContent value="Params">
             <QueryParamsPanel params={request.queryParams} onParamsChange={(queryParams) => update({ queryParams })} variables={variables} />
@@ -173,7 +210,12 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
             </TabsContent>
           )}
           <TabsContent value="Authorization">
-            <AuthorizationPanel auth={request.auth} onAuthChange={(auth) => update({ auth })} variables={variables} />
+            <AuthorizationPanel
+              auth={request.auth}
+              onAuthChange={(auth) => update({ auth })}
+              variables={variables}
+              inherited={scope ? { auth: scope.auth, from: scope.authFrom } : undefined}
+            />
           </TabsContent>
           <TabsContent value="Headers">
             <HeadersPanel
@@ -186,10 +228,15 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
             />
           </TabsContent>
           <TabsContent value="Body">
-            <BodyBuilder body={request.body} onBodyChange={(body) => update({ body })} onValidationChange={noop} method={request.method} variables={variables} />
+            <BodyBuilder
+              body={request.body}
+              // GraphQL goes over POST; a GET body would be dropped by the browser.
+              onBodyChange={(body) =>
+                update(body.type === 'graphql' && request.body.type !== 'graphql' && (request.method === 'GET' || request.method === 'HEAD') && request.protocol !== 'sse' ? { body, method: 'POST' } : { body })
+              } onValidationChange={noop} method={request.method} variables={variables} request={scope ? applyScope(request, scope) : request} />
           </TabsContent>
           <TabsContent value="Body Builder">
-            <BodyBuilderPanel request={request} onRequestChange={onRequestChange} onGenerateBulkData={onGenerateBulkData} />
+            <BodyBuilderPanel request={request} onRequestChange={onRequestChange} onGenerateBulkData={onGenerateBulkData} scope={scope} />
           </TabsContent>
           <TabsContent value="Pre-request Script">
             <ScriptEditorPanel script={request.preRequestScript || ''} onScriptChange={(preRequestScript) => update({ preRequestScript })} type="pre-request" />
