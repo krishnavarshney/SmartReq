@@ -96,6 +96,7 @@ const requestOut = (item: RequestItem) => {
   return {
     id: item.id,
     name: item.name,
+    ...(r.protocol && r.protocol !== 'http' ? { protocol: r.protocol } : {}),
     method: r.method,
     url: r.url,
     params: kvOut(r.queryParams),
@@ -112,12 +113,27 @@ const requestOut = (item: RequestItem) => {
     settings: r.settings,
     ...(r.bodyBuilderVariables && Object.keys(r.bodyBuilderVariables).length ? { bodyBuilderVariables: r.bodyBuilderVariables } : {}),
     ...(r.dependencyRules?.length ? { dependencyRules: r.dependencyRules } : {}),
+    ...(item.examples?.length ? { examples: item.examples.map((e) => ({ id: e.id, name: e.name, status: e.status, headers: e.headers, body: e.body })) } : {}),
   };
 };
+
+const examplesIn = (raw: unknown) =>
+  Array.isArray(raw)
+    ? raw
+        .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object')
+        .map((e) => ({
+          id: String(e.id ?? cryptoId()),
+          name: String(e.name ?? 'Example'),
+          status: Number(e.status) || 200,
+          headers: e.headers && typeof e.headers === 'object' ? (Object.fromEntries(Object.entries(e.headers).map(([k, v]) => [k, String(v)])) as Record<string, string>) : {},
+          body: typeof e.body === 'string' ? e.body : e.body === undefined ? '' : JSON.stringify(e.body, null, 2),
+        }))
+    : [];
 
 const requestIn = (raw: Record<string, unknown>): RequestItem => {
   const body = (raw.body as ApiRequest['body']) ?? { type: 'none' };
   const request: ApiRequest = {
+    ...(raw.protocol === 'ws' || raw.protocol === 'sse' ? { protocol: raw.protocol } : {}),
     method: (raw.method as ApiRequest['method']) ?? 'GET',
     url: typeof raw.url === 'string' ? raw.url : '',
     queryParams: kvIn(raw.params),
@@ -131,7 +147,8 @@ const requestIn = (raw: Record<string, unknown>): RequestItem => {
     ...(raw.bodyBuilderVariables ? { bodyBuilderVariables: raw.bodyBuilderVariables as Record<string, string[]> } : {}),
     ...(raw.dependencyRules ? { dependencyRules: raw.dependencyRules as ApiRequest['dependencyRules'] } : {}),
   } as ApiRequest;
-  return { id: String(raw.id ?? cryptoId()), type: 'request', name: String(raw.name ?? 'Untitled request'), request, responses: [] };
+  const examples = examplesIn(raw.examples);
+  return { id: String(raw.id ?? cryptoId()), type: 'request', name: String(raw.name ?? 'Untitled request'), request, responses: [], ...(examples.length ? { examples } : {}) };
 };
 
 const cryptoId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);

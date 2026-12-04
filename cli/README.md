@@ -134,6 +134,20 @@ One Node process comfortably drives a few hundred to a few thousand requests per
 
 Put that on a schedule and you have a monitor. [`examples/github-actions/api-monitor.yml`](../examples/github-actions/api-monitor.yml) checks production every 15 minutes and alerts a chat channel. [`api-tests.yml`](../examples/github-actions/api-tests.yml) runs on every push with a baseline. A browser tab can't run on a schedule, which is why monitors live here and not in the app.
 
+## Mock server
+
+```sh
+smartreq mock ./api --port 4010          # a workspace folder
+smartreq mock ./openapi.yaml             # or just a spec
+```
+
+It serves, for each route:
+
+1. **Saved examples.** In the app, send a request that's saved in a collection, then use **Examples › Save this response as an example** in the response bar. Examples are stored in the request's file, so they're versioned in Git with everything else.
+2. **Responses from OpenAPI specs** attached to collections, or passed with `--spec`. Each one uses the spec's example, or a value generated from the schema that respects its bounds and formats.
+
+Literal path segments beat parameters (`/users/me` before `/users/{id}`), and examples beat spec responses. A client can pick a response with `Prefer: code=404`, `Prefer: example=Not found` or `?__example=Not found`; otherwise the first 2xx is sent. Every response has permissive CORS headers and an `x-smartreq-mock` header naming its source. Unknown routes get a 404 that lists the available ones. `--delay <ms>` simulates a slow network. It listens on 127.0.0.1 unless you pass `--host 0.0.0.0`.
+
 ## GitHub Actions
 
 ```yaml

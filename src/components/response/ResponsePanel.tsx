@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
-import { ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex, SendHorizontal } from 'lucide-react';
-import { SingleRequestLog } from '../../types';
+import { BookmarkPlus, ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex, SendHorizontal, Trash2 } from 'lucide-react';
+import { ResponseExample, SingleRequestLog } from '../../types';
 import { EmptyState } from '../ui/EmptyState';
 import { Badge } from '../ui/Badge';
 import { Button, IconButton } from '../ui/Button';
@@ -56,6 +56,11 @@ interface ResponsePanelProps {
   responseHistory: SingleRequestLog[];
   onGenerateTests: () => void;
   isGeneratingTests: boolean;
+  /** Saved examples of the request this response belongs to (mock server). Omit to hide the menu. */
+  examples?: ResponseExample[];
+  /** Save the shown response as an example. Undefined when the request isn't saved in a collection. */
+  onSaveExample?: () => void;
+  onDeleteExample?: (id: string) => void;
 }
 
 type Format = 'pretty' | 'raw' | 'table' | 'source' | 'preview' | 'image';
@@ -117,7 +122,16 @@ const ToolbarButton: React.FC<{
   </Tooltip>
 );
 
-export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoading, responseHistory, onGenerateTests, isGeneratingTests }) => {
+export const ResponsePanel: React.FC<ResponsePanelProps> = ({
+  currentLog,
+  isLoading,
+  responseHistory,
+  onGenerateTests,
+  isGeneratingTests,
+  examples,
+  onSaveExample,
+  onDeleteExample,
+}) => {
   const { addToast } = useToast();
   const rootRef = useRef<HTMLDivElement>(null);
   const width = useWidth(rootRef);
@@ -485,6 +499,38 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({ currentLog, isLoad
       <ToolbarButton label={`Download ${filename}`} onClick={handleDownload}>
         <Download />
       </ToolbarButton>
+      {examples && (
+        <DropdownMenu>
+          <Tooltip content="Examples (served by smartreq mock)">
+            <DropdownMenuTrigger asChild>
+              <IconButton size="sm" aria-label={`Examples${examples.length ? ` (${examples.length})` : ''}`} className="relative [&_svg]:h-3.5 [&_svg]:w-3.5">
+                <BookmarkPlus />
+                {examples.length > 0 && (
+                  <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full bg-primary px-1 text-[10px] leading-3.5 font-semibold text-primary-foreground">
+                    {examples.length}
+                  </span>
+                )}
+              </IconButton>
+            </DropdownMenuTrigger>
+          </Tooltip>
+          <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuLabel>Examples</DropdownMenuLabel>
+            <DropdownMenuItem onClick={onSaveExample} disabled={!onSaveExample || isNetworkError}>
+              <BookmarkPlus /> Save this response as an example
+            </DropdownMenuItem>
+            {!onSaveExample && <p className="px-2 pb-1.5 text-xs text-muted-foreground">Save the request to a collection first.</p>}
+            {examples.length > 0 && <DropdownMenuSeparator />}
+            {examples.map((ex) => (
+              <DropdownMenuItem key={ex.id} onClick={() => onDeleteExample?.(ex.id)} aria-label={`Delete example ${ex.name}`}>
+                <Trash2 />
+                <span className="min-w-0 flex-1 truncate">{ex.name}</span>
+                <span className="font-mono text-meta text-muted-foreground">{ex.status}</span>
+              </DropdownMenuItem>
+            ))}
+            {examples.length > 0 && <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">Click an example to delete it.</p>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 

@@ -64,7 +64,12 @@ export interface DependencyRule {
   template: string;
 }
 
+/** http (default); ws = WebSocket; sse = Server-Sent Events (GET, streamed). */
+export type RequestProtocol = 'http' | 'ws' | 'sse';
+
 export interface ApiRequest {
+  /** Omitted for plain HTTP. */
+  protocol?: RequestProtocol;
   method: HttpMethod;
   url: string;
   queryParams: KeyValueItem[];
@@ -239,12 +244,24 @@ export interface DiscoverySession {
 
 // New Types for Collections & Workspaces
 
+/** A saved response, served by `smartreq mock` and kept in the request's file. */
+export interface ResponseExample {
+  id: string;
+  name: string;
+  status: number;
+  /** Response headers worth replaying (content-type and the like). */
+  headers: Record<string, string>;
+  body: string;
+}
+
 export interface RequestItem {
   id: string;
   type: 'request';
   name: string;
   request: ApiRequest;
   responses: SingleRequestLog[];
+  /** Saved example responses (Git-tracked; used by the mock server). */
+  examples?: ResponseExample[];
 }
 
 export interface Folder {

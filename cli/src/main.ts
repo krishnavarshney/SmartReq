@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { RequestNode } from '../../src/types';
@@ -11,6 +11,7 @@ import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit,
 import { applyBaseline, compareWithBaseline, loadBaseline, type BaselineReport } from './baseline';
 import { evaluateThreshold, parseDuration, parseThreshold, runLoad, type LoadStats, type Threshold } from './loadtest';
 import { ciRunUrl, sendNotification, type Notification } from './notify';
+import { routesFromExamples, routesFromSpec, startMock, type Route } from './mock';
 
 declare const __SMARTREQ_VERSION__: string;
 const VERSION = typeof __SMARTREQ_VERSION__ === 'string' ? __SMARTREQ_VERSION__ : 'dev';
@@ -20,6 +21,8 @@ export interface Io {
   err: (line: string) => void;
   color: boolean;
   env: NodeJS.ProcessEnv;
+  /** Stops long-running commands (mock) in tests. */
+  signal?: AbortSignal;
 }
 
 const HELP = `SmartReq CLI ${VERSION}: run SmartReq collections, flows and data-driven tests from a terminal or CI.
@@ -30,6 +33,7 @@ Usage
   smartreq flow  <folder> [flow name...] [options]   Run flows, passing values from step to step
   smartreq load  <folder> <selector> --rate <n/s> --duration <time>
                                                      Load test at a sustained arrival rate
+  smartreq mock  <folder|spec> [--port 4010]         Serve saved examples and OpenAPI responses as a local API
   smartreq list  <folder>                            Show the collections, flows and environments in a folder
 
 <folder> is a workspace saved with "Save to a folder (Git)" in the app (it has a smartreq.json).
@@ -72,6 +76,13 @@ Load testing (smartreq load)
       --tests               Run test scripts and count failed tests as errors (off by default)
   With --data, rows are used in turn; several selected requests are sent round-robin.
 
+Mock server (smartreq mock)
+  -p, --port <n>            Port (default 4010)
+      --host <addr>         Interface to listen on (default 127.0.0.1; 0.0.0.0 to expose it)
+      --spec <file|url>     Also serve this OpenAPI document (a folder's attached specs are served too)
+      --delay <ms>          Delay every response
+  Pick a response per request with "Prefer: code=404", "Prefer: example=<name>" or ?__example=<name>.
+
 Exit codes: 0 all passed, 1 something failed, 2 bad arguments or an unreadable workspace.
 A request fails on a network error or pre-request script error. Without tests it also fails on a
 4xx/5xx status; with tests, the tests decide (so "expect 404" cases can pass).`;
@@ -98,6 +109,9 @@ const OPTIONS = {
   'max-inflight': { type: 'string' },
   threshold: { type: 'string', short: 't', multiple: true },
   tests: { type: 'boolean' },
+  port: { type: 'string', short: 'p' },
+  host: { type: 'string' },
+  spec: { type: 'string' },
   quiet: { type: 'boolean', short: 'q' },
   'no-color': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
@@ -198,6 +212,50 @@ const notify = async (url: string, when: string, n: Notification, io: Io, c: Col
   if (problem) io.err(c.yellow(`! Notification not sent: ${problem}.`));
 };
 
+/** Start the mock server and keep it running until SIGINT/SIGTERM (or `io.signal` aborts, in tests). */
+const runMock = async (target: string, o: { port?: string; host?: string; spec?: string; delay?: string }, io: Io, c: Colors): Promise<number> => {
+  const routes: Route[] = [];
+  let label = target;
+  const isDir = await stat(target).then((s) => s.isDirectory(), () => false);
+  if (isDir) {
+    const { workspace, warnings } = await loadWorkspace(target);
+    warnings.forEach((w) => io.err(c.yellow(`! Skipped ${w}`)));
+    routes.push(...routesFromExamples(workspace));
+    for (const col of workspace.collections) if (col.openapi) routes.push(...routesFromSpec(col.openapi.spec, col.name));
+    label = workspace.name;
+  } else {
+    routes.push(...routesFromSpec(await loadContract(target), 'spec'));
+  }
+  if (o.spec) routes.push(...routesFromSpec(await loadContract(o.spec), 'spec'));
+  if (!routes.length) {
+    throw new UsageError(
+      isDir
+        ? `${target} has nothing to mock. Save a response as an example (the bookmark button in the response bar), or attach an OpenAPI spec to a collection.`
+        : `${target} has no operations to mock.`
+    );
+  }
+  const port = int(o.port, 'port', 0) ?? 4010;
+  const host = o.host ?? '127.0.0.1';
+  let server;
+  try {
+    server = await startMock(routes, { port, host, delayMs: int(o.delay, 'delay', 0), log: (l) => io.out(c.dim(`${new Date().toISOString().slice(11, 19)} `) + l) });
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    throw new UsageError(code === 'EADDRINUSE' ? `Port ${port} is in use. Pick another with --port.` : `Couldn't start the mock server: ${(e as Error).message}`);
+  }
+  const addr = server.address();
+  const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+  io.out(`${c.bold('Mocking')} ${label} on ${c.cyan(`http://${host === '0.0.0.0' ? 'localhost' : host}:${actualPort}`)} ${c.dim('(Ctrl+C to stop)')}`);
+  for (const r of routes) io.out(`  ${c.dim(r.method.padEnd(7))}${r.path} ${c.dim(`→ ${r.responses.map((x) => x.status).join(', ')}  ${r.origin}`)}`);
+  await new Promise<void>((done) => {
+    const stop = () => server.close(() => done());
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    io.signal?.addEventListener('abort', stop, { once: true });
+  });
+  return 0;
+};
+
 export const main = async (argv: string[], io: Io): Promise<number> => {
   let parsed;
   try {
@@ -220,13 +278,14 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
   const c = makeColors(color);
 
   try {
-    if (!['run', 'bulk', 'flow', 'load', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow, load or list.`);
+    if (!['run', 'bulk', 'flow', 'load', 'mock', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow, load, mock or list.`);
     const notifyOn = o['notify-on'] ?? 'failure';
     if (!['failure', 'always'].includes(notifyOn)) throw new UsageError('--notify-on must be failure or always.');
     if (o.notify && !/^https?:\/\//i.test(o.notify)) throw new UsageError('--notify must be an http(s) webhook URL.');
     if (command === 'load' && (o.baseline || o.bail)) throw new UsageError('--baseline and --bail are for run, bulk and flow.');
     if (!folder) throw new UsageError(`"smartreq ${command}" needs the workspace folder, e.g. smartreq ${command} ./api-tests`);
 
+    if (command === 'mock') return await runMock(folder, o, io, c);
     const loaded = await loadWorkspace(folder);
     const ws = loaded.workspace;
     for (const w of loaded.warnings) io.err(c.yellow(`! Skipped ${w}`));

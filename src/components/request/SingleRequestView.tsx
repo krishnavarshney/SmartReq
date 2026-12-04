@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useMemo, useCallback, useState } from 'react';
+import { v4 as uuidv4 } from 'uuid';
 import { ButtonGroup } from '../ui/ButtonGroup';
 import { ApiRequest, SingleRequestLog } from '../../types';
 import { RequestTabs } from './RequestTabs';
@@ -50,7 +51,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 }) => {
   const { layout, isMobile } = useApp();
   const { activeTab, activeRequest, updateTab, isBodyInvalid } = useTabs();
-  const { globals, findNode, activeEnvironmentId, environments } = useWorkspace();
+  const { globals, findNode, updateNode, activeEnvironmentId, environments } = useWorkspace();
   const { logs } = useLog();
   const { addToast } = useToast();
   const [isCodeOpen, setIsCodeOpen] = useState(false);
@@ -79,6 +80,38 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
     const node = findNode(activeTab.originalRequestId);
     return node?.type === 'request' ? node.responses || [] : [];
   }, [findNode, activeTab?.originalRequestId, activeLogForResponsePanel]);
+
+  // Examples belong to the saved request (not the tab's copy), so a later save of the tab can't drop them.
+  const savedNode = activeTab?.originalRequestId ? findNode(activeTab.originalRequestId) : undefined;
+  const examples = savedNode?.type === 'request' ? (savedNode.examples ?? []) : [];
+
+  const handleSaveExample = useCallback(() => {
+    const response = activeTab?.latestResponse;
+    const id = activeTab?.originalRequestId;
+    if (!response || !id) return;
+    const headers: Record<string, string> = {};
+    for (const [k, v] of Object.entries(response.headers || {})) {
+      if (/^(content-type|location|cache-control|etag|link|x-total-count|retry-after)$/i.test(k)) headers[k.toLowerCase()] = v;
+    }
+    const body = typeof response.body === 'string' ? response.body : response.body == null ? '' : JSON.stringify(response.body, null, 2);
+    const base = `${response.status} ${response.statusText || ''}`.trim();
+    const taken = new Set(examples.map((e) => e.name));
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
+    const example = { id: uuidv4(), name, status: response.status, headers, body };
+    updateNode(id, (node) => (node.type === 'request' ? { ...node, examples: [...(node.examples ?? []), example] } : node));
+    addToast(`Saved example “${name}”. smartreq mock serves it for this request.`, 'success');
+  }, [activeTab, examples, updateNode, addToast]);
+
+  const handleDeleteExample = useCallback(
+    (exampleId: string) => {
+      const id = activeTab?.originalRequestId;
+      if (!id) return;
+      updateNode(id, (node) => (node.type === 'request' ? { ...node, examples: (node.examples ?? []).filter((e) => e.id !== exampleId) } : node));
+      addToast('Example deleted', 'info');
+    },
+    [activeTab, updateNode, addToast]
+  );
 
   const handlePasteCurl = useCallback(
     async (command: string) => {
@@ -169,6 +202,9 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   responseHistory={responseHistory}
                   onGenerateTests={onGenerateTests}
                   isGeneratingTests={isGeneratingTests}
+                  examples={examples}
+                  onSaveExample={activeTab.originalRequestId ? handleSaveExample : undefined}
+                  onDeleteExample={handleDeleteExample}
                 />
               </section>
             }

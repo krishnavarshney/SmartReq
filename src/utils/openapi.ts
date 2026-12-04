@@ -46,14 +46,29 @@ const generateValueFromSchema = (schema: any, depth = 0): any => {
       if (schema.format === 'date') return new Date().toISOString().slice(0, 10);
       if (schema.format === 'email') return 'user@example.com';
       if (schema.format === 'uuid') return '00000000-0000-0000-0000-000000000000';
-      return 'string';
+      if (schema.format === 'uri' || schema.format === 'url') return 'https://example.com';
+      {
+        // Respect length limits so generated examples pass the schema they came from.
+        const min = typeof schema.minLength === 'number' ? schema.minLength : 0;
+        const max = typeof schema.maxLength === 'number' ? schema.maxLength : Infinity;
+        return 'string'.padEnd(min, 'x').slice(0, Math.max(min, Math.min(max, 6)));
+      }
     case 'number':
-    case 'integer':
+    case 'integer': {
+      const step = schema.type === 'integer' ? 1 : 0.5;
+      const lo = typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum + step : typeof schema.minimum === 'number' ? schema.minimum + (schema.exclusiveMinimum === true ? step : 0) : undefined;
+      const hi = typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum - step : typeof schema.maximum === 'number' ? schema.maximum - (schema.exclusiveMaximum === true ? step : 0) : undefined;
+      if (lo !== undefined) return lo;
+      if (hi !== undefined && hi < 0) return hi;
       return 0;
+    }
     case 'boolean':
       return false;
-    case 'array':
-      return schema.items ? [generateValueFromSchema(schema.items, depth + 1)] : [];
+    case 'array': {
+      const item = schema.items ? generateValueFromSchema(schema.items, depth + 1) : undefined;
+      const count = Math.max(schema.items ? 1 : 0, typeof schema.minItems === 'number' ? schema.minItems : 0);
+      return Array.from({ length: Math.min(count, typeof schema.maxItems === 'number' ? schema.maxItems : count) }, () => item);
+    }
     case 'object':
     default: {
       if (!schema.properties) return schema.type === 'object' ? {} : '';
@@ -89,6 +104,9 @@ const derefSchema = (api: any, schema: any, depth = 0): any => {
   for (const k of ['allOf', 'oneOf', 'anyOf']) if (Array.isArray(s[k])) out[k] = s[k].map((x: any) => derefSchema(api, x, depth + 1));
   return out;
 };
+
+/** A plausible value for a schema in `api` (its example, default, enum or a placeholder), $refs resolved. */
+export const exampleFromSchema = (api: any, schema: any): any => generateValueFromSchema(derefSchema(api, schema));
 
 const resolveBaseUrl = (api: any, sourceUrl?: string): string => {
   let base = '';

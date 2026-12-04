@@ -167,6 +167,24 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
         opts.onResult?.(skipped);
         continue;
       }
+      if (sel.item.request.protocol && sel.item.request.protocol !== 'http') {
+        const skipped: CaseResult = {
+          suite,
+          name: sel.path.slice(1).join(' / '),
+          method: sel.item.request.protocol.toUpperCase(),
+          url: sel.item.request.url,
+          status: 0,
+          statusText: '',
+          durationMs: 0,
+          outcome: 'skipped',
+          message: `${sel.item.request.protocol === 'ws' ? 'WebSocket' : 'Server-Sent Events'} requests aren't run by the CLI`,
+          tests: [],
+          warnings: [],
+        };
+        results[rowIndex].push(skipped);
+        opts.onResult?.(skipped);
+        continue;
+      }
       if (i > 0 && opts.delayMs) await sleep(opts.delayMs);
       const data = { ...(row ?? {}), ...runtime };
       const { final, response, tests, setVariables } = await sendOne(
