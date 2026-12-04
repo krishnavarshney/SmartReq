@@ -24,7 +24,8 @@ import { useToast } from './context/ToastContext';
 import { Header, MODES, MOD_KEY } from './components/Header';
 import { BulkWorkspace } from './components/bulk/BulkWorkspace';
 import { Sidebar } from './components/sidebar/Sidebar';
-import { buildFinalRequest, realApiCall } from './api';
+import { buildFinalRequest } from './api';
+import { getAgentSettings, sendRequest, shouldWarnFallback } from './agent/client';
 import { connectRealtime, disconnectRealtime, getRealtimeSession, pruneRealtime } from './api/realtime';
 import { SaveRequestModal } from './components/modals/SaveRequestModal';
 import { useUrlSync } from './hooks/useUrlSync';
@@ -148,7 +149,11 @@ const AppContent: React.FC = () => {
     ): Promise<{ request: FinalApiRequest; response: ApiResponse }> => {
       const { request: withScope, variables } = scoped(requestToSend, sourceRequestId);
       const finalRequest = buildFinalRequest(withScope, dataForRow, variables);
-      let response = await realApiCall(finalRequest, { signal });
+      const sent = await sendRequest(finalRequest, { signal });
+      let response = sent.response;
+      if (sent.fellBack && shouldWarnFallback()) {
+        addToast(`Couldn't reach the SmartReq agent at ${getAgentSettings().url}, so requests are going directly from the browser. Check that it is running.`, 'info', 8000);
+      }
 
       if (requestToSend.testScript) {
         const scriptEnv = variables.reduce(
@@ -186,7 +191,7 @@ const AppContent: React.FC = () => {
       // Everything returned ends up in history, tabs or bulk results: mask vault values first.
       return redactVault({ request: finalRequest, response });
     },
-    [scoped]
+    [scoped, addToast]
   );
 
   const sendControllerRef = useRef<AbortController | null>(null);

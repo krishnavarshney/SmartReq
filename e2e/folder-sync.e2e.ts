@@ -1,4 +1,4 @@
-import { test, expect, seed, request, openApp } from './fixtures';
+import { test, expect, seed, request, openApp, MOCK } from './fixtures';
 import type { Page } from '@playwright/test';
 
 /**
@@ -46,7 +46,7 @@ const writeFake = (page: Page, path: string, content: string) =>
 const workspace = {
   id: 'ws',
   name: 'Team',
-  collections: [{ id: 'c1', type: 'collection', name: 'Users API', children: [{ id: 'r1', type: 'request', name: 'Get user', request: request('http://localhost:4010/users/1'), responses: [] }] }],
+  collections: [{ id: 'c1', type: 'collection', name: 'Users API', children: [{ id: 'r1', type: 'request', name: 'Get user', request: request(`${MOCK}/users/1`), responses: [] }] }],
   environments: [{ id: 'e1', name: 'Staging', variables: [{ id: 1, key: 'apiToken', value: 's3cr3t', enabled: true }] }],
   globals: [],
   activeEnvironmentId: null,
@@ -95,7 +95,7 @@ test('changes made outside SmartReq (git pull) load when the tab regains focus',
   await writeFake(
     page,
     'collections/users-api/added-by-teammate.request.json',
-    JSON.stringify({ id: 'r2', name: 'Added by teammate', method: 'GET', url: 'http://localhost:4010/users/2' })
+    JSON.stringify({ id: 'r2', name: 'Added by teammate', method: 'GET', url: `${MOCK}/users/2` })
   );
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByRole('treeitem', { name: /Added by teammate/ })).toBeVisible();

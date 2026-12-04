@@ -6,6 +6,9 @@ import { Button } from '../ui/Button';
 import { getMethodClass } from '../../utils/http-ui';
 import { formatDuration } from '../../utils/formatters';
 import { useToast } from '../../context/ToastContext';
+import { useApp } from '../../context/AppContext';
+import { useAgentSettings } from '../../hooks/useAgentSettings';
+import { AGENT_COMMAND } from '../../agent/protocol';
 
 interface ResponseErrorViewProps {
     response: ApiResponse;
@@ -22,6 +25,11 @@ const getMessage = (body: unknown): string => {
     return 'The request did not complete.';
 };
 
+const getField = (body: unknown, key: 'error' | 'hint'): string => {
+    const v = body && typeof body === 'object' ? (body as Record<string, unknown>)[key] : undefined;
+    return typeof v === 'string' ? v : '';
+};
+
 const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <code className="rounded bg-muted px-1 font-mono text-xs text-foreground">{children}</code>
 );
@@ -29,6 +37,9 @@ const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 /** Shown when the request never produced an HTTP response (status 0). */
 export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, request }) => {
     const { addToast } = useToast();
+    const { setIsSettingsOpen } = useApp();
+    const agent = useAgentSettings();
+    const viaAgent = response.via === 'agent';
     const message = getMessage(response.body);
     const statusText = (response.statusText || '').toLowerCase();
     const isTimeout = statusText.includes('timeout') || /timed? ?out/i.test(message);
@@ -48,6 +59,7 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
     let title = 'Could not get a response';
     let lead = "The browser couldn't complete this request, and for security reasons it doesn't say exactly why. The most common causes:";
     const hints: React.ReactNode[] = [];
+    let agentTip = false;
 
     if (isTimeout) {
         Icon = Clock;
@@ -59,6 +71,12 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
         Icon = Ban;
         title = 'Request cancelled';
         lead = 'The request was stopped before a response arrived.';
+    } else if (viaAgent) {
+        title = getField(response.body, 'error') || 'The agent could not complete this request';
+        lead = 'This request went through the SmartReq agent on your computer.';
+        const hint = getField(response.body, 'hint');
+        if (hint) hints.push(<>{hint}</>);
+        hints.push(<>The terminal running the agent logs each request it sends or refuses.</>);
     } else if (invalidUrl) {
         title = 'Invalid URL';
         lead = 'The URL could not be parsed. Make sure it starts with http:// or https:// and that all variables resolve.';
@@ -97,6 +115,9 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
             );
         }
         hints.push(<>The browser console (DevTools) shows the exact reason the request was blocked.</>);
+        if (!agent.enabled && target && (target.protocol === 'http:' || target.protocol === 'https:')) {
+            agentTip = true;
+        }
     }
 
     const copyDetails = () => {
@@ -144,6 +165,16 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
                             </li>
                         ))}
                     </ul>
+                )}
+
+                {agentTip && (
+                    <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-body leading-relaxed text-muted-foreground" data-testid="agent-tip">
+                        <span className="font-medium text-foreground">Blocked by CORS?</span> Run <Code>{AGENT_COMMAND}</Code> in a terminal and turn it on in{' '}
+                        <button type="button" className="rounded text-primary hover:underline focus-ring" onClick={() => setIsSettingsOpen(true)}>
+                            Settings › Agent
+                        </button>
+                        . Requests then go from your computer instead of the browser, so CORS, forbidden headers and self-signed certificates stop being a problem.
+                    </div>
                 )}
 
                 <div className="flex flex-wrap gap-2">

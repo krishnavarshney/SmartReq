@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const APP_PORT = 5175;
-const MOCK_PORT = 4010;
+// Override to run several suites side by side: E2E_APP_PORT=5341 E2E_MOCK_PORT=4341 npx playwright test
+const APP_PORT = Number(process.env.E2E_APP_PORT || 5175);
+const MOCK_PORT = Number(process.env.E2E_MOCK_PORT || 4010);
 
 /**
  * End-to-end suite: runs the real app (production build via `vite preview`) against

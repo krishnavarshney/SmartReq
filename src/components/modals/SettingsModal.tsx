@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderSyncPanel } from '../FolderSyncPanel';
+import { AgentSettingsPanel } from '../AgentSettingsPanel';
 import { estimateUsage } from '../../storage/db';
 import { HISTORY_LIMIT } from '../../context/LogContext';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '../shadcn/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../shadcn/input-group';
-import { Monitor, Moon, Sun, Eye, EyeOff, KeyRound, Palette, Database, Keyboard, Info, Upload } from 'lucide-react';
+import { Monitor, Moon, Sun, Eye, EyeOff, KeyRound, Palette, Database, Keyboard, Info, Upload, Plug } from 'lucide-react';
 import { Download, Trash2, ExternalLink, LayoutHorizontal, LayoutVertical } from '../icons';
 import { Button } from '../ui/Button';
 import { Modal, ConfirmDialog } from '../ui/Modal';
@@ -144,6 +145,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
 
   const nav = [
     { value: 'general', label: 'General', icon: <Palette /> },
+    { value: 'agent', label: 'Agent', icon: <Plug /> },
     { value: 'ai', label: 'AI', icon: <KeyRound /> },
     { value: 'data', label: 'Data', icon: <Database /> },
     { value: 'shortcuts', label: 'Shortcuts', icon: <Keyboard /> },
@@ -189,6 +191,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
                   ]}
                 />
               </Section>
+            </TabsContent>
+
+            <TabsContent value="agent" className="">
+              <AgentSettingsPanel Section={Section} active={show && section === 'agent'} />
             </TabsContent>
 
             <TabsContent value="ai" className="">
@@ -315,7 +321,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
             <TabsContent value="about" className="">
               <Section title="SmartReq" description="A browser-based API client for single requests, data-driven bulk runs, request flows and endpoint discovery.">
                 <ul className="space-y-2 text-xs leading-relaxed text-muted-foreground">
-                  <li>Requests are sent directly from your browser, so the target API must allow cross-origin (CORS) requests.</li>
+                  <li>Requests are sent directly from your browser, so the target API must allow cross-origin (CORS) requests. The SmartReq agent (Settings › Agent) lifts that limit.</li>
                   <li>Browsers hide some response details, such as Set-Cookie headers and exact network timings, from web pages.</li>
                   <li>Your data never leaves this browser unless you export it.</li>
                 </ul>

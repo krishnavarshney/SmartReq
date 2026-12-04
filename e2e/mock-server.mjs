@@ -7,6 +7,8 @@
 //   ws://…/ws      -> WebSocket echo ("echo: <message>"), with a greeting on connect
 //   POST /graphql  -> a small GraphQL API (users and posts), introspection allowed
 //   GET /echo      -> the request's method, path and headers as JSON
+//   GET /no-cors   -> JSON with NO Access-Control-* headers (browsers block it; the agent doesn't),
+//                     echoing the Cookie header and setting two cookies
 import http from 'node:http';
 import { buildSchema, graphql } from 'graphql';
 import { createHash } from 'node:crypto';
@@ -33,6 +35,11 @@ const gqlRoot = {
 
 http
   .createServer((req, res) => {
+    if (req.url.startsWith('/no-cors')) {
+      // Deliberately before the CORS headers below.
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': ['session=abc123; Path=/; HttpOnly', 'theme=dark; Path=/'] });
+      return res.end(JSON.stringify({ cors: false, method: req.method, cookie: req.headers.cookie ?? null }));
+    }
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', '*');
     res.setHeader('Access-Control-Allow-Methods', '*');
