@@ -43,7 +43,8 @@ Method, URL and Send in one bar. `{{variables}}` are highlighted by where they c
 - **WebSocket and Server-Sent Events**: connect, send and watch a live message log with filtering, pretty JSON and timestamps. SSE runs over `fetch`, so it can send headers, auth and a POST body (handy for streaming AI APIs).
 - Pre-request scripts and `pm.test` style test scripts
 - Cancel in-flight requests. Network, CORS, timeout and script errors come with the likely cause.
-- **SmartReq agent**: run `smartreq agent` and the app sends requests from your computer instead of the browser. No CORS limits, any header (`Cookie`, `Host`, `Origin`), readable `Set-Cookie`, self-signed certificates with `--insecure`, and DNS, connect and TLS timings. It's paired with a token and only answers the app's origin; see [the security model](cli/README.md#security-model).
+- **SmartReq agent**: run `smartreq agent` and the app sends requests from your computer instead of the browser. No CORS limits, any header (`Cookie`, `Host`, `Origin`), readable `Set-Cookie`, self-signed certificates with `--insecure`, and DNS, connect and TLS timings. It's paired with a token and only answers the app's origin; see [the security model](cli/README.md#security-model). Single sends and bulk runs go through it today; flows, discovery and OAuth token requests still go from the browser.
+- **Share a request as a link**: the request is compressed into the link's `#fragment`, so it never touches a server. Tokens, passwords, API keys, cookies and secret-looking headers, query params and form fields are removed first, while `{{variables}}` stay as references. Opening a link adds a new tab and never sends anything. Request bodies are shared as they are, so keep literal secrets out of them or use a variable.
 
 ### Response inspection
 
@@ -85,6 +86,7 @@ Give it a base URL and it crawls same-host GET endpoints, asks Gemini to suggest
 - Collections and folders with drag and drop, inline rename, duplicate and keyboard navigation
 - **Collection and folder settings**: variables and auth that every request inside inherits. Precedence is globals, then collection, then folders, then the environment, then the data row.
 - Environments and globals, with secret-looking values masked
+- **Protected environments**: mark production as protected and the URL bar turns red, POST, PUT, PATCH and DELETE ask before sending (naming the host and environment), and bulk and flow runs are blocked unless you choose to run anyway. The CLI applies the same rule and needs `--allow-protected`.
 - **Secrets vault**: values encrypted on the device with your passphrase (AES-GCM, key from PBKDF2-SHA-256), used as `{{vault.name}}`. Previews show them masked, history stores them redacted, and the vault locks after 15 idle minutes.
 - History grouped by day; click an entry to restore the request or bulk run
 - Import OpenAPI 3 / Swagger, Postman v2.0/v2.1, Insomnia (v4 and v5), Bruno (export or the collection folder), HAR recordings and cURL; export the whole workspace as JSON
@@ -146,7 +148,7 @@ Requests 2 passed of 2, 6/6 tests passed in 24ms
 | `smartreq list ./api` | Show what's in the folder. |
 | `smartreq agent` | Local helper the app can send requests through, without the browser's limits. |
 
-Useful flags: `--baseline report.json` fails on regressions and breaking response changes against an earlier run, `--contract spec.yaml` checks responses against a spec, and `--notify <webhook>` posts to Slack, Discord, Teams or Google Chat when a run fails. Exit codes are `0` passed, `1` failed, `2` usage or load error.
+Useful flags: `--baseline report.json` fails on regressions and breaking response changes against an earlier run, `--contract spec.yaml` checks responses against a spec, and `--notify <webhook>` posts to Slack, Discord, Teams or Google Chat when a run fails. Running a mutating request against a protected environment stops before anything is sent unless you pass `--allow-protected`. Exit codes are `0` passed, `1` failed, `2` usage or load error.
 
 Ready-made GitHub Actions workflows are in [`examples/github-actions`](examples/github-actions): one runs your API tests on every push against a baseline, the other is a scheduled monitor. The full CLI reference is in [`cli/README.md`](cli/README.md).
 
@@ -217,6 +219,8 @@ Being considered next, in no promised order:
 
 - OAuth 2.0 authorization code with PKCE, completed in a popup instead of pasting the token
 - Exporting to Postman, Insomnia and Bruno, so moving back out is as easy as moving in
+- Sending flows, discovery and OAuth token requests through the SmartReq agent too
+- Publishing the CLI to npm, so `smartreq agent` works without cloning this repo
 - Reading vault secrets in the CLI from environment variables or the OS keychain (today you pass them with `--var vault.name=…`)
 
 gRPC is not planned for the browser app, since browsers can't speak native gRPC.
