@@ -1,17 +1,21 @@
-import { test as base, expect } from '@playwright/test';
-import { seed } from './fixtures';
+import { test, expect, seed, openApp } from './fixtures';
 
-// Uses the base test: a crash is the point here, so console errors are expected.
-base('a crash in one mode is contained and the rest of the app keeps working', async ({ page }) => {
-  // Corrupted saved data (not an array) is what realistically crashes a workspace.
+test('corrupted saved data is reset with a notice instead of crashing the workspace', async ({ page }) => {
+  // Not an array: before validation this crashed Bulk mode on every load.
   await seed(page, { storage: { appMode_v1: 'bulk', bulkData_v1: { corrupted: true } } });
-  await page.goto('/');
-  const alert = page.getByRole('alert').filter({ hasText: /Bulk mode hit an error/ });
-  await expect(alert).toBeVisible();
-  await expect(alert.getByRole('button', { name: 'Reload SmartReq' })).toBeVisible();
+  await openApp(page);
+  await expect(page.getByText(/Bulk data couldn't be read and was reset/)).toBeVisible();
+  await expect(page.getByText(/Request template/).first()).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /hit an error/ })).toHaveCount(0);
+});
 
-  // Header, sidebar and other modes are unaffected.
-  await page.getByRole('button', { name: /^Request$/ }).first().click();
-  await expect(page.getByText('Welcome to SmartReq')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Collections' })).toBeVisible();
+test('saved data moves from localStorage into IndexedDB and survives reloads', async ({ page }) => {
+  const ws = { collections: [{ id: 'c1', type: 'collection', name: 'Migrated collection', children: [] }], environments: [], activeEnvironmentId: null, globals: [], flows: [] };
+  await seed(page, { storage: { apiWorkspace_v2: ws } });
+  await openApp(page);
+  await expect(page.getByText('Migrated collection')).toBeVisible();
+  // Gone from localStorage, now in IndexedDB.
+  expect(await page.evaluate(() => localStorage.getItem('apiWorkspace_v2'))).toBeNull();
+  await page.reload();
+  await expect(page.getByText('Migrated collection')).toBeVisible();
 });

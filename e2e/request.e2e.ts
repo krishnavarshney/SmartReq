@@ -1,9 +1,9 @@
-import { test, expect, seed, newRequest, MOCK } from './fixtures';
+import { test, expect, seed, newRequest, MOCK, openApp } from './fixtures';
 
 test.describe('Request mode', () => {
   test.beforeEach(async ({ page }) => {
     await seed(page);
-    await page.goto('/');
+    await openApp(page);
   });
 
   test('types a URL correctly, sends it and shows the JSON response', async ({ page, errors }) => {

@@ -1,8 +1,8 @@
-import { test, expect, seed, newRequest, MOCK } from './fixtures';
+import { test, expect, seed, newRequest, MOCK, openApp } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
   await seed(page);
-  await page.goto('/');
+  await openApp(page);
 });
 
 test('no horizontal overflow and the sidebar drawer opens and closes', async ({ page }) => {

@@ -1,4 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { clearAll as clearAllStorage } from './storage/db';
+import { HISTORY_LIMIT } from './context/LogContext';
 import { PwaUpdater } from './components/PwaUpdater';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { v4 as uuidv4 } from 'uuid';
@@ -177,7 +179,7 @@ const AppContent: React.FC = () => {
         response,
         timestamp: new Date().toISOString(),
       };
-      setLogs((prev) => [newLog, ...prev.slice(0, 99)]);
+      setLogs((prev) => [newLog, ...prev.slice(0, HISTORY_LIMIT - 1)]);
       if (originalRequestId) {
         updateNode(originalRequestId, (node) =>
           node.type === 'request' ? { ...node, responses: [newLog, ...(node.responses || []).slice(0, 19)] } : node
@@ -313,9 +315,9 @@ const AppContent: React.FC = () => {
     [setTabs, setActiveTabId, setMode, setBulkRequest, setBulkData, setBulkSettings, setBulkRunState, bulkRunner, isMobile, setIsSidebarOpen]
   );
 
-  const handleClearCache = useCallback(() => {
+  const handleClearCache = useCallback(async () => {
     try {
-      window.localStorage.clear();
+      await clearAllStorage();
       addToast('All local data cleared. Reloading…', 'success');
       setTimeout(() => window.location.reload(), 800);
     } catch {

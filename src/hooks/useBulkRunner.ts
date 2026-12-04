@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { HISTORY_LIMIT } from '../context/LogContext';
 import { ApiRequest, ApiResponse, BulkResult, BulkRunLog, BulkSettings, FinalApiRequest } from '../types';
 import { useBulk } from '../context/BulkContext';
 import { useLog } from '../context/LogContext';
@@ -101,7 +102,7 @@ export const useBulkRunner = (execute: ExecuteFn) => {
         results,
         timestamp: run.startedAt,
       };
-      setLogs((prev) => [log, ...prev.slice(0, 99)]);
+      setLogs((prev) => [log, ...prev.slice(0, HISTORY_LIMIT - 1)]);
     },
     [setLogs]
   );

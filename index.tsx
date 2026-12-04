@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AppTooltipProvider } from './src/components/ui/Tooltip';
 import App from './src/App';
+import { initStorage } from './src/storage/db';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { ToastProvider } from './src/context/ToastContext';
 import './src/styles/index.css';
@@ -19,6 +20,8 @@ if (!rootElement) {
 }
 
 const root = ReactDOM.createRoot(rootElement);
+// Load saved data from IndexedDB (migrating older localStorage data) before the first render.
+void initStorage().finally(() =>
 root.render(
   <React.StrictMode>
     {/* Outermost net: anything not caught by an area boundary (providers, shell). */}
@@ -42,4 +45,5 @@ root.render(
     </AppTooltipProvider>
     </ErrorBoundary>
   </React.StrictMode>
+)
 );

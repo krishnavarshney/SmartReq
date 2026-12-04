@@ -1,4 +1,4 @@
-import { test, expect, seed, request, MOCK } from './fixtures';
+import { test, expect, seed, request, MOCK, openApp } from './fixtures';
 
 test('Bulk runs every row and reports failures', async ({ page }) => {
   await seed(page, {
@@ -12,7 +12,7 @@ test('Bulk runs every row and reports failures', async ({ page }) => {
       ],
     },
   });
-  await page.goto('/');
+  await openApp(page);
   await page.getByRole('button', { name: /^Run/ }).first().click();
   await expect(page.getByText(/Finished/).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('row', { name: /, OK, status 200/ })).toHaveCount(2);
@@ -35,7 +35,7 @@ test('Flow runs steps in order and passes values between them', async ({ page })
       apiWorkspace_v2: { collections: [], environments: [], activeEnvironmentId: null, globals: [], flows: [flow] },
     },
   });
-  await page.goto('/');
+  await openApp(page);
   await page.getByText('Journey').first().click();
   await page.getByRole('button', { name: /^Run/ }).first().click();
   await expect(page.getByText(/2\/2 passed/i).first()).toBeVisible({ timeout: 15_000 });

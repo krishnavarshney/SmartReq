@@ -1,8 +1,8 @@
-import { test, expect, seed } from './fixtures';
+import { test, expect, seed, openApp } from './fixtures';
 
 test('installed app works offline after the first visit', async ({ page, context }) => {
   await seed(page);
-  await page.goto('/');
+  await openApp(page);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });

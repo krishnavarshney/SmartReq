@@ -60,3 +60,9 @@ export const newRequest = async (page: Page, url: string) => {
   await page.keyboard.type(url);
   return field;
 };
+
+/** Navigate and wait until the app has rendered (storage loads from IndexedDB before first render). */
+export const openApp = async (page: Page, path = '/') => {
+  await page.goto(path);
+  await expect(page.getByRole('banner')).toBeVisible();
+};
