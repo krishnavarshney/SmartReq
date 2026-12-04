@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AppTooltipProvider } from './src/components/ui/Tooltip';
 import App from './src/App';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { ToastProvider } from './src/context/ToastContext';
 import './src/styles/index.css';
 import { ThemeProvider } from './src/context/ThemeContext';
@@ -20,6 +21,8 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
+    {/* Outermost net: anything not caught by an area boundary (providers, shell). */}
+    <ErrorBoundary area="SmartReq" fullscreen>
     <AppTooltipProvider>
     <ToastProvider>
       <ThemeProvider>
@@ -37,5 +40,6 @@ root.render(
       </ThemeProvider>
     </ToastProvider>
     </AppTooltipProvider>
+    </ErrorBoundary>
   </React.StrictMode>
 );

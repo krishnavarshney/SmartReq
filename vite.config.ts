@@ -2,6 +2,7 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 // Heavy, rarely-needed libraries get their own chunks so they can be cached
 // independently and loaded lazily where the importing code is lazy.
@@ -17,7 +18,48 @@ const VENDOR_CHUNKS: Record<string, string[]> = {
 };
 
 export default defineConfig({
-  plugins: [tailwindcss(), nodePolyfills()],
+  plugins: [
+    tailwindcss(),
+    nodePolyfills(),
+    // Installable, offline-capable app shell. Updates are offered, not forced
+    // (registerType: 'prompt'), so an in-progress request or bulk run is never reloaded away.
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      manifest: {
+        name: 'SmartReq',
+        short_name: 'SmartReq',
+        description: 'API client for single requests, data-driven bulk runs, request flows and endpoint discovery.',
+        theme_color: '#111113',
+        background_color: '#111113',
+        display: 'standalone',
+        start_url: '/',
+        scope: '/',
+        icons: [
+          { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        // Precache the app shell and every lazy chunk so all modes work offline.
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        navigateFallback: 'index.html',
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            // tree-sitter grammars (cURL import) are large and rarely needed: cache on first use.
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('.wasm'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'smartreq-wasm', expiration: { maxEntries: 4 } },
+          },
+        ],
+        // API calls go to the user's own hosts and are never intercepted or cached.
+      },
+    }),
+  ],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),

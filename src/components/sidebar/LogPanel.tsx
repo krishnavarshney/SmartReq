@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useWindowedList } from '../../hooks/useWindowedList';
 import type { MenuItemComponent } from '../ui/menu';
 import { LogEntry } from '../../types';
 import { Input } from '../ui/Input';
@@ -129,7 +130,7 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
   return (
     <ContextMenu>
       <ContextMenuTrigger>
-        <div className="group relative">
+        <div className="group relative h-[50px] shrink-0">
           <button
             type="button"
             onClick={onOpen}
@@ -200,6 +201,14 @@ export const LogPanel: React.FC<LogPanelProps> = ({ onLogClick }) => {
     return out;
   }, [logs, q, now]);
 
+  // Flatten day groups into rows so long histories can be windowed (fixed heights: header 32, entry 50).
+  const flat = useMemo(
+    () => groups.flatMap((g) => [{ kind: 'header' as const, label: g.label }, ...g.items.map((log) => ({ kind: 'log' as const, log }))]),
+    [groups]
+  );
+  const heights = useMemo(() => flat.map((r) => (r.kind === 'header' ? 32 : 50)), [flat]);
+  const win = useWindowedList(heights);
+
   const copy = (text: string, what: string) =>
     navigator.clipboard.writeText(text).then(
       () => addToast(`${what} copied`, 'success'),
@@ -257,28 +266,38 @@ export const LogPanel: React.FC<LogPanelProps> = ({ onLogClick }) => {
             </Button>
           </EmptyState>
         ) : (
-          groups.map((group) => (
-            <section key={group.label} aria-label={group.label}>
-              <h3 className="sticky top-0 z-10 bg-card px-2 pb-1 pt-2.5 text-meta font-medium uppercase tracking-wide text-muted-foreground">{group.label}</h3>
-              <div className="flex flex-col">
-                {group.items.map((log) => (
+          <div ref={win.listRef} role="list" aria-label="History entries" className="flex flex-col">
+            {win.padTop > 0 && <div aria-hidden="true" style={{ height: win.padTop }} className="shrink-0" />}
+            {flat.slice(win.start, win.end).map((row) =>
+              row.kind === 'header' ? (
+                <h3
+                  key={`h-${row.label}`}
+                  className={`flex h-8 shrink-0 items-end bg-card px-2 pb-1 text-meta font-medium uppercase tracking-wide text-muted-foreground ${win.enabled ? '' : 'sticky top-0 z-10'}`}
+                >
+                  {row.label}
+                </h3>
+              ) : (
+                <div role="listitem" key={row.log.id}>
                   <LogRow
-                    key={log.id}
-                    log={log}
+                    log={row.log}
                     now={now}
-                    onOpen={() => onLogClick(log)}
-                    onCopyUrl={() => copy(logUrl(log), 'URL')}
+                    onOpen={() => onLogClick(row.log)}
+                    onCopyUrl={() => copy(logUrl(row.log), 'URL')}
                     onCopyBody={
-                      log.mode === 'single'
-                        ? () => copy(typeof log.response.body === 'string' ? log.response.body : JSON.stringify(log.response.body, null, 2), 'Response body')
+                      row.log.mode === 'single'
+                        ? () => {
+                            const body = row.log.mode === 'single' ? row.log.response.body : '';
+                            copy(typeof body === 'string' ? body : JSON.stringify(body, null, 2), 'Response body');
+                          }
                         : undefined
                     }
-                    onDelete={() => deleteLog(log.id)}
+                    onDelete={() => deleteLog(row.log.id)}
                   />
-                ))}
-              </div>
-            </section>
-          ))
+                </div>
+              )
+            )}
+            {win.padBottom > 0 && <div aria-hidden="true" style={{ height: win.padBottom }} className="shrink-0" />}
+          </div>
         )}
       </div>
 

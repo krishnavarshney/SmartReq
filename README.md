@@ -54,7 +54,12 @@ npm run dev        # http://localhost:5173
 npm run typecheck
 npm test
 npm run build      # production bundle in dist/
+npm run e2e        # Playwright end-to-end suite (builds, serves, starts a mock API)
 ```
+
+The e2e suite runs desktop and mobile projects against the production build and a local mock API (`e2e/mock-server.mjs`). Traces are off by default; re-run a failing test with `npx playwright test <file> --trace on` to debug it.
+
+SmartReq is an installable PWA: after the first visit the app shell works offline. New versions are offered with a "Reload" prompt rather than applied mid-session.
 
 Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 4, shadcn/ui (Radix), Sonner, Vitest. Fonts (IBM Plex Sans, IBM Plex Mono) are self-hosted.
 

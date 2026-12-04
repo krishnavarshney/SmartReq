@@ -1,4 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PwaUpdater } from './components/PwaUpdater';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { v4 as uuidv4 } from 'uuid';
 import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe } from './components/icons';
 import { Monitor, Moon, Sun, PanelLeft } from 'lucide-react';
@@ -468,7 +470,9 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       <Header />
 
       <div className="relative flex min-h-0 flex-1">
-        <Sidebar onLogClick={handleLogClick} openRequestInTab={openTab} selectedNodeId={selectedNodeId} setSelectedNodeId={setSelectedNodeId} />
+        <ErrorBoundary area="Sidebar">
+          <Sidebar onLogClick={handleLogClick} openRequestInTab={openTab} selectedNodeId={selectedNodeId} setSelectedNodeId={setSelectedNodeId} />
+        </ErrorBoundary>
 
         {/*
           Layout contract for workspaces: each mode renders into a box that exactly
@@ -477,53 +481,61 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
         */}
         <main id="main" className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <section aria-label="Request" hidden={mode !== 'single'} className="absolute inset-0">
-            {showWelcomeScreen ? (
-              <WelcomeScreen
-                onCreateRequest={handleNewRequest}
-                onCreateCollection={handleCreateCollection}
-                onImport={() => setIsImportModalOpen(true)}
-              />
-            ) : (
-              <SingleRequestView
-                handleNewRequest={handleNewRequest}
-                handleRequestUpdate={handleRequestUpdate}
-                handleSingleSend={handleSingleSend}
-                handleCancelRequest={handleCancelRequest}
-                isLoading={isLoading}
-                handleGenerateBulkData={handleGenerateBulkData}
-                handleSaveRequest={handleSaveRequest}
-                onGenerateTests={handleGenerateTests}
-                isGeneratingTests={isGeneratingTests}
-                composerActiveTab={composerActiveTab}
-                setComposerActiveTab={setComposerActiveTab}
-              />
-            )}
+            <ErrorBoundary area="Request mode" resetKey={activeTab?.id}>
+              {showWelcomeScreen ? (
+                <WelcomeScreen
+                  onCreateRequest={handleNewRequest}
+                  onCreateCollection={handleCreateCollection}
+                  onImport={() => setIsImportModalOpen(true)}
+                />
+              ) : (
+                <SingleRequestView
+                  handleNewRequest={handleNewRequest}
+                  handleRequestUpdate={handleRequestUpdate}
+                  handleSingleSend={handleSingleSend}
+                  handleCancelRequest={handleCancelRequest}
+                  isLoading={isLoading}
+                  handleGenerateBulkData={handleGenerateBulkData}
+                  handleSaveRequest={handleSaveRequest}
+                  onGenerateTests={handleGenerateTests}
+                  isGeneratingTests={isGeneratingTests}
+                  composerActiveTab={composerActiveTab}
+                  setComposerActiveTab={setComposerActiveTab}
+                />
+              )}
+            </ErrorBoundary>
           </section>
           <section aria-label="Bulk" hidden={mode !== 'bulk'} className="absolute inset-0">
-            <BulkWorkspace
-              request={bulkRequest}
-              onRequestChange={setBulkRequest}
-              data={bulkData}
-              onDataChange={setBulkData}
-              results={bulkResults}
-              runState={bulkRunState}
-              onRun={bulkRunner.start}
-              onPause={bulkRunner.pause}
-              onResume={bulkRunner.resume}
-              onStop={bulkRunner.stop}
-              onTestSend={handleTestSend}
-              isTestSending={isTestSending}
-              settings={bulkSettings}
-              onSettingsChange={setBulkSettings}
-              onGenerateBulkData={handleGenerateBulkData}
-              globals={allVariables}
-            />
+            <ErrorBoundary area="Bulk mode" resetKey={mode}>
+              <BulkWorkspace
+                request={bulkRequest}
+                onRequestChange={setBulkRequest}
+                data={bulkData}
+                onDataChange={setBulkData}
+                results={bulkResults}
+                runState={bulkRunState}
+                onRun={bulkRunner.start}
+                onPause={bulkRunner.pause}
+                onResume={bulkRunner.resume}
+                onStop={bulkRunner.stop}
+                onTestSend={handleTestSend}
+                isTestSending={isTestSending}
+                settings={bulkSettings}
+                onSettingsChange={setBulkSettings}
+                onGenerateBulkData={handleGenerateBulkData}
+                globals={allVariables}
+              />
+            </ErrorBoundary>
           </section>
           <section aria-label="Flow" hidden={mode !== 'flow'} className="absolute inset-0">
-            <FlowWorkspace />
+            <ErrorBoundary area="Flow mode" resetKey={mode}>
+              <FlowWorkspace />
+            </ErrorBoundary>
           </section>
           <section aria-label="Discovery" hidden={mode !== 'discovery'} className="absolute inset-0">
-            <DiscoveryWorkspace />
+            <ErrorBoundary area="Discovery mode" resetKey={mode}>
+              <DiscoveryWorkspace />
+            </ErrorBoundary>
           </section>
         </main>
       </div>
@@ -544,6 +556,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
         </Suspense>
       )}
       <ToastContainer />
+      <PwaUpdater />
     </div>
   );
 };
