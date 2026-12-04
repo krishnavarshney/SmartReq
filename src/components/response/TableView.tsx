@@ -3,6 +3,7 @@ import { EmptyState } from '../ui/EmptyState';
 import { Table as TableIcon, ChevronRight } from '../icons';
 import { Button } from '../ui/Button';
 import { JsonNode } from './JsonNode';
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/ContextMenu';
 
 interface TableViewProps {
   data: any;
@@ -10,6 +11,8 @@ interface TableViewProps {
   onDrillDown?: (segments: string[]) => void;
   /** @deprecated kept for backwards compatibility; nesting is handled by drill-down. */
   nestingLevel?: number;
+  /** Right-click / long-press menu for a cell. `path` is relative to `data` (array indexes are numbers). */
+  cellMenu?: (path: (string | number)[], anchor: { x: number; y: number }) => React.ReactNode;
 }
 
 const ROW_LIMIT = 500;
@@ -74,9 +77,10 @@ const Cell: React.FC<{ value: any; onDrill?: () => void; name?: string }> = ({ v
 const th = 'sticky top-0 z-[2] h-8 whitespace-nowrap border-b border-border bg-card px-3 text-left align-middle text-meta font-medium text-muted-foreground';
 const td = 'h-8 whitespace-nowrap border-b border-border/60 px-3 py-1 align-middle';
 
-export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown }) => {
+export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown, cellMenu }) => {
   const [limit, setLimit] = useState(ROW_LIMIT);
   useEffect(() => setLimit(ROW_LIMIT), [data]);
+  const [menu, setMenu] = useState<{ path: (string | number)[]; anchor: { x: number; y: number } } | null>(null);
 
   const model = useMemo(() => {
     if (Array.isArray(data)) {
@@ -137,10 +141,10 @@ export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown }) => {
         </thead>
         <tbody>
           {rows.slice(0, limit).map((row, r) => (
-            <tr key={r} className="group hover:[&>td]:bg-accent/50">
+            <tr key={r} data-row={r} className="group hover:[&>td]:bg-accent/50">
               <td className={rowNumTd}>{r}</td>
               {model.columns.map((c) => (
-                <td key={c} className={td}>
+                <td key={c} data-col={c} className={td}>
                   <Cell value={row[c]} name={`${r}.${c}`} onDrill={onDrillDown && isContainer(row[c]) ? () => onDrillDown([String(r), c]) : undefined} />
                 </td>
               ))}
@@ -166,7 +170,7 @@ export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown }) => {
         </thead>
         <tbody>
           {rows.slice(0, limit).map((v, r) => (
-            <tr key={r} className="hover:[&>td]:bg-accent/50">
+            <tr key={r} data-row={r} className="hover:[&>td]:bg-accent/50">
               <td className={rowNumTd}>{r}</td>
               <td className={td}>
                 <Cell value={v} name={`[${r}]`} onDrill={onDrillDown && isContainer(v) ? () => onDrillDown([String(r)]) : undefined} />
@@ -193,7 +197,7 @@ export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown }) => {
         </thead>
         <tbody>
           {entries.slice(0, limit).map(([k, v]) => (
-            <tr key={k} className="hover:[&>td]:bg-accent/50">
+            <tr key={k} data-row={k} className="hover:[&>td]:bg-accent/50">
               <td className={`${td} token key`}>{k}</td>
               <td className={`${td} w-full`}>
                 <Cell value={v} name={k} onDrill={onDrillDown && isContainer(v) ? () => onDrillDown([k]) : undefined} />
@@ -207,8 +211,22 @@ export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown }) => {
 
   const hiddenColumns = model.kind === 'records' ? model.hiddenColumns : 0;
 
-  return (
-    <div className="h-full min-h-0 overflow-auto">
+  /** Map the clicked cell back to a path: one shared menu, no per-cell components. */
+  const onContextMenu = (e: React.MouseEvent) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const row = target?.closest<HTMLElement>('[data-row]');
+    if (!row) {
+      e.preventDefault();
+      return;
+    }
+    const key = row.dataset.row!;
+    const col = target?.closest<HTMLElement>('[data-col]')?.dataset.col;
+    const path: (string | number)[] = model.kind === 'object' ? [key] : col !== undefined ? [Number(key), col] : [Number(key)];
+    setMenu({ path, anchor: { x: e.clientX, y: e.clientY } });
+  };
+
+  const view = (
+    <div className="h-full min-h-0 overflow-auto" onContextMenu={cellMenu ? onContextMenu : undefined}>
       {table}
       {(total > limit || hiddenColumns > 0) && (
         <div className="sticky left-0 flex flex-wrap items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
@@ -229,5 +247,15 @@ export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown }) => {
         </div>
       )}
     </div>
+  );
+
+  if (!cellMenu) return view;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger>{view}</ContextMenuTrigger>
+      <ContextMenuContent aria-label="Value actions" className="w-64 max-w-[calc(100vw-16px)]">
+        {menu ? cellMenu(menu.path, menu.anchor) : null}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 };
