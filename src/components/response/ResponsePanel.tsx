@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
-import { BookmarkPlus, ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex, SendHorizontal, Trash2 } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex } from 'lucide-react';
+import { BookmarkPlus, SendHorizontal, Trash2 } from '../ui/icons';
 import { ResponseExample, SingleRequestLog } from '../../types';
 import { EmptyState } from '../ui/EmptyState';
 import { Badge } from '../ui/Badge';
@@ -16,7 +17,8 @@ import { getStatusTone } from '../../utils/http-ui';
 import { formatBytes, formatDuration } from '../../utils/formatters';
 import { exportDataAsCsv, exportDataAsXls } from '../../utils/export';
 import { useDebounce } from '../../hooks/useDebounce';
-import { CodeView, FoldCommand, SearchResults } from './CodeView';
+import { CodeView, FoldCommand, MenuAnchor, SearchResults } from './CodeView';
+import { useValueActions, ValueActionHandlers } from './ValueActions';
 import { TableView, describeTableData } from './TableView';
 import { Breadcrumbs } from './Breadcrumbs';
 import { HtmlPreview } from './HtmlPreview';
@@ -59,6 +61,8 @@ interface ResponsePanelProps {
   /** Save the shown response as an example. Undefined when the request isn't saved in a collection. */
   onSaveExample?: () => void;
   onDeleteExample?: (id: string) => void;
+  /** Act on a value in the JSON body (right click / long-press / line actions): add tests, save variables. */
+  valueActions?: ValueActionHandlers;
 }
 
 type Format = 'pretty' | 'raw' | 'table' | 'source' | 'preview' | 'image';
@@ -129,6 +133,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
   examples,
   onSaveExample,
   onDeleteExample,
+  valueActions,
 }) => {
   const { addToast } = useToast();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -183,6 +188,17 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
     return buildTextLines(detected.text);
   }, [detected, format, kind, isTextFormat]);
 
+  // Right click / long-press / line actions on a JSON value. Copy works everywhere; tests and
+  // variables only where the panel belongs to an editable request.
+  const { menu: valueMenu, prompt: valuePrompt } = useValueActions(detected.json, valueActions ?? {});
+  const lineMenu = useCallback(
+    (index: number, anchor: MenuAnchor) => {
+      const path = lines[index]?.path;
+      return path ? valueMenu(path, anchor) : null;
+    },
+    [lines, valueMenu]
+  );
+
   const tableRoot = useMemo(() => {
     if (kind === 'json') return detected.json;
     if (kind === 'csv') {
@@ -200,6 +216,21 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
     }
     return cur;
   }, [tableRoot, dataPath]);
+
+  // The table's drill-down path keeps array indexes as strings; the value menu needs them as numbers.
+  const cellMenu = useCallback(
+    (segs: (string | number)[], anchor: MenuAnchor) => {
+      const path: (string | number)[] = [];
+      let cur: any = detected.json;
+      for (const seg of dataPath) {
+        const part = Array.isArray(cur) ? Number(seg) : seg;
+        path.push(part);
+        cur = cur?.[part];
+      }
+      return valueMenu([...path, ...segs], anchor);
+    },
+    [detected.json, dataPath, valueMenu]
+  );
 
   // Always offered for JSON; the panel explains when there's nothing to chart.
   const visualizable = kind === 'json';
@@ -618,7 +649,11 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
             />
           )}
           <div className="min-h-0 flex-1">
-            <TableView data={tableData} onDrillDown={kind === 'json' ? (segs) => setDataPath((p) => [...p, ...segs]) : undefined} />
+            <TableView
+              data={tableData}
+              onDrillDown={kind === 'json' ? (segs) => setDataPath((p) => [...p, ...segs]) : undefined}
+              cellMenu={kind === 'json' ? cellMenu : undefined}
+            />
           </div>
         </div>
       );
@@ -634,6 +669,8 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
         onSearchResults={onSearchResults}
         foldCommand={foldCommand}
         ariaLabel={`Response body, ${FORMAT_LABEL[format]}`}
+        lineMenu={format === 'pretty' && kind === 'json' ? lineMenu : undefined}
+        lineMenuLabel="Value actions"
       />
     );
   };
@@ -682,7 +719,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
           <TestResultsPanel results={testResults} onGenerateTests={onGenerateTests} isGeneratingTests={isGeneratingTests} />
         </TabsContent>
         <TabsContent value="timeline" className="min-h-0 flex-1 overflow-auto">
-          <WaterfallPanel timing={response.timing} clientTiming={response.clientTiming} total={response.duration} history={timelineHistory} currentId={currentLog.id} />
+          <WaterfallPanel timing={response.timing} clientTiming={response.clientTiming} viaAgent={response.via === 'agent'} total={response.duration} history={timelineHistory} currentId={currentLog.id} />
         </TabsContent>
         {visualizable && (
           <TabsContent value="visualize" className="min-h-0 flex-1">
@@ -693,6 +730,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
         )}
       </Tabs>
       {modals}
+      {valuePrompt}
     </>
   );
 };

@@ -43,10 +43,14 @@ Method, URL and Send in one bar. `{{variables}}` are highlighted by where they c
 - **WebSocket and Server-Sent Events**: connect, send and watch a live message log with filtering, pretty JSON and timestamps. SSE runs over `fetch`, so it can send headers, auth and a POST body (handy for streaming AI APIs).
 - Pre-request scripts and `pm.test` style test scripts
 - Cancel in-flight requests. Network, CORS, timeout and script errors come with the likely cause.
+- **SmartReq agent**: run `smartreq agent` and the app sends requests from your computer instead of the browser. No CORS limits, any header (`Cookie`, `Host`, `Origin`), readable `Set-Cookie`, self-signed certificates with `--insecure`, and DNS, connect and TLS timings. It's paired with a token and only answers the app's origin; see [the security model](cli/README.md#security-model). Single sends and bulk runs go through it today; flows, discovery and OAuth token requests still go from the browser.
+- **Share a request as a link**: the request is compressed into the link's `#fragment`, so it never touches a server. Tokens, passwords, API keys, cookies and secret-looking headers, query params and form fields are removed first, while `{{variables}}` stay as references. Opening a link adds a new tab and never sends anything. Request bodies are shared as they are, so keep literal secrets out of them or use a variable.
 
 ### Response inspection
 
 Pretty, raw and table views with search, headers, cookies, test results, comparison with earlier responses, and CSV/XLS export. Save a response as a named **example**; the mock server serves it later.
+
+**Act on any value** in a JSON response: right-click it (long-press on a phone, or Enter on the focused line) to add a test (equals, exists, is a type, has length), save it as a variable, or copy its path or value. Tests are written into the request's Tests script as plain `pm.test` lines you can read and edit. Variables go to the active environment, else the collection, else globals.
 
 <table>
 <tr>
@@ -84,6 +88,7 @@ Give it a base URL and it crawls same-host GET endpoints, asks Gemini to suggest
 - Collections and folders with drag and drop, inline rename, duplicate and keyboard navigation
 - **Collection and folder settings**: variables and auth that every request inside inherits. Precedence is globals, then collection, then folders, then the environment, then the data row.
 - Environments and globals, with secret-looking values masked
+- **Protected environments**: mark production as protected and the URL bar turns red, POST, PUT, PATCH and DELETE ask before sending (naming the host and environment), and bulk and flow runs are blocked unless you choose to run anyway. The CLI applies the same rule and needs `--allow-protected`.
 - **Secrets vault**: values encrypted on the device with your passphrase (AES-GCM, key from PBKDF2-SHA-256), used as `{{vault.name}}`. Previews show them masked, history stores them redacted, and the vault locks after 15 idle minutes.
 - History grouped by day; click an entry to restore the request or bulk run
 - Import OpenAPI 3 / Swagger, Postman v2.0/v2.1, Insomnia (v4 and v5), Bruno (export or the collection folder), HAR recordings and cURL; export the whole workspace as JSON
@@ -143,8 +148,9 @@ Requests 2 passed of 2, 6/6 tests passed in 24ms
 | `smartreq load ./api "Users/Get user" --rate 100 --duration 2m -t "p95<300"` | Open-model load test with ramp-up and pass/fail thresholds. |
 | `smartreq mock ./api --port 4010` | Serve saved examples and OpenAPI responses as a local API. |
 | `smartreq list ./api` | Show what's in the folder. |
+| `smartreq agent` | Local helper the app can send requests through, without the browser's limits. |
 
-Useful flags: `--baseline report.json` fails on regressions and breaking response changes against an earlier run, `--contract spec.yaml` checks responses against a spec, and `--notify <webhook>` posts to Slack, Discord, Teams or Google Chat when a run fails. Exit codes are `0` passed, `1` failed, `2` usage or load error.
+Useful flags: `--baseline report.json` fails on regressions and breaking response changes against an earlier run, `--contract spec.yaml` checks responses against a spec, and `--notify <webhook>` posts to Slack, Discord, Teams or Google Chat when a run fails. Running a mutating request against a protected environment stops before anything is sent unless you pass `--allow-protected`. Exit codes are `0` passed, `1` failed, `2` usage or load error.
 
 Ready-made GitHub Actions workflows are in [`examples/github-actions`](examples/github-actions): one runs your API tests on every push against a baseline, the other is a scheduled monitor. The full CLI reference is in [`cli/README.md`](cli/README.md).
 
@@ -159,11 +165,14 @@ SmartReq sends requests with `fetch` from the page, so the browser's rules apply
 - Detailed network timing needs the server to send `Timing-Allow-Origin`.
 - Saving to a folder uses the File System Access API, which only Chromium-based browsers support.
 
+The [SmartReq agent](cli/README.md#agent-send-the-apps-requests-from-your-computer) removes the CORS, header, Set-Cookie, TLS and timing limits: run `smartreq agent`, paste its pairing token in **Settings › Agent**, and HTTP requests go from your computer with Node. It listens on 127.0.0.1 only, checks the Host header, answers only the app's origins and rejects calls without the token. WebSocket and SSE connections still go from the browser.
+
 ## Architecture
 
 ```text
 src/
   api/              request engine: builds and sends requests (shared with the CLI)
+  agent/            wire protocol shared with `smartreq agent`, and the app's client for it
   components/
     request/        request composer, tabs, URL bar
     response/       response viewer, Timeline, Visualize, tests
@@ -172,10 +181,11 @@ src/
     sidebar/ modals/
     ui/             app primitives built on shadcn/ui
     shadcn/         shadcn/ui sources, kept close to upstream
+    animate-ui/     Animate UI's animated Lucide icons, as published in its registry
   storage/          IndexedDB store, smartreq/1 file format, folder sync, secrets vault
   utils/            variables, scripting sandbox, OpenAPI, GraphQL, contract validator
     importers/      Insomnia, Bruno and HAR
-cli/src/            smartreq CLI: run, bulk, flow, load, mock, baseline, notify
+cli/src/            smartreq CLI: run, bulk, flow, load, mock, agent, baseline, notify
 e2e/                Playwright suites (desktop and mobile) and a mock API
 examples/           demo workspace and GitHub Actions workflows
 ```
@@ -186,7 +196,7 @@ A few decisions worth knowing about:
 - **A plain file format.** The `smartreq/1` format writes one JSON file per request, folder, environment and flow, with sorted keys and slugged file names. It's meant to be readable in a pull request.
 - **No invented numbers.** Timing, size and contract results show what was actually measured, and say so when something isn't available.
 
-Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 4, shadcn/ui (Radix), Chart.js, Sonner, Vitest and Playwright. Fonts (IBM Plex Sans and Mono) are self-hosted.
+Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 4, shadcn/ui (Radix) animated with Animate UI and Motion, Chart.js, Sonner, Vitest and Playwright. Fonts (IBM Plex Sans and Mono) are self-hosted.
 
 ## Development
 
@@ -203,12 +213,16 @@ CI runs type checking, unit tests, a production build, the e2e suite and the CLI
 
 `src/components/shadcn/` holds shadcn/ui components as published upstream, with only import paths adapted and two marked fixes. To update one, copy it again from upstream and reapply the import paths. App-specific behaviour belongs in `src/components/ui/`.
 
+The shadcn components run on Animate UI's Radix primitives (`@animate-ui/react/primitives/radix-ui`), applied with `npx @animate-ui/cli animate <component>`: after copying a component again from upstream, run that on it. Icons come from `src/components/ui/icons.tsx`, which maps Lucide names onto the animated icons in `src/components/animate-ui/icons/` and falls back to `lucide-react` for the rest. An animated icon inside `Button` or `IconButton` plays when the button is hovered, and reduced motion keeps every icon still.
+
 ## Roadmap
 
 Being considered next, in no promised order:
 
 - OAuth 2.0 authorization code with PKCE, completed in a popup instead of pasting the token
 - Exporting to Postman, Insomnia and Bruno, so moving back out is as easy as moving in
+- Sending flows, discovery and OAuth token requests through the SmartReq agent too
+- Publishing the CLI to npm, so `smartreq agent` works without cloning this repo
 - Reading vault secrets in the CLI from environment variables or the OS keychain (today you pass them with `--var vault.name=…`)
 
 gRPC is not planned for the browser app, since browsers can't speak native gRPC.

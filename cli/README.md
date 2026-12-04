@@ -29,6 +29,7 @@ smartreq run  ./api "Users/Admin/Delete user"     # one request
 smartreq bulk ./api "Users/Get user" --data users.csv -c 10
 smartreq flow ./api "Checkout"                     # flows, with step-to-step values
 smartreq list ./api                                # what's in the folder
+smartreq agent                                     # local helper the app sends requests through
 ```
 
 Selectors are paths of names separated by `/`. Matching ignores case, and the file slugs work too (`users/get-user`).
@@ -36,6 +37,7 @@ Selectors are paths of names separated by `/`. Matching ignores case, and the fi
 | Option | |
 | --- | --- |
 | `-e, --env <name>` | Environment to use. Globals always apply. |
+| `--allow-protected` | Allow POST, PUT, PATCH and DELETE when `--env` is an environment marked protected in the app. Without it the run stops before sending anything. |
 | `-v, --var NAME=value` | Set or override a variable. Repeatable. |
 | `-v, --var NAME` | Take the value from the shell's `$NAME`. Use this for CI secrets. |
 | `-d, --data <file>` | CSV with a header row, or a JSON array of objects. The selection runs once per row. |
@@ -151,6 +153,44 @@ It serves, for each route:
 2. **Responses from OpenAPI specs** attached to collections, or passed with `--spec`. Each one uses the spec's example, or a value generated from the schema that respects its bounds and formats.
 
 Literal path segments beat parameters (`/users/me` before `/users/{id}`), and examples beat spec responses. A client can pick a response with `Prefer: code=404`, `Prefer: example=Not found` or `?__example=Not found`; otherwise the first 2xx is sent. Every response has permissive CORS headers and an `x-smartreq-mock` header naming its source. Unknown routes get a 404 that lists the available ones. `--delay <ms>` simulates a slow network. It listens on 127.0.0.1 unless you pass `--host 0.0.0.0`.
+
+## Agent: send the app's requests from your computer
+
+```sh
+smartreq agent                       # http://127.0.0.1:9119
+smartreq agent --port 9200 --allow-origin https://smartreq.example.com
+smartreq agent --insecure            # also accept self-signed certificates
+```
+
+Browsers block APIs that don't send CORS headers, won't let a page set `Cookie`, `Host`, `Origin` or `User-Agent`, hide `Set-Cookie`, can't skip TLS verification and only report detailed timings when the server allows it. The agent is a small local server that sends requests for the app with Node instead, so none of that applies. It prints a pairing token; paste it in the app under **Settings › Agent**, turn on **Send through the SmartReq agent**, and use **Test connection**.
+
+What comes back: status, every header (each `Set-Cookie` separately, so the Cookies tab works), the body (text, or base64 for binary) and DNS, connect, TLS, time to first byte and download timings, which the Timeline shows. Each request uses a fresh connection, so the connection phases are always measured. Redirects are followed like `fetch` does (303 becomes GET, credentials are dropped across origins) unless the request turns redirects off, in which case you get the real 3xx response.
+
+| Option | |
+| --- | --- |
+| `-p, --port <n>` | Port on 127.0.0.1. Default 9119. |
+| `--allow-origin <origin>` | Also accept calls from this app origin. Repeatable. |
+| `--insecure` | Skip TLS certificate verification for every upstream request. Off by default, and announced loudly when on. |
+| `--max-body <MB>` | Largest request and response body. Default 50. |
+| `--allow-no-origin` | Accept calls without an `Origin` header, for curl and scripts. They still need the token. |
+
+Set `SMARTREQ_AGENT_TOKEN` (32 characters or more) to choose the token instead of getting a new one each start.
+
+If the app can't reach the agent, it sends directly from the browser and says so once. WebSocket and SSE connections always go directly for now.
+
+### Security model
+
+A local server that sends arbitrary requests is a confused deputy: any website you visit could try to use it to reach your intranet or localhost services. Every call has to pass all of these checks:
+
+- **Loopback only.** It listens on `127.0.0.1`, never on other interfaces; `--host` is refused.
+- **Host check.** The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`. That defeats DNS rebinding, where an attacker's domain is re-pointed at 127.0.0.1.
+- **Origin allow list.** Only the SmartReq app origins (`http://localhost:5173`, `:4173`, `:5175`, and the same on `127.0.0.1`) plus `--allow-origin` values are accepted. Other origins and `Origin: null` get a 403 with no CORS headers, so the browser won't even let the page read the refusal. Calls without an `Origin` are refused too, since browsers always send one on these calls; `--allow-no-origin` lets local tools in, still with the token.
+- **Pairing token.** 32 random bytes (base64url), required in `X-SmartReq-Agent-Token` on everything except CORS preflights, compared in constant time. A wrong or missing token gets a 401.
+- **Strict CORS.** Preflights are answered only for allowed origins, including Chrome's Private Network Access preflight (`Access-Control-Allow-Private-Network: true`).
+- **Limits.** Bodies are capped (`--max-body`), requests time out (the request's timeout, at most 10 minutes), only `http:` and `https:` targets are sent, and redirects to any other scheme (`file:`, `data:` and so on) are not followed.
+- **TLS** is verified unless you start the agent with `--insecure`.
+
+Anyone who has the token and can reach 127.0.0.1 on your machine can send requests as you, so treat it like a password. Restarting the agent issues a new one (unless you set `SMARTREQ_AGENT_TOKEN`). In the app, the token is stored in this browser's local storage, like the Gemini API key.
 
 ## GitHub Actions
 

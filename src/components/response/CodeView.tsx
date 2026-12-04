@@ -1,6 +1,8 @@
-import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Ellipsis } from 'lucide-react';
 import { ChevronRight } from '../icons';
 import { Button } from '../ui/Button';
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/ContextMenu';
 import { CodeLine, CodeToken, lineText } from './utils';
 
 export interface SearchResults {
@@ -29,6 +31,19 @@ interface CodeViewProps {
   initialLimit?: number;
   className?: string;
   ariaLabel?: string;
+  /**
+   * Per-line actions. Gives the view a line cursor (click, or arrow keys while focused) with an
+   * actions button, and one shared menu that opens on right click, long-press, Enter, Shift+F10 or
+   * the context-menu key. Returns the menu's items for line `index`; `anchor` is where it opened.
+   */
+  lineMenu?: (index: number, anchor: MenuAnchor) => React.ReactNode;
+  /** Accessible name of the line menu. */
+  lineMenuLabel?: string;
+}
+
+export interface MenuAnchor {
+  x: number;
+  y: number;
 }
 
 interface Match {
@@ -41,6 +56,9 @@ interface Match {
 const MAX_MATCHES = 10000;
 const CHUNK = 100;
 const DEFAULT_LIMIT = 2000;
+const LONG_PRESS_MS = 500;
+/** Width of the line menu (Tailwind w-64), to keep it on screen. */
+const MENU_WIDTH = 256;
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -102,12 +120,15 @@ interface RowProps {
   foldable: boolean;
   gutterCh: number;
   onToggle: (index: number) => void;
+  /** This line holds the line cursor: highlight it and show its actions button. */
+  isCursor?: boolean;
+  onActions?: (index: number, button: HTMLElement) => void;
 }
 
-const Row = memo(({ line, index, isCollapsed, matches, active, wrap, foldable, gutterCh, onToggle }: RowProps) => {
+const Row = memo(({ line, index, isCollapsed, matches, active, wrap, foldable, gutterCh, onToggle, isCursor, onActions }: RowProps) => {
   const canFold = foldable && line.foldEnd !== undefined;
   return (
-    <div className="group/row flex hover:bg-accent/40">
+    <div data-line={index} className={`group/row flex ${isCursor ? 'bg-accent/60' : 'hover:bg-accent/40'}`}>
       <span
         aria-hidden="true"
         className="sticky left-0 z-[1] shrink-0 select-none bg-card pl-3 pr-2 text-right tabular-nums text-muted-foreground/50 group-hover/row:text-muted-foreground"
@@ -124,7 +145,7 @@ const Row = memo(({ line, index, isCollapsed, matches, active, wrap, foldable, g
               aria-label={isCollapsed ? 'Expand' : 'Collapse'}
               aria-expanded={!isCollapsed}
               onClick={() => onToggle(index)}
-              className="relative flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground/70 before:absolute before:-inset-[3px] hover:bg-accent hover:text-foreground"
+              className="relative flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground/70 before:absolute before:-inset-[3px] touch:before:-inset-x-3 touch:before:-inset-y-[5px] hover:bg-accent hover:text-foreground"
             >
               <ChevronRight className={`h-3 w-3 transition-transform duration-100 ${isCollapsed ? '' : 'rotate-90'}`} />
             </button>
@@ -151,6 +172,25 @@ const Row = memo(({ line, index, isCollapsed, matches, active, wrap, foldable, g
         )}
         {line.tokens.length === 0 && !isCollapsed && '​'}
       </span>
+      {isCursor && onActions && (
+        // Sticky so it stays in view on long lines; tap target grows on touch screens.
+        <span className="sticky right-0 z-[1] flex shrink-0 items-start pr-2 pl-1">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Actions for this line"
+            aria-haspopup="menu"
+            data-line-actions=""
+            onClick={(e) => {
+              e.stopPropagation();
+              onActions(index, e.currentTarget);
+            }}
+            className="relative flex h-5 items-center rounded-sm border border-border bg-card px-1 font-sans text-muted-foreground shadow-xs before:absolute before:-inset-1 hover:bg-accent hover:text-foreground touch:before:-inset-x-2 touch:before:-inset-y-2.5"
+          >
+            <Ellipsis className="h-3.5 w-3.5" />
+          </button>
+        </span>
+      )}
     </div>
   );
 });
@@ -173,6 +213,8 @@ export const CodeView: React.FC<CodeViewProps> = ({
   initialLimit = DEFAULT_LIMIT,
   className = '',
   ariaLabel = 'Response body',
+  lineMenu,
+  lineMenuLabel = 'Line actions',
 }) => {
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set());
   const [limit, setLimit] = useState(initialLimit);
@@ -180,9 +222,19 @@ export const CodeView: React.FC<CodeViewProps> = ({
   const pendingReveal = useRef<number | null>(null);
   const [revealTick, setRevealTick] = useState(0);
 
+  // Line cursor and the shared line menu (only with `lineMenu`).
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ index: number; anchor: MenuAnchor } | null>(null);
+  /** A touch press that may become a long-press. */
+  const pressRef = useRef<{ index: number; x: number; y: number; timer: number } | null>(null);
+  const revealCursor = useRef(false);
+  const longPressOpened = useRef(false);
+  const hintId = useId();
+
   // New content: reset folds and render budget.
   useEffect(() => {
     setCollapsed(new Set());
+    setCursor(null);
     setLimit(initialLimit);
     scrollRef.current?.scrollTo({ top: 0, left: 0 });
   }, [lines, initialLimit]);
@@ -299,21 +351,199 @@ export const CodeView: React.FC<CodeViewProps> = ({
     });
   }, []);
 
+  /* ---- Line cursor and line menu --------------------------------------- */
+
+  const actionable = !!lineMenu;
+  const rowEl = (index: number) => scrollRef.current?.querySelector<HTMLElement>(`[data-line="${index}"]`) ?? null;
+  const lineOf = (target: EventTarget | null): number | null => {
+    const row = target instanceof Element ? target.closest<HTMLElement>('[data-line]') : null;
+    return row && scrollRef.current?.contains(row) ? Number(row.dataset.line) : null;
+  };
+  /** The cursor line if it is on screen (not folded away), else the nearest visible line above it. */
+  const cursorPos = (): number => {
+    if (cursor === null || visible.length === 0) return -1;
+    let lo = 0;
+    let hi = visible.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (visible[mid] <= cursor) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+
+  // Keep the cursor line rendered and in view after keyboard moves.
+  useLayoutEffect(() => {
+    if (!revealCursor.current || cursor === null) return;
+    const pos = visible.indexOf(cursor);
+    if (pos >= limit) {
+      setLimit(pos + 200);
+      return;
+    }
+    revealCursor.current = false;
+    rowEl(cursor)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cursor, visible, limit]);
+
+  /**
+   * Open the menu for a line by sending its row a contextmenu event, the same path a right click
+   * takes. The point is kept far enough from the right edge for the menu to fit (Radix flips a
+   * menu that doesn't fit but never slides it sideways, which matters on phones).
+   */
+  const openMenuAt = useCallback((index: number, x: number, y: number) => {
+    const el = rowEl(index);
+    if (!el) return;
+    const fitX = Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8));
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: fitX, clientY: y }));
+  }, []);
+
+  const openMenuFor = useCallback(
+    (index: number, from?: HTMLElement) => {
+      const el = from ?? rowEl(index);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const c = scrollRef.current?.getBoundingClientRect();
+      // Rows span the whole view; anchor near the start of the text instead of the far left.
+      openMenuAt(index, from ? r.left : Math.max(r.left, c?.left ?? r.left) + 48, r.bottom);
+    },
+    [openMenuAt]
+  );
+
+  const onActions = useCallback((index: number, button: HTMLElement) => openMenuFor(index, button), [openMenuFor]);
+
+  /* Touch: our own long-press (instead of Radix's) so the menu opens where it fits. */
+  const cancelPress = () => {
+    if (pressRef.current) window.clearTimeout(pressRef.current.timer);
+    pressRef.current = null;
+  };
+
+  const firePress = () => {
+    const press = pressRef.current;
+    if (!press) return;
+    cancelPress();
+    longPressOpened.current = true;
+    setCursor(press.index);
+    openMenuAt(press.index, press.x, press.y);
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    cancelPress();
+    longPressOpened.current = false;
+    // Keeps Radix's own long-press (and its unclamped position) out. Taps still click; scrolling is unaffected.
+    e.preventDefault();
+    const index = lineOf(e.target);
+    if (index === null) return;
+    pressRef.current = { index, x: e.clientX, y: e.clientY, timer: window.setTimeout(firePress, LONG_PRESS_MS) };
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const press = pressRef.current;
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancelPress();
+  };
+
+  const onContextMenu = (e: React.MouseEvent) => {
+    const index = lineOf(e.target);
+    if (index === null) {
+      // Keyboard context-menu key on the view itself: open for the cursor line. Elsewhere, no menu.
+      e.preventDefault();
+      if (e.target === scrollRef.current && visible.length) openMenuFor(visible[Math.max(0, cursorPos())]);
+      return;
+    }
+    if (e.nativeEvent.isTrusted && pressRef.current) {
+      // The browser's own long-press menu event (Android): open now, at a point that fits.
+      e.preventDefault();
+      firePress();
+      return;
+    }
+    setCursor(index);
+    setMenu({ index, anchor: { x: e.clientX, y: e.clientY } });
+  };
+
+  // Lifting the finger after a long-press would click (and focus) the view, which closes the menu.
+  const onTouchEnd = (e: React.TouchEvent) => {
+    if (!longPressOpened.current) return;
+    longPressOpened.current = false;
+    if (e.cancelable) e.preventDefault();
+  };
+
+  const onClick = (e: React.MouseEvent) => {
+    const index = lineOf(e.target);
+    if (index === null) return;
+    // Selecting text is not picking a line.
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && scrollRef.current?.contains(sel.anchorNode)) return;
+    setCursor(index);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== scrollRef.current || e.altKey || e.ctrlKey || e.metaKey || visible.length === 0) return;
+    const pos = cursorPos();
+    const move = (to: number) => {
+      e.preventDefault();
+      revealCursor.current = true;
+      setCursor(visible[Math.min(visible.length - 1, Math.max(0, to))]);
+    };
+    if (e.key === 'ArrowDown' && !e.shiftKey) return move(pos + 1);
+    if (e.key === 'ArrowUp' && !e.shiftKey) return move(pos === -1 ? 0 : pos - 1);
+    if (e.key === 'Escape' && cursor !== null) {
+      setCursor(null);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      e.preventDefault();
+      const index = visible[Math.max(0, pos)];
+      setCursor(index);
+      openMenuFor(index);
+      return;
+    }
+    // Left/right fold the cursor line when it can fold; otherwise they scroll as usual.
+    const line = pos === -1 ? undefined : lines[visible[pos]];
+    if (foldable && line?.foldEnd !== undefined && !e.shiftKey) {
+      const index = visible[pos];
+      const isCollapsed = collapsed.has(index);
+      if ((e.key === 'ArrowLeft' && !isCollapsed) || (e.key === 'ArrowRight' && isCollapsed)) {
+        e.preventDefault();
+        onToggle(index);
+      }
+    }
+  };
+
   const gutterCh = String(lines.length).length;
   const shown = visible.length > limit ? visible.slice(0, limit) : visible;
   const activeLine = search.list[activeMatchIndex]?.line;
+  const cursorLine = actionable && cursor !== null && visible[cursorPos()] === cursor ? cursor : null;
 
   const chunks: number[][] = [];
   for (let i = 0; i < shown.length; i += CHUNK) chunks.push(shown.slice(i, i + CHUNK));
 
-  return (
+  const view = (
     <div
       ref={scrollRef}
       tabIndex={0}
       role="region"
       aria-label={ariaLabel}
-      className={`relative h-full min-h-0 overflow-auto py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50 ${className}`}
+      aria-describedby={actionable ? hintId : undefined}
+      onContextMenu={actionable ? onContextMenu : undefined}
+      onPointerDown={actionable ? onPointerDown : undefined}
+      onPointerMove={actionable ? onPointerMove : undefined}
+      onTouchEnd={actionable ? onTouchEnd : undefined}
+      onPointerUp={actionable ? cancelPress : undefined}
+      onPointerCancel={actionable ? cancelPress : undefined}
+      onClick={actionable ? onClick : undefined}
+      onKeyDown={actionable ? onKeyDown : undefined}
+      className={`relative h-full min-h-0 overflow-auto py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50 ${actionable ? 'touch:select-none' : ''} ${className}`}
     >
+      {actionable && (
+        <span id={hintId} className="sr-only">
+          Up and down arrows move between lines. Enter opens actions for the line.
+        </span>
+      )}
+      {actionable && (
+        <span className="sr-only" aria-live="polite">
+          {cursorLine !== null ? lineText(lines[cursorLine]).trim().slice(0, 200) : ''}
+        </span>
+      )}
       <div className={wrap ? 'w-full' : 'w-max min-w-full'}>
         {chunks.map((chunk, ci) => (
           <div key={ci} style={ci > 0 ? { contentVisibility: 'auto', containIntrinsicSize: `auto ${CHUNK * 20}px` } : undefined}>
@@ -329,6 +559,8 @@ export const CodeView: React.FC<CodeViewProps> = ({
                 foldable={foldable}
                 gutterCh={gutterCh}
                 onToggle={onToggle}
+                isCursor={cursorLine === i}
+                onActions={actionable ? onActions : undefined}
               />
             ))}
           </div>
@@ -350,5 +582,27 @@ export const CodeView: React.FC<CodeViewProps> = ({
         </div>
       )}
     </div>
+  );
+
+  if (!lineMenu) return view;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger>{view}</ContextMenuTrigger>
+      <ContextMenuContent
+        aria-label={lineMenuLabel}
+        className="w-64 max-w-[calc(100vw-16px)]"
+        onCloseAutoFocus={(e) => {
+          // Back to the view unless something else (a prompt the menu opened, a click elsewhere) took focus.
+          // Checked after the current commit, so a prompt mounting alongside gets to focus first.
+          e.preventDefault();
+          window.setTimeout(() => {
+            const active = document.activeElement;
+            if (!active || active === document.body) scrollRef.current?.focus({ preventScroll: true });
+          }, 0);
+        }}
+      >
+        {menu && menu.index < lines.length ? lineMenu(menu.index, menu.anchor) : null}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 };

@@ -115,6 +115,22 @@ describe('workspace files', () => {
     expect(d.write).toEqual(['smartreq.json']);
   });
 
+  it('round-trips the protected flag and omits it when false', () => {
+    const ws: Workspace = {
+      ...workspace,
+      environments: [
+        { id: 'e1', name: 'Staging', variables: [kv('baseUrl', 'https://staging.test')] },
+        { id: 'e2', name: 'Production', protected: true, variables: [kv('baseUrl', 'https://api.test')] },
+      ],
+    };
+    const out = workspaceToFiles(ws);
+    expect(out['environments/staging.json']).not.toContain('protected');
+    expect(Object.keys(JSON.parse(out['environments/production.json']))).toEqual(['id', 'name', 'protected', 'variables']);
+    const back = filesToWorkspace(out).workspace;
+    expect(back.environments.map((e) => e.protected)).toEqual([undefined, true]);
+    expect(workspaceToFiles(back)).toEqual(out);
+  });
+
   it('slugifies names safely', () => {
     expect(slugify('  Héllo / Wörld!! ')).toBe('hello-world');
     expect(slugify('***')).toBe('untitled');

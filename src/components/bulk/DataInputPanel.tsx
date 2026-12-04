@@ -1,23 +1,6 @@
+import { ArrowRight, Globe, AlertTriangle, ArrowLeft, CheckCircle2, Download, Ellipsis, Pencil, Plus, Trash2, Upload, X } from '../ui/icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  Braces,
-  CheckCircle2,
-  ClipboardPaste,
-  Columns3,
-  Download,
-  Ellipsis,
-  Globe,
-  Pencil,
-  Plus,
-  Rows3,
-  Table2,
-  Trash2,
-  Upload,
-  X,
-} from 'lucide-react';
+import { Braces, ClipboardPaste, Columns3, Rows3, Table2 } from 'lucide-react';
 import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { Textarea } from '../ui/Textarea';

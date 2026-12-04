@@ -1,22 +1,10 @@
+import { PanelRightOpen, Ellipsis, Pencil, Play, Plus, Trash2 } from '../ui/icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
 import { v4 as uuidv4 } from 'uuid';
 import { Resizable } from 're-resizable';
 import { usePersistentState } from '../../hooks/usePersistentState';
-import {
-  CopyPlus,
-  Ellipsis,
-  Eraser,
-  ListOrdered,
-  PanelRightOpen,
-  Pencil,
-  Play,
-  Plus,
-  Square,
-  Trash2,
-  Workflow,
-  Variable,
-} from 'lucide-react';
+import { CopyPlus, Eraser, ListOrdered, Square, Workflow, Variable } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useTabs } from '../../context/TabsContext';
 import { useApp } from '../../context/AppContext';
@@ -35,6 +23,7 @@ import { FlowBuilder, StepView } from './FlowBuilder';
 import { AvailableVariable, FlowNodePanel, InspectorTab } from './FlowNodePanel';
 import { SequenceDiagram } from './SequenceDiagram';
 import { useFlowRunner } from './useFlowRunner';
+import { askProtected } from '../../utils/protectedEnv';
 import { FlowRun } from './flowRunner';
 import { formatMs, summarizeRun } from './flowUi';
 
@@ -322,8 +311,11 @@ export const FlowWorkspace: React.FC = () => {
     setMode('single');
   };
 
-  const runFlow = () => {
+  const runFlow = async () => {
     if (!activeFlow || activeFlow.nodes.length === 0) return;
+    // Flows against a protected environment need an explicit override, every time.
+    const activeEnv = workspace.environments.find((e) => e.id === activeEnvironmentId);
+    if (activeEnv?.protected && !(await askProtected({ kind: 'run', envName: activeEnv.name, what: 'flow' }))) return;
     void run(activeFlow);
   };
 

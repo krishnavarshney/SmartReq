@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, CopyPlus, Ellipsis, FolderInput, GripVertical, Link2, Plus, Route, Trash2, TriangleAlert } from 'lucide-react';
+import { CopyPlus, FolderInput, GripVertical } from 'lucide-react';
+import { ArrowDown, ArrowUp, Ellipsis, Link2, Plus, Route, Trash2, TriangleAlert } from '../ui/icons';
 import { ApiRequest, Flow, FlowNode } from '../../types';
 import { Button, IconButton } from '../ui/Button';
 import { Badge } from '../ui/Badge';

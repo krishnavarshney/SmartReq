@@ -29,7 +29,8 @@ interface TabsContextType {
   activeTab?: Tab;
   activeRequest?: ApiRequest;
   openTab: (requestItem: RequestItem | 'new', name?: string) => void;
-  addTab: (request: ApiRequest) => void; // Add new function
+  /** Open `request` in a new unsaved tab. `name` defaults to the URL. */
+  addTab: (request: ApiRequest, name?: string) => void;
   closeTab: (tabId: string) => void;
   /** Close every tab except `tabId`. */
   closeOtherTabs: (tabId: string) => void;
@@ -79,10 +80,10 @@ export const TabsProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActiveTabId(newTab.id);
     }, [tabs, setTabs, setActiveTabId]);
 
-    const addTab = useCallback((request: ApiRequest) => {
+    const addTab = useCallback((request: ApiRequest, name?: string) => {
         const newTab: Tab = {
             id: uuidv4(),
-            name: request.url || 'cURL Import',
+            name: name || request.url || 'cURL Import',
             request: request,
             isDirty: true,
         };

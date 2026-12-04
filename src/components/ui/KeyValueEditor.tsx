@@ -3,7 +3,7 @@ import { KeyValueItem } from '../../types';
 import { Input } from './Input';
 import { IconButton, Button } from './Button';
 import { Plus, Trash2, Edit3, AlertTriangle, List } from '../icons';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from './icons';
 import { Checkbox } from './Checkbox';
 import { Tooltip } from './Tooltip';
 import { Textarea } from './Textarea';
@@ -133,7 +133,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
         placeholder={valuePlaceholder}
         aria-label={`${item.key || 'New'} value`}
         className={`${className} !font-mono`}
-        inputClassName="!px-2 !text-xs"
+        inputClassName="!px-2 !text-xs touch:!text-[16px]"
       />
     ) : (
       <input

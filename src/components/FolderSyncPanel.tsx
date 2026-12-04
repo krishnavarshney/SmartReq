@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { FolderGit2, FolderSync, RefreshCw, Unplug, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
+import { FolderGit2, FolderSync, Loader2 } from 'lucide-react';
+import { RefreshCw, Unplug, AlertTriangle, CheckCircle2 } from './ui/icons';
 import { Button, IconButton } from './ui/Button';
 import { Tooltip } from './ui/Tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from './shadcn/popover';

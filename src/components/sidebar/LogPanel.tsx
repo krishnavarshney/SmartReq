@@ -9,7 +9,7 @@ import { IconButton, Button } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { ConfirmDialog } from '../ui/Modal';
 import { Copy, History, Search, Trash2, X, ExternalLink } from '../icons';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal } from '../ui/icons';
 import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '../ui/ContextMenu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/DropdownMenu';

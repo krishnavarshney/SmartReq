@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { ArrowLeft, ExternalLink, Link2, PanelRightClose, Plus, Trash2, TriangleAlert, Unlink, Copy, Check } from 'lucide-react';
+import { Unlink } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Link2, PanelRightClose, Plus, Trash2, TriangleAlert, Copy, Check } from '../ui/icons';
 import { ApiRequest, FlowNode, HttpMethod, KeyValueItem, VariableExtraction } from '../../types';
 import { RequestComposer } from '../request/RequestComposer';
 import { Button, IconButton } from '../ui/Button';

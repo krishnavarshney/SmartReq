@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { AppTooltipProvider } from './src/components/ui/Tooltip';
 import App from './src/App';
 import { initStorage } from './src/storage/db';
@@ -30,6 +31,8 @@ root.render(
   <React.StrictMode>
     {/* Outermost net: anything not caught by an area boundary (providers, shell). */}
     <ErrorBoundary area="SmartReq" fullscreen>
+    {/* Animate UI: one place to speed up or slow down every primitive's motion (tempo). */}
+    <AnimateUIProvider>
     <AppTooltipProvider>
     <ToastProvider>
       <ThemeProvider>
@@ -49,6 +52,7 @@ root.render(
       </ThemeProvider>
     </ToastProvider>
     </AppTooltipProvider>
+    </AnimateUIProvider>
     </ErrorBoundary>
   </React.StrictMode>
 )

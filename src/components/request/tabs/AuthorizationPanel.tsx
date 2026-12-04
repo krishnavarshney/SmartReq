@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Button, IconButton } from '../../ui/Button';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { Eye, Info, CheckCircle2, AlertTriangle } from '../../icons';
-import { EyeOff, KeyRound } from 'lucide-react';
+import { EyeOff, KeyRound } from '../../ui/icons';
 import { VarField } from '../VarField';
 import { buildVariableMap, interpolateString } from '../../../utils/interpolation';
 import { base64Utf8, realApiCall } from '../../../api';

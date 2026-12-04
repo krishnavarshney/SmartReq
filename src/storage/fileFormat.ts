@@ -251,7 +251,7 @@ export const workspaceToFiles = (ws: Workspace): FileMap => {
     const slug = uniqueSlug(env.name, envSlugs);
     envOrder.push(slug);
     const { pub, secret } = splitSecrets(env.variables);
-    files[`environments/${slug}.json`] = json({ id: env.id, name: env.name, variables: pub });
+    files[`environments/${slug}.json`] = json({ id: env.id, name: env.name, ...(env.protected ? { protected: true } : {}), variables: pub });
     if (secret.length) files[`environments/${slug}.secret.json`] = json({ variables: secret });
   }
 
@@ -361,7 +361,14 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
   const environments: Environment[] = ordered(manifest.environments, envFiles).flatMap((slug) => {
     const raw = parse(`environments/${slug}.json`);
     if (!raw) return [];
-    return [{ id: String(raw.id ?? cryptoId()), name: String(raw.name ?? slug), variables: mergeSecrets(kvIn(raw.variables), files[`environments/${slug}.secret.json`]) }];
+    return [
+      {
+        id: String(raw.id ?? cryptoId()),
+        name: String(raw.name ?? slug),
+        ...(raw.protected === true ? { protected: true } : {}),
+        variables: mergeSecrets(kvIn(raw.variables), files[`environments/${slug}.secret.json`]),
+      },
+    ];
   });
 
   const globalsRaw = parse('globals.json');

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
-import { LockKeyholeOpen } from 'lucide-react';
+import { LockKeyholeOpen } from '../ui/icons';
 import { unlockVault } from '../../storage/vault';
 
 /** Passphrase field + Unlock. Used in the sidebar panel and the send-time prompt. */

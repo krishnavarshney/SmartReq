@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from '../ui/icons';
 
 interface HtmlPreviewProps {
     html: string;

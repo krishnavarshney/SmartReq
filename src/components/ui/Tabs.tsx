@@ -62,11 +62,13 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({ value, children, badge
     isNodeBadge || (badge !== undefined && badge !== null && badge !== 0 && badge !== '' && String(badge).toLowerCase() !== 'none' && String(badge) !== '0');
 
   const shape = vertical
-    ? 'h-8 w-full justify-start rounded-md px-2.5 data-[state=active]:bg-accent touch:h-10 after:hidden'
+    ? // shadcn's line variant clears the active background; restore it so the gliding indicator has a look to carry.
+      'h-8 w-full justify-start rounded-md px-2.5 touch:h-10 after:hidden group-data-[variant=line]/tabs-list:data-[state=active]:bg-accent dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-accent'
     : variant === 'pills'
       ? 'h-7 flex-none px-2.5 touch:h-9'
       : // Underline: indicator sits on the strip's bottom border.
-        'h-9 flex-none rounded-none px-2.5 touch:h-10 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px] after:bg-primary';
+        // Focus ring drawn inside the tab: the strip scrolls (overflow clips), so an outer ring showed only its sides.
+        'h-9 flex-none rounded-none px-2.5 touch:h-10 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px] after:bg-primary focus-visible:rounded-md focus-visible:outline-0 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60';
 
   return (
     <ShadTabsTrigger

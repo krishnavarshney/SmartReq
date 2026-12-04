@@ -9,6 +9,22 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+/**
+ * The phone's status bar and browser chrome take their color from `theme-color`.
+ * The theme is a class, not the OS setting, so the media-query pair in index.html
+ * can be wrong: set both to the header's actual color once the new theme has painted.
+ */
+const syncStatusBar = () => {
+  requestAnimationFrame(() => {
+    const top = document.querySelector('header') ?? document.body;
+    const color = getComputedStyle(top).backgroundColor;
+    if (!color) return;
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+      m.content = color;
+    });
+  });
+};
+
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>(() => {
     try {
@@ -29,6 +45,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } else {
         root.classList.add('dark');
       }
+      root.style.colorScheme = t;
+      syncStatusBar();
     };
 
     if (theme === 'system') {

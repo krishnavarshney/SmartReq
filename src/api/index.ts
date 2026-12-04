@@ -18,7 +18,7 @@ export const base64Utf8 = (value: string): string => {
   return btoa(binary);
 };
 
-const parseSetCookie = (cookieString: string): ResponseCookie[] => {
+export const parseSetCookie = (cookieString: string): ResponseCookie[] => {
   if (!cookieString) return [];
   const parts = cookieString.split(';').map((p) => p.trim());
   const [name, ...valueParts] = parts[0].split('=');
@@ -46,7 +46,7 @@ const parseSetCookie = (cookieString: string): ResponseCookie[] => {
   return [cookie];
 };
 
-const errorResponse = (statusText: string, error: string, message: string, startTime: number, hint?: string): ApiResponse => ({
+export const errorResponse = (statusText: string, error: string, message: string, startTime: number, hint?: string): ApiResponse => ({
   status: 0,
   statusText,
   headers: {},
@@ -121,14 +121,8 @@ export interface ApiCallOptions {
   timeoutMs?: number;
 }
 
-/**
- * Send a built request with fetch(). Never throws: failures (network, CORS, timeout,
- * cancellation, pre-request script errors) resolve as a status-0 response with an
- * explanatory body.
- */
-export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions = {}): Promise<ApiResponse> => {
-  const startTime = Date.now();
-
+/** Problems found before sending (script error, unresolved variable, bad URL), as a status-0 response. */
+export const precheckRequest = (req: FinalApiRequest, startTime: number): ApiResponse | null => {
   if (req.preRequestError) {
     return errorResponse('Script Error', 'Pre-request script failed', req.preRequestError, startTime, 'Fix the script in the Scripts tab. The request was not sent.');
   }
@@ -150,6 +144,19 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
   } catch {
     return errorResponse('Invalid URL', 'Invalid URL', `"${req.url}" is not a valid URL.`, startTime, 'Use a full address such as https://api.example.com/users.');
   }
+  return null;
+};
+
+/**
+ * Send a built request with fetch(). Never throws: failures (network, CORS, timeout,
+ * cancellation, pre-request script errors) resolve as a status-0 response with an
+ * explanatory body.
+ */
+export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions = {}): Promise<ApiResponse> => {
+  const startTime = Date.now();
+  const problem = precheckRequest(req, startTime);
+  if (problem) return problem;
+  const url = normalizeUrl(req.url);
 
   const controller = new AbortController();
   let abortReason: 'timeout' | 'cancelled' | null = null;

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useCallback, useState, useSyncExternalStore } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useCallback, useState, useSyncExternalStore } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { ButtonGroup } from '../ui/ButtonGroup';
 import { ApiRequest, HttpMethod, RequestProtocol, SingleRequestLog } from '../../types';
@@ -8,6 +8,7 @@ import { RequestTabs } from './RequestTabs';
 import { RequestPanel } from './RequestPanel';
 import { RequestComposer } from './RequestComposer';
 import { SplitPane } from './SplitPane';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { ResponsePanel } from '../response/ResponsePanel';
 import { useApp } from '../../context/AppContext';
 import { useTabs } from '../../context/TabsContext';
@@ -15,11 +16,14 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useLog } from '../../context/LogContext';
 import { useToast } from '../../context/ToastContext';
 import { buildFinalRequest } from '../../api';
-import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
+import { applyScope, findCollectionOf, layerVariables, scopeOf } from '../../utils/collection';
+import { appendToScript, truncate, upsertVariable } from '../../utils/responseActions';
+import { toast } from 'sonner';
 import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
-import { Code2, Save, FilePlus } from '../icons';
+import { Code2, Save, FilePlus, Link } from '../icons';
+import { useShareRequest } from '../../hooks/useShareLink';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
 const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { MOD_KEY } from '../Header';
@@ -56,10 +60,14 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 }) => {
   const { layout, isMobile } = useApp();
   const { activeTab, activeRequest, updateTab, isBodyInvalid } = useTabs();
-  const { globals, findNode, updateNode, activeEnvironmentId, environments, workspace } = useWorkspace();
+  const { globals, findNode, updateNode, activeEnvironmentId, environments, workspace, setWorkspace } = useWorkspace();
   const { logs } = useLog();
   const { addToast } = useToast();
   const [isCodeOpen, setIsCodeOpen] = useState(false);
+  const shareRequest = useShareRequest();
+  const handleShare = useCallback(() => {
+    if (activeTab) void shareRequest(activeTab.request, activeTab.name);
+  }, [activeTab, shareRequest]);
 
   // A saved request also sees its folder's and collection's variables, and may inherit their auth.
   const vault = useVault();
@@ -153,6 +161,14 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
   const protocol: RequestProtocol = activeRequest?.protocol ?? 'http';
   const realtime = protocol === 'ws' || protocol === 'sse';
 
+  // Phones show one pane at a time, full height. Sending (or connecting) jumps to the result.
+  const [mobilePane, setMobilePane] = useState<'request' | 'response'>('request');
+  const connecting = session?.status === 'connecting';
+  useEffect(() => {
+    if (isMobile && (isLoading || connecting)) setMobilePane('response');
+  }, [isMobile, isLoading, connecting]);
+  const status = activeTab?.latestResponse?.status;
+
   const handleProtocolChange = useCallback(
     (next: RequestProtocol, method?: HttpMethod) => {
       if (!activeRequest) return;
@@ -172,6 +188,49 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
       else handleRequestUpdate({ url });
     },
     [handleRequestUpdate, protocol]
+  );
+
+  // Acting on a value in the response body: tests go into this request's test script, variables
+  // into the active environment, else the request's collection, else globals.
+  const activeEnv = environments.find((e) => e.id === activeEnvironmentId);
+  const ownerCollection = activeTab?.originalRequestId ? findCollectionOf(workspace, activeTab.originalRequestId) : undefined;
+  const variableTarget = activeEnv ? `environment “${activeEnv.name}”` : ownerCollection ? `collection “${ownerCollection.name}”` : 'globals';
+
+  const openTests = useCallback(() => {
+    setComposerActiveTab('Tests');
+    setMobilePane('request');
+  }, [setComposerActiveTab]);
+
+  const handleAddTest = useCallback(
+    (code: string, name: string) => {
+      if (!activeTab || !activeRequest) return;
+      updateTab(activeTab.id, { request: { ...activeRequest, testScript: appendToScript(activeRequest.testScript, code) }, isDirty: true });
+      toast.success(`Added test: ${truncate(name, 80)}`, { id: 'response-action-test', action: { label: 'Open Tests', onClick: openTests } });
+    },
+    [activeTab, activeRequest, updateTab, openTests]
+  );
+
+  const handleSaveVariable = useCallback(
+    (name: string, value: string) => {
+      if (activeEnv) {
+        const envId = activeEnv.id;
+        setWorkspace((ws) => ({
+          ...ws,
+          environments: (ws.environments ?? []).map((e) => (e.id === envId ? { ...e, variables: upsertVariable(e.variables, name, value) } : e)),
+        }));
+      } else if (ownerCollection) {
+        updateNode(ownerCollection.id, (node) => (node.type === 'collection' ? { ...node, variables: upsertVariable(node.variables ?? [], name, value) } : node));
+      } else {
+        setWorkspace((ws) => ({ ...ws, globals: upsertVariable(ws.globals ?? [], name, value) }));
+      }
+      addToast(`Saved {{${name}}} to ${variableTarget}`, 'success');
+    },
+    [activeEnv, ownerCollection, setWorkspace, updateNode, addToast, variableTarget]
+  );
+
+  const valueActions = useMemo(
+    () => ({ onAddTest: handleAddTest, onSaveVariable: handleSaveVariable, variableTarget }),
+    [handleAddTest, handleSaveVariable, variableTarget]
   );
 
   const copyText = useCallback(
@@ -217,17 +276,17 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                       <Code2 className="h-4 w-4" />
                     </IconButton>
                   </Tooltip>
+                  <Tooltip content="Copy share link" side="bottom">
+                    <IconButton variant="secondary" className="hidden size-9 md:inline-flex" onClick={handleShare} disabled={!activeRequest.url.trim()} aria-label="Copy share link">
+                      <Link className="h-4 w-4" />
+                    </IconButton>
+                  </Tooltip>
                 </ButtonGroup>
               }
             />
           </div>
-          <SplitPane
-            key={stacked ? 'v' : 'h'}
-            direction={stacked ? 'vertical' : 'horizontal'}
-            storageKey="singleRequestSplit_v1"
-            minSize={stacked ? 160 : 300}
-            aria-label="Resize request and response panes"
-            first={
+          {(() => {
+            const requestPane = (
               <section aria-label="Request details" className="flex h-full min-h-0 flex-col bg-card">
                 <RequestComposer
                   request={activeRequest}
@@ -239,11 +298,12 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   activeTab={composerActiveTab}
                   onTabChange={setComposerActiveTab}
                   showCodeAction={isMobile}
+                  onShare={isMobile ? handleShare : undefined}
                   scope={scope}
                 />
               </section>
-            }
-            second={
+            );
+            const responsePane = (
               <section aria-label={realtime ? 'Messages' : 'Response'} className="flex h-full min-h-0 flex-col bg-card">
                 {realtime && tabId ? (
                   <RealtimePanel
@@ -263,11 +323,43 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   examples={examples}
                   onSaveExample={activeTab.originalRequestId ? handleSaveExample : undefined}
                   onDeleteExample={handleDeleteExample}
+                  valueActions={valueActions}
                 />
                 )}
               </section>
+            );
+            if (isMobile) {
+              return (
+                <Tabs value={mobilePane} onValueChange={(v) => setMobilePane(v as 'request' | 'response')} variant="pills" className="flex min-h-0 flex-1 flex-col">
+                  <div className="shrink-0 border-b border-border bg-card px-3 py-1.5">
+                    <TabsList aria-label="Show request or response" className="w-full">
+                      <TabsTrigger value="request" className="flex-1 justify-center">Request</TabsTrigger>
+                      <TabsTrigger
+                        value="response"
+                        className="flex-1 justify-center"
+                        badge={realtime ? (session?.status === 'open' ? 'live' : undefined) : isLoading ? '…' : status}
+                      >
+                        {realtime ? 'Messages' : 'Response'}
+                      </TabsTrigger>
+                    </TabsList>
+                  </div>
+                  <TabsContent value="request" forceMount className="min-h-0 flex-1">{requestPane}</TabsContent>
+                  <TabsContent value="response" forceMount className="min-h-0 flex-1">{responsePane}</TabsContent>
+                </Tabs>
+              );
             }
-          />
+            return (
+              <SplitPane
+                key={stacked ? 'v' : 'h'}
+                direction={stacked ? 'vertical' : 'horizontal'}
+                storageKey="singleRequestSplit_v1"
+                minSize={stacked ? 160 : 300}
+                aria-label="Resize request and response panes"
+                first={requestPane}
+                second={responsePane}
+              />
+            );
+          })()}
           {isCodeOpen && (
         <Suspense fallback={null}>
           <CodeSnippetModal request={applyScope(activeRequest, scope)} globals={allVariables} onClose={() => setIsCodeOpen(false)} />

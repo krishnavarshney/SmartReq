@@ -1,12 +1,12 @@
 import React from 'react';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../shadcn/sheet';
+import { Drawer } from '@animate-ui/react/primitives/radix-ui/drawer';
 import { Resizable } from 're-resizable';
 import { LogEntry, RequestItem } from '../../types';
 import { LogPanel } from './LogPanel';
 import { CollectionsView } from './CollectionsView';
 import { EnvironmentsPanel } from './EnvironmentsPanel';
 import { VaultPanel } from '../vault/VaultPanel';
-import { LockKeyhole } from 'lucide-react';
+import { LockKeyhole } from '../ui/icons';
 import { Tooltip } from '../ui/Tooltip';
 import { FolderKanban, Globe, History } from '../icons';
 import { SidebarPanel, useApp } from '../../context/AppContext';
@@ -91,24 +91,27 @@ export const Sidebar: React.FC<SidebarProps> = ({ onLogClick, openRequestInTab, 
 
   if (isMobile) {
     return (
-      // shadcn Sheet: overlay, focus trap, Escape and focus restore come from Radix.
-      <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
-        <SheetContent
-          side="left"
-          showCloseButton={false}
-          // Focus the drawer itself, not its first rail button (which would pop that button's tooltip and eat the first Escape).
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            (e.currentTarget as HTMLElement | null)?.focus();
-          }}
-          className="flex w-[min(340px,88vw)] flex-row gap-0 bg-card p-0 data-[state=closed]:duration-200 data-[state=open]:duration-300 data-[state=open]:ease-[cubic-bezier(0.32,0.72,0,1)] sm:max-w-none"
-        >
-          <SheetTitle className="sr-only">Sidebar</SheetTitle>
-          <SheetDescription className="sr-only">Collections, environments and history</SheetDescription>
-          {rail}
-          <div className="min-w-0 flex-1">{panelContent}</div>
-        </SheetContent>
-      </Sheet>
+      // Animate UI's Drawer (Radix Dialog underneath): overlay, focus trap, Escape and focus
+      // restore, plus a swipe to the left to close it, like a native side drawer.
+      <Drawer.Root open={isSidebarOpen} onOpenChange={setIsSidebarOpen} direction="left">
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/50" />
+          <Drawer.Content
+            // Focus the drawer itself, not its first rail button (which would pop that button's tooltip and eat the first Escape).
+            onOpenAutoFocus={(e) => {
+              e.preventDefault();
+              (e.currentTarget as HTMLElement | null)?.focus();
+            }}
+            // Portaled outside #root, so it keeps itself out of the notch and home indicator.
+            className="fixed inset-y-0 left-0 z-50 flex w-[min(340px,88vw)] flex-row border-r border-border bg-card pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] shadow-lg outline-none"
+          >
+            <Drawer.Title className="sr-only">Sidebar</Drawer.Title>
+            <Drawer.Description className="sr-only">Collections, environments and history</Drawer.Description>
+            {rail}
+            <div className="min-w-0 flex-1">{panelContent}</div>
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
     );
   }
 
