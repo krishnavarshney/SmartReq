@@ -48,6 +48,8 @@ Everything runs in the browser. Workspaces, history and settings are stored in `
   node cli/dist/smartreq.mjs run ./api -e staging --var apiToken --junit reports/api.xml
   ```
 
+- **Contract testing.** Attach an OpenAPI spec to a collection (automatic on OpenAPI import, or *Settings… › Contract*) and every response is checked against it: documented status, content type and body schema, with each problem reported by JSON path in the Tests tab.
+- **Load tests, baselines and monitors** run from the CLI: `smartreq load` (arrival rate, ramp, p50–p99, thresholds), `--baseline` (fail on regressions and breaking response changes against an earlier run) and `--notify` on a schedule. See [`examples/github-actions`](examples/github-actions).
 - Workspace data (collections, history, bulk data) lives in IndexedDB, not localStorage, so large histories and datasets fit.
 
 ## Browser limits

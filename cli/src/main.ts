@@ -7,7 +7,10 @@ import { findEnvironment, loadWorkspace, parseVarOverrides, resolveVariables } f
 import { indexRequests, selectFlows, selectRequests } from './select';
 import { loadRows, runFlow, runRequests, type CaseResult } from './run';
 import { loadContract, makeContractCheck } from './contract';
-import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit, toJson } from './report';
+import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit, toJson, type Colors, type Summary } from './report';
+import { applyBaseline, compareWithBaseline, loadBaseline, type BaselineReport } from './baseline';
+import { evaluateThreshold, parseDuration, parseThreshold, runLoad, type LoadStats, type Threshold } from './loadtest';
+import { ciRunUrl, sendNotification, type Notification } from './notify';
 
 declare const __SMARTREQ_VERSION__: string;
 const VERSION = typeof __SMARTREQ_VERSION__ === 'string' ? __SMARTREQ_VERSION__ : 'dev';
@@ -25,6 +28,8 @@ Usage
   smartreq run   <folder> [selector...] [options]   Run collections, folders or single requests in order
   smartreq bulk  <folder> <selector> --data <file>   Run a request (or folder) once per data row, in parallel
   smartreq flow  <folder> [flow name...] [options]   Run flows, passing values from step to step
+  smartreq load  <folder> <selector> --rate <n/s> --duration <time>
+                                                     Load test at a sustained arrival rate
   smartreq list  <folder>                            Show the collections, flows and environments in a folder
 
 <folder> is a workspace saved with "Save to a folder (Git)" in the app (it has a smartreq.json).
@@ -44,10 +49,28 @@ Options
       --contract <spec>     Check responses against an OpenAPI/Swagger file or URL. Collections
                             with a spec attached in the app are checked automatically
       --no-contract         Skip contract checks
+      --baseline <file>     Compare with an earlier --json report: fail on requests that used to
+                            pass, status class changes, newly failing tests and JSON fields
+                            that were removed or changed type
+      --fail-if-slower <%>  With --baseline, also fail when a request got this much slower
+                            (and at least 50ms slower), e.g. --fail-if-slower 50
+      --notify <url>        POST a summary to a webhook (Slack, Teams, Discord, Google Chat...)
+      --notify-on <when>    failure (default) or always
   -q, --quiet               Only print the summary
       --no-color            Plain output (also honours NO_COLOR)
   -h, --help                Show this help
       --version             Print the version
+
+Load testing (smartreq load)
+  -r, --rate <n>            Requests started per second, whether or not earlier ones finished
+      --duration <time>     How long to run, e.g. 30s, 5m (default 30s)
+      --ramp <time>         Ramp the rate up linearly from 0 over this long first (default 0)
+      --max-inflight <n>    Open requests allowed at once; arrivals beyond it are dropped and
+                            counted (default 500)
+  -t, --threshold <rule>    Fail unless it holds; repeatable. p50 p90 p95 p99 max avg (ms or s),
+                            errors and dropped (count or %), rps. e.g. -t "p95<300" -t "errors<1%"
+      --tests               Run test scripts and count failed tests as errors (off by default)
+  With --data, rows are used in turn; several selected requests are sent round-robin.
 
 Exit codes: 0 all passed, 1 something failed, 2 bad arguments or an unreadable workspace.
 A request fails on a network error or pre-request script error. Without tests it also fails on a
@@ -65,6 +88,16 @@ const OPTIONS = {
   json: { type: 'string' },
   contract: { type: 'string' },
   'no-contract': { type: 'boolean' },
+  baseline: { type: 'string' },
+  'fail-if-slower': { type: 'string' },
+  notify: { type: 'string' },
+  'notify-on': { type: 'string' },
+  rate: { type: 'string', short: 'r' },
+  duration: { type: 'string' },
+  ramp: { type: 'string' },
+  'max-inflight': { type: 'string' },
+  threshold: { type: 'string', short: 't', multiple: true },
+  tests: { type: 'boolean' },
   quiet: { type: 'boolean', short: 'q' },
   'no-color': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
@@ -105,6 +138,66 @@ const listWorkspace = (ws: Awaited<ReturnType<typeof loadWorkspace>>['workspace'
   ws.environments.forEach((e) => io.out(`  ${e.name} ${c.dim(`(${e.variables.length} variables)`)}`));
 };
 
+const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(2)}s` : `${Math.round(n)}ms`);
+
+const printBaseline = (report: BaselineReport, io: Io, c: Colors) => {
+  const regressed = report.cases.filter((x) => x.regressions.length);
+  io.out(`\n${c.bold('Compared with baseline')} ${c.dim(`(${report.compared} requests matched)`)}`);
+  if (!regressed.length) io.out(`  ${c.green('✓')} No regressions`);
+  for (const x of regressed) {
+    io.out(`  ${c.red('✗')} ${x.label}`);
+    x.regressions.forEach((r) => io.out(`      ${c.red(r)}`));
+  }
+  for (const x of report.cases.filter((y) => !y.regressions.length && y.notes.length)) {
+    io.out(`  ${c.dim('·')} ${x.label}: ${c.dim(x.notes.join('; '))}`);
+  }
+  const few = (list: string[]) => `${list.slice(0, 5).join(', ')}${list.length > 5 ? ` (+${list.length - 5})` : ''}`;
+  if (report.added.length) io.out(`  ${c.dim(`New since the baseline: ${few(report.added)}`)}`);
+  if (report.missing.length) io.out(`  ${c.yellow('!')} ${c.dim(`In the baseline but not run: ${few(report.missing)}`)}`);
+};
+
+type Check = { t: Threshold; passed: boolean; actual: string };
+
+const printLoad = (s: LoadStats, checks: Check[], io: Io, c: Colors) => {
+  const l = s.latency;
+  const errPct = s.requests ? (s.errors / s.requests) * 100 : 0;
+  io.out(`\n${c.bold('Requests')}  ${s.requests} done in ${ms(s.durationMs)} (${s.rps.toFixed(1)}/s)${s.dropped ? c.yellow(`, ${s.dropped} dropped at --max-inflight`) : ''}`);
+  io.out(`${c.bold('Errors')}    ${s.errors ? c.red(`${s.errors} (${errPct.toFixed(2)}%)`) : c.green('0')}`);
+  io.out(`${c.bold('Latency')}   p50 ${l.p50}ms  p90 ${l.p90}ms  p95 ${l.p95}ms  p99 ${l.p99}ms  ${c.dim(`min ${l.min}ms  avg ${l.avg}ms  max ${l.max}ms`)}`);
+  io.out(`${c.bold('Status')}    ${Object.entries(s.statuses).sort().map(([k, v]) => `${k}: ${v}`).join('  ') || c.dim('none')}`);
+  for (const [reason, n] of Object.entries(s.errorReasons).slice(0, 5)) io.out(`          ${c.red(`${n}×`)} ${c.dim(reason)}`);
+  if (checks.length) {
+    io.out(`\n${c.bold('Thresholds')}`);
+    for (const x of checks) io.out(`  ${x.passed ? c.green('✓') : c.red('✗')} ${x.t.raw} ${c.dim(`(actual ${x.actual})`)}`);
+  }
+};
+
+/** JUnit for a load test: one test case per threshold (or one for the error count without thresholds). */
+const loadJUnit = (title: string, s: LoadStats, checks: Check[]) => {
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const cases = checks.length ? checks : [{ t: { raw: 'errors=0' } as Threshold, passed: s.errors === 0, actual: String(s.errors) }];
+  const failures = cases.filter((x) => !x.passed).length;
+  const time = (s.durationMs / 1000).toFixed(3);
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuites name="${esc(title)}" tests="${cases.length}" failures="${failures}" errors="0" time="${time}">`,
+    `  <testsuite name="${esc(title)}" tests="${cases.length}" failures="${failures}" errors="0" time="${time}">`,
+  ];
+  for (const x of cases) {
+    lines.push(`    <testcase classname="${esc(title)}" name="${esc(x.t.raw)}" time="0">`);
+    if (!x.passed) lines.push(`      <failure message="${esc(`${x.t.raw}: actual ${x.actual}`)}" type="ThresholdFailed"/>`);
+    lines.push('    </testcase>');
+  }
+  lines.push(`    <system-out>${esc(JSON.stringify({ ...s, timeline: undefined }))}</system-out>`, '  </testsuite>', '</testsuites>', '');
+  return lines.join('\n');
+};
+
+const notify = async (url: string, when: string, n: Notification, io: Io, c: Colors) => {
+  if (when !== 'always' && n.ok) return;
+  const problem = await sendNotification(url, n);
+  if (problem) io.err(c.yellow(`! Notification not sent: ${problem}.`));
+};
+
 export const main = async (argv: string[], io: Io): Promise<number> => {
   let parsed;
   try {
@@ -127,7 +220,11 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
   const c = makeColors(color);
 
   try {
-    if (!['run', 'bulk', 'flow', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow or list.`);
+    if (!['run', 'bulk', 'flow', 'load', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow, load or list.`);
+    const notifyOn = o['notify-on'] ?? 'failure';
+    if (!['failure', 'always'].includes(notifyOn)) throw new UsageError('--notify-on must be failure or always.');
+    if (o.notify && !/^https?:\/\//i.test(o.notify)) throw new UsageError('--notify must be an http(s) webhook URL.');
+    if (command === 'load' && (o.baseline || o.bail)) throw new UsageError('--baseline and --bail are for run, bulk and flow.');
     if (!folder) throw new UsageError(`"smartreq ${command}" needs the workspace folder, e.g. smartreq ${command} ./api-tests`);
 
     const loaded = await loadWorkspace(folder);
@@ -152,11 +249,71 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     const rows = o.data ? await loadRows(o.data) : undefined;
     if (rows && !rows.length) throw new UsageError(`${o.data} has no data rows.`);
 
+    const runUrl = ciRunUrl(io.env);
+    const meta = { version: VERSION, command, workspace: ws.name, environment: env?.name ?? null };
+
+    if (command === 'load') {
+      if (!rest.length) throw new UsageError('"smartreq load" needs a selector: the request (or folder) to load test.');
+      if (!o.rate) throw new UsageError('"smartreq load" needs --rate <requests per second>.');
+      const rate = Number(o.rate);
+      if (!(rate > 0) || rate > 10_000) throw new UsageError('--rate must be between 0 and 10000 requests per second.');
+      const durationMs = parseDuration(o.duration ?? '30s', 'duration');
+      const rampMs = o.ramp ? parseDuration(o.ramp, 'ramp') : 0;
+      if (rampMs > durationMs) throw new UsageError('--ramp is longer than --duration.');
+      const thresholds = (o.threshold ?? []).map(parseThreshold);
+      const selected = selectRequests(ws, rest);
+      const target = selected.length === 1 ? selected[0].path.join(' / ') : `${selected.length} requests`;
+      io.out(`${c.bold('Load test')} ${target}: ${rate}/s for ${ms(durationMs)}${rampMs ? ` (ramp ${ms(rampMs)})` : ''}`);
+      const stats = await runLoad(selected, {
+        rate,
+        durationMs,
+        rampMs,
+        maxInflight: int(o['max-inflight'], 'max-inflight', 1) ?? 500,
+        variables,
+        rows,
+        timeoutMs,
+        runTests: !!o.tests,
+        onTick: o.quiet
+          ? undefined
+          : (t, totals) =>
+              io.out(c.dim(`  ${String(t.second).padStart(4)}s  sent ${String(t.sent).padStart(5)}/s  p95 ${(t.done ? `${t.p95}ms` : '-').padStart(7)}  in flight ${String(t.inflight).padStart(4)}  errors ${totals.errors}`)),
+      });
+      const checks: Check[] = thresholds.map((t) => ({ t, ...evaluateThreshold(t, stats) }));
+      printLoad(stats, checks, io, c);
+      const ok = checks.length ? checks.every((x) => x.passed) : stats.errors === 0;
+      if (o.junit) await writeReport(o.junit, loadJUnit(`Load ${target}`, stats, checks));
+      if (o.json) {
+        const thresholdsOut = checks.map((x) => ({ rule: x.t.raw, passed: x.passed, actual: x.actual }));
+        await writeReport(o.json, JSON.stringify({ tool: 'smartreq', ...meta, target, rate, durationMs, rampMs, thresholds: thresholdsOut, stats }, null, 2) + '\n');
+      }
+      if (o.notify) {
+        const l = stats.latency;
+        await notify(
+          o.notify,
+          notifyOn,
+          {
+            ok,
+            title: `SmartReq load test ${ok ? 'passed' : 'failed'}: ${target} (${ws.name})`,
+            lines: [`${stats.requests} requests at ${stats.rps.toFixed(1)}/s, ${stats.errors} errors`, `p95 ${l.p95}ms, p99 ${l.p99}ms`, ...checks.filter((x) => !x.passed).map((x) => `${x.t.raw}: actual ${x.actual}`)],
+            summary: { ...meta, stats: { ...stats, timeline: undefined } },
+            url: runUrl,
+          },
+          io,
+          c
+        );
+      }
+      return ok ? 0 : 1;
+    }
+
     const stream = o.quiet ? undefined : prettyStream(io.out, c);
     const started = Date.now();
     let results: CaseResult[];
     const contract = o['no-contract'] ? undefined : makeContractCheck(ws, o.contract ? await loadContract(o.contract) : undefined);
-    const common = { variables, timeoutMs, delayMs, bail: !!o.bail, keepResponses: !!o.json, onResult: stream, contract };
+    const baseline = o.baseline ? await loadBaseline(o.baseline) : undefined;
+    const slowerPct = o['fail-if-slower'] === undefined ? undefined : Number(String(o['fail-if-slower']).replace(/%$/, ''));
+    if (slowerPct !== undefined && !(slowerPct >= 0)) throw new UsageError('--fail-if-slower must be a percentage such as 50.');
+    if (slowerPct !== undefined && !baseline) throw new UsageError('--fail-if-slower needs --baseline.');
+    const common = { variables, timeoutMs, delayMs, bail: !!o.bail, keepResponses: !!o.json || !!baseline, onResult: stream, contract };
     if (command === 'flow') {
       const flows = selectFlows(ws, rest);
       const byId = indexRequests(ws);
@@ -166,13 +323,35 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
       const selected = selectRequests(ws, rest);
       results = await runRequests(selected, { ...common, rows, concurrency: concurrency ?? (command === 'bulk' ? 5 : 1) });
     }
-    const summary = summarize(results, Date.now() - started);
+    if (baseline) {
+      const report = compareWithBaseline(baseline, results, { slowerBy: slowerPct === undefined ? undefined : slowerPct / 100 });
+      printBaseline(report, io, c);
+      results = applyBaseline(results, report);
+    }
+    const summary: Summary = summarize(results, Date.now() - started);
     io.out(prettySummary(summary, c));
 
-    const meta = { version: VERSION, command, workspace: ws.name, environment: env?.name ?? null, startedAt: new Date(started).toISOString() };
+    const runMeta = { ...meta, startedAt: new Date(started).toISOString() };
     if (o.junit) await writeReport(o.junit, toJUnit(results, ws.name, new Date(started)));
-    if (o.json) await writeReport(o.json, toJson(results, summary, meta));
-    return succeeded(summary) ? 0 : 1;
+    if (o.json) await writeReport(o.json, toJson(results, summary, runMeta));
+    const ok = succeeded(summary);
+    if (o.notify) {
+      const failed = results.filter((r) => r.outcome === 'failed' || r.outcome === 'error');
+      await notify(
+        o.notify,
+        notifyOn,
+        {
+          ok,
+          title: `SmartReq ${command} ${ok ? 'passed' : 'failed'}: ${ws.name}${env ? ` (${env.name})` : ''}, ${summary.passed}/${summary.total} passed`,
+          lines: failed.map((r) => `${r.suite} / ${r.name}: ${r.message ?? r.outcome}`),
+          summary: { ...runMeta, summary, failed: failed.map((r) => ({ suite: r.suite, name: r.name, status: r.status, message: r.message })) },
+          url: runUrl,
+        },
+        io,
+        c
+      );
+    }
+    return ok ? 0 : 1;
   } catch (e) {
     if (e instanceof UsageError) {
       io.err(c.red(e.message));

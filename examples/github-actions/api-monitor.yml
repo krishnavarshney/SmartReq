@@ -1,0 +1,40 @@
+# Copy to .github/workflows/api-monitor.yml. Checks production every 15 minutes and posts
+# to a chat webhook when something fails, which makes it a basic uptime and correctness
+# monitor with no extra service.
+#
+# GitHub's scheduler can start runs several minutes late under load, and it disables
+# schedules in public repositories after 60 days without activity. For tighter guarantees, run the same
+# command from cron, Kubernetes CronJob or your existing monitoring host.
+name: API monitor
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Smoke test production
+        env:
+          apiToken: ${{ secrets.PROD_API_TOKEN }}
+        run: >
+          npx --yes smartreq-cli run ./api "Smoke"
+          --env production --var apiToken
+          --timeout 10000
+          --notify "${{ secrets.ALERT_WEBHOOK_URL }}"
+
+      # Optional: a light performance check. Keep the rate low against production.
+      - name: Latency check
+        run: >
+          npx --yes smartreq-cli load ./api "Smoke/Health"
+          --env production --rate 5 --duration 30s
+          -t "p95<800" -t "errors<1%"
+          --notify "${{ secrets.ALERT_WEBHOOK_URL }}"

@@ -71,6 +71,69 @@ smartreq run ./api -e staging --var apiToken="$TOKEN"
 
 The CLI warns about any secret variable that ends up with no value.
 
+## Contract testing
+
+If a collection has an OpenAPI or Swagger document attached, every response is checked against it. The document is attached automatically when you import the collection from OpenAPI, or you can add it with **Settings… › Contract** on the collection. The check covers:
+
+- the status is documented (exact, `2XX`-style range, or `default`)
+- the content type is documented
+- the body matches the schema
+
+The result is reported as a test, "Matches the OpenAPI contract", with every problem's JSON path:
+
+```
+✗ Matches the OpenAPI contract (GET /users/{id} → 200): $.email should be a valid email, got "n/a"; $.posts[1].likes is null, but the schema does not allow null
+```
+
+```sh
+smartreq run ./api --contract ./openapi.yaml       # or a URL; checked before the collections' own specs
+smartreq run ./api --no-contract                    # skip it
+```
+
+Requests the spec doesn't describe aren't checked. The validator is deliberately lenient where real specs tend to be loose: `oneOf` passes when any branch matches, unknown formats are ignored, and objects stay open unless the schema sets `additionalProperties: false`.
+
+## Baselines
+
+A `--json` report doubles as a baseline. Later runs compare against it and fail on:
+
+- requests that passed before and fail now
+- a status that moves to another class (2xx → 4xx)
+- tests that passed before and fail now
+- **breaking response changes**: a JSON field that was removed or changed type
+
+New fields, fixed requests and slower responses are reported but don't fail the run.
+
+```sh
+smartreq run ./api -e staging --json api/baseline.json             # record (commit it)
+smartreq run ./api -e staging --baseline api/baseline.json          # compare
+smartreq run ./api -e staging --baseline api/baseline.json --fail-if-slower 50
+```
+
+`--fail-if-slower 50` also fails requests that got 50% slower, as long as they're at least 50 ms slower; single requests are noisy, so pick a generous value. Data rows are matched by their values, not their position.
+
+## Load testing
+
+```sh
+smartreq load ./api "Users/Get user" -e staging --rate 100 --duration 2m --ramp 30s \
+  -t "p95<300" -t "p99<1s" -t "errors<1%" --junit reports/load.xml
+```
+
+- **Open model.** `--rate` requests start every second whether or not earlier ones have finished, so a slow server shows up as higher latency instead of a quietly lower rate. Closed-loop tools that wait for each response hide exactly the slowdowns you're looking for.
+- **`--ramp`** increases the rate linearly from zero before holding it.
+- **`--max-inflight`** (default 500) caps open requests. Arrivals beyond it are **dropped and counted**, not queued, so an overloaded server can't make the test look better than it was. `-t "dropped<1%"` turns that into a failure.
+- **Thresholds** `-t` decide the exit code. The metrics are `p50` `p90` `p95` `p99` `max` `avg` (ms, or add `s`), `errors` and `dropped` (a count, or add `%`) and `rps`. Without thresholds, any error fails the run.
+- Several selected requests are sent round-robin, and `--data` rows are used in turn. Test scripts are skipped unless you pass `--tests`. Without tests, an error is a network failure or a 4xx/5xx.
+
+The output has a per-second line (sent, p95, in flight, errors), a summary with latency percentiles and status counts, and optional JUnit (one test case per threshold) and JSON (with a per-second timeline) reports.
+
+One Node process comfortably drives a few hundred to a few thousand requests per second, depending on response size and the machine. Beyond that, run several machines, or use a dedicated tool such as k6 or Gatling. Only load test systems you own or are allowed to test.
+
+## Monitors and notifications
+
+`--notify <webhook>` posts a summary when a run fails (or every time, with `--notify-on always`). The payload includes `text` (Slack, Mattermost, Google Chat, Teams workflows), `content` (Discord), a structured `summary`, and a link to the CI run on GitHub Actions, GitLab or CircleCI.
+
+Put that on a schedule and you have a monitor. [`examples/github-actions/api-monitor.yml`](../examples/github-actions/api-monitor.yml) checks production every 15 minutes and alerts a chat channel. [`api-tests.yml`](../examples/github-actions/api-tests.yml) runs on every push with a baseline. A browser tab can't run on a schedule, which is why monitors live here and not in the app.
+
 ## GitHub Actions
 
 ```yaml
