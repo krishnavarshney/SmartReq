@@ -305,6 +305,8 @@ export interface Collection {
 export interface Environment {
   id: string;
   name: string;
+  /** Production-like target: mutating sends ask first, bulk and flow runs are blocked. */
+  protected?: boolean;
   variables: KeyValueItem[];
 }
 

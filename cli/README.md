@@ -36,6 +36,7 @@ Selectors are paths of names separated by `/`. Matching ignores case, and the fi
 | Option | |
 | --- | --- |
 | `-e, --env <name>` | Environment to use. Globals always apply. |
+| `--allow-protected` | Allow POST, PUT, PATCH and DELETE when `--env` is an environment marked protected in the app. Without it the run stops before sending anything. |
 | `-v, --var NAME=value` | Set or override a variable. Repeatable. |
 | `-v, --var NAME` | Take the value from the shell's `$NAME`. Use this for CI secrets. |
 | `-d, --data <file>` | CSV with a header row, or a JSON array of objects. The selection runs once per row. |

@@ -6,6 +6,7 @@ import { UsageError } from './errors';
 import { findEnvironment, loadWorkspace, parseVarOverrides, resolveVariables } from './load';
 import { indexRequests, selectFlows, selectRequests, type SelectedRequest } from './select';
 import { applyScope, scopeOf } from '../../src/utils/collection';
+import { isMutatingMethod } from '../../src/utils/protectedEnv';
 import { loadRows, runFlow, runRequests, type CaseResult } from './run';
 import { loadContract, makeContractCheck } from './contract';
 import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit, toJson, type Colors, type Summary } from './report';
@@ -42,6 +43,7 @@ A selector is a path of names: "Users", "Users/Admin" or "Users/Admin/Delete use
 
 Options
   -e, --env <name>          Environment to use (globals always apply)
+      --allow-protected     Allow POST, PUT, PATCH and DELETE against a protected environment
   -v, --var <NAME=value>    Set a variable; repeatable. "--var NAME" reads $NAME from the shell,
                             which is how CI secrets get in (secret values aren't committed)
   -d, --data <file>         CSV (with a header row) or JSON array: run once per row
@@ -90,6 +92,7 @@ A request fails on a network error or pre-request script error. Without tests it
 
 const OPTIONS = {
   env: { type: 'string', short: 'e' },
+  'allow-protected': { type: 'boolean' },
   var: { type: 'string', short: 'v', multiple: true },
   data: { type: 'string', short: 'd' },
   concurrency: { type: 'string', short: 'c' },
@@ -316,6 +319,18 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     const rows = o.data ? await loadRows(o.data) : undefined;
     if (rows && !rows.length) throw new UsageError(`${o.data} has no data rows.`);
 
+    // A protected environment (marked in the app) refuses mutating requests unless --allow-protected.
+    const guardProtected = (requests: { name: string; method?: string }[]) => {
+      if (!env?.protected || o['allow-protected']) return;
+      const risky = requests.filter((r) => r.method && isMutatingMethod(r.method));
+      if (!risky.length) return;
+      const list = risky.slice(0, 5).map((r) => `${r.method} ${r.name}`).join(', ');
+      throw new UsageError(
+        `"${env.name}" is a protected environment and this would send ${list}${risky.length > 5 ? ` and ${risky.length - 5} more` : ''}. Pass --allow-protected to run it anyway.`
+      );
+    };
+    const named = (selected: SelectedRequest[]) => selected.map((s) => ({ name: s.path.join(' / '), method: s.item.request.method }));
+
     const runUrl = ciRunUrl(io.env);
     const meta = { version: VERSION, command, workspace: ws.name, environment: env?.name ?? null };
 
@@ -329,6 +344,7 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
       if (rampMs > durationMs) throw new UsageError('--ramp is longer than --duration.');
       const thresholds = (o.threshold ?? []).map(parseThreshold);
       const selected = scoped(selectRequests(ws, rest));
+      guardProtected(named(selected));
       const target = selected.length === 1 ? selected[0].path.join(' / ') : `${selected.length} requests`;
       io.out(`${c.bold('Load test')} ${target}: ${rate}/s for ${ms(durationMs)}${rampMs ? ` (ramp ${ms(rampMs)})` : ''}`);
       const stats = await runLoad(selected, {
@@ -384,6 +400,9 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     if (command === 'flow') {
       const flows = selectFlows(ws, rest);
       const byId = indexRequests(ws);
+      guardProtected(
+        flows.flatMap((f) => f.nodes.map((n) => ({ name: `${f.name} / ${n.name}`, method: (n.requestId ? byId.get(n.requestId)?.request : n.request)?.method })))
+      );
       const resolveStep = (id: string) => {
         const item = byId.get(id);
         return item && { ...item, request: applyScope(item.request, scopeOf(ws.collections, id)) };
@@ -396,6 +415,7 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
       for (const flow of flows) results.push(...(await runFlow(flow, resolveStep, { ...common, variablesFor })));
     } else {
       const selected = scoped(selectRequests(ws, rest));
+      guardProtected(named(selected));
       results = await runRequests(selected, { ...common, rows, concurrency: concurrency ?? (command === 'bulk' ? 5 : 1) });
     }
     if (baseline) {
