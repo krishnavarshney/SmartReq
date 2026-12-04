@@ -37,6 +37,12 @@ export const findNode = (workspace: Workspace, nodeId: string): AnyNode | undefi
 };
 
 /** Ids of every container above `nodeId`, outermost first. Empty if not found or top level. */
+/** The collection that contains `nodeId` (or is it). */
+export const findCollectionOf = (workspace: Workspace, nodeId: string): Collection | undefined => {
+  const contains = (nodes: RequestNode[]): boolean => nodes.some((n) => n.id === nodeId || (n.type === 'folder' && contains(n.children)));
+  return workspace.collections.find((c) => c.id === nodeId || contains(c.children));
+};
+
 export const findAncestorIds = (nodes: AnyNode[], nodeId: string): string[] => {
   const walk = (list: AnyNode[], trail: string[]): string[] | null => {
     for (const node of list) {

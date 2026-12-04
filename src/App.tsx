@@ -29,6 +29,7 @@ import { SaveRequestModal } from './components/modals/SaveRequestModal';
 import { useUrlSync } from './hooks/useUrlSync';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { runTestScript } from './utils/scripting';
+import { checkContract, contractTestResult } from './utils/contract';
 import { SingleRequestView } from './components/request/SingleRequestView';
 import { AppMode, useApp } from './context/AppContext';
 import { useWorkspace } from './context/WorkspaceContext';
@@ -36,7 +37,7 @@ import { useTabs } from './context/TabsContext';
 import { useLog } from './context/LogContext';
 import { useBulk } from './context/BulkContext';
 import { useTheme } from './context/ThemeContext';
-import { createDefaultRequest, addNode as addNodeUtil } from './utils/collection';
+import { createDefaultRequest, addNode as addNodeUtil, findCollectionOf } from './utils/collection';
 import { OnboardingModal } from './components/modals/OnboardingModal';
 import { FlowWorkspace } from './components/flow/FlowWorkspace';
 import { DiscoveryWorkspace } from './components/discovery/DiscoveryWorkspace';
@@ -110,6 +111,10 @@ const AppContent: React.FC = () => {
     return () => clearTimeout(timer);
   }, [hasOnboarded, setIsOnboardingOpen]);
 
+  // Read at send time (contract specs) without re-creating executeRequest on every edit.
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+
   const allVariables: KeyValueItem[] = useMemo(() => {
     const activeEnv = workspace.environments.find((e) => e.id === activeEnvironmentId);
     return [...globals, ...(activeEnv ? activeEnv.variables : [])];
@@ -120,7 +125,9 @@ const AppContent: React.FC = () => {
     async (
       requestToSend: ApiRequest,
       dataForRow: Record<string, string> = {},
-      signal?: AbortSignal
+      signal?: AbortSignal,
+      /** The saved request this came from: its collection's OpenAPI spec is checked first. */
+      sourceRequestId?: string
     ): Promise<{ request: FinalApiRequest; response: ApiResponse }> => {
       const finalRequest = buildFinalRequest(requestToSend, dataForRow, allVariables);
       let response = await realApiCall(finalRequest, { signal });
@@ -135,6 +142,19 @@ const AppContent: React.FC = () => {
         );
         const testResults = runTestScript(requestToSend.testScript, response, { ...scriptEnv, ...dataForRow });
         response = { ...response, testResults };
+      }
+
+      // Contract testing: the source collection's spec, else any collection spec that describes this URL.
+      if (response.status) {
+        const origin = sourceRequestId ? findCollectionOf(workspaceRef.current, sourceRequestId) : undefined;
+        const specs = [origin, ...workspaceRef.current.collections.filter((c) => c !== origin)].flatMap((c) => (c?.openapi ? [c.openapi.spec] : []));
+        for (const spec of specs) {
+          const contract = contractTestResult(checkContract(spec, finalRequest.method, finalRequest.url, response));
+          if (contract) {
+            response = { ...response, testResults: [...(response.testResults ?? []), contract] };
+            break;
+          }
+        }
       }
 
       const headerBytes = byteLength(
@@ -169,7 +189,7 @@ const AppContent: React.FC = () => {
     const controller = new AbortController();
     sendControllerRef.current = controller;
     try {
-      const { request, response } = await executeRequest(activeRequest, {}, controller.signal);
+      const { request, response } = await executeRequest(activeRequest, {}, controller.signal, originalRequestId);
       const newLog: SingleRequestLog = {
         id: Date.now(),
         mode: 'single',

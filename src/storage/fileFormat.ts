@@ -6,6 +6,7 @@
  *   smartreq.json                          workspace manifest (name, collection and flow order)
  *   .gitignore                             ignores *.secret.json
  *   globals.json                           global variables (non-secret values)
+ *   collections/<slug>/openapi.json        OpenAPI document responses are checked against (optional)
  *   environments/<slug>.json               environment variables (non-secret values)
  *   environments/<slug>.secret.json        secret values, kept out of Git
  *   collections/<slug>/collection.json     collection id, name and child order
@@ -161,6 +162,7 @@ export const workspaceToFiles = (ws: Workspace): FileMap => {
     collectionOrder.push(slug);
     const order = writeChildren(`collections/${slug}`, c.children);
     files[`collections/${slug}/collection.json`] = json({ id: c.id, name: c.name, order });
+    if (c.openapi?.spec) files[`collections/${slug}/openapi.json`] = json({ source: c.openapi.source ?? null, spec: c.openapi.spec });
   }
 
   const envSlugs = new Set<string>();
@@ -253,7 +255,19 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
   const collections: Collection[] = ordered(manifest.collections, collectionDirs).flatMap((slug) => {
     const meta = parse(`collections/${slug}/collection.json`);
     if (!meta) return [];
-    return [{ id: String(meta.id ?? cryptoId()), type: 'collection' as const, name: String(meta.name ?? slug), children: readChildren(`collections/${slug}`, meta.order) }];
+    const contract = parse(`collections/${slug}/openapi.json`);
+    const spec = contract?.spec;
+    return [
+      {
+        id: String(meta.id ?? cryptoId()),
+        type: 'collection' as const,
+        name: String(meta.name ?? slug),
+        children: readChildren(`collections/${slug}`, meta.order),
+        ...(spec && typeof spec === 'object' && !Array.isArray(spec)
+          ? { openapi: { spec: spec as Record<string, unknown>, ...(typeof contract.source === 'string' ? { source: contract.source } : {}) } }
+          : {}),
+      },
+    ];
   });
 
   const envFiles = new Set(paths.filter((p) => /^environments\/[^/]+\.json$/.test(p) && !p.endsWith('.secret.json')).map((p) => p.slice('environments/'.length, -'.json'.length)));

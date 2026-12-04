@@ -68,7 +68,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
   const finishCollection = (collection: Collection, extra = '') => {
     onImport(collection);
     const n = countRequests(collection);
-    addToast(`Imported ${n} request${n === 1 ? '' : 's'} into “${collection.name}”${extra}`, 'success');
+    const contract = collection.openapi ? '. Responses will be checked against its spec' : '';
+    addToast(`Imported ${n} request${n === 1 ? '' : 's'} into “${collection.name}”${extra || contract}`, 'success');
     if (!isMobile) revealSidebarPanel('collections');
     setText('');
     setFile(null);
@@ -110,10 +111,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
     finishCollection(collection, added.length ? `. ${added.length} collection variable${added.length === 1 ? ' was' : 's were'} added to globals.` : '');
   };
 
-  const importText = async (content: string, format: ImportFormat) => {
+  const importText = async (content: string, format: ImportFormat, sourceName?: string) => {
     if (format === 'curl') return importCurl(content);
     if (format === 'postman') return importPostman(JSON.parse(content));
-    if (format === 'openapi') return finishCollection(await parseOpenApiSpec(content));
+    if (format === 'openapi') {
+      const collection = await parseOpenApiSpec(content);
+      return finishCollection(sourceName && collection.openapi ? { ...collection, openapi: { ...collection.openapi, source: sourceName } } : collection);
+    }
     throw new Error('Could not recognize this content. Paste a cURL command, an OpenAPI / Swagger document (JSON or YAML) or a Postman v2 collection.');
   };
 
@@ -134,7 +138,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
     if (format === 'postman') return importPostman(JSON.parse(body));
     if (format === 'openapi') {
       // Parse from the URL so relative $refs and server URLs resolve.
-      return finishCollection(await parseOpenApiSpec(target).catch(async () => openApiToCollection(JSON.parse(body), target)));
+      return finishCollection(
+        await parseOpenApiSpec(target).catch(async () => {
+          const spec = JSON.parse(body);
+          return { ...openApiToCollection(spec, target), openapi: { spec, source: target } };
+        })
+      );
     }
     throw new Error('The URL did not return an OpenAPI / Swagger document or a Postman collection.');
   };
@@ -147,7 +156,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
     setError(null);
     try {
       if (tab === 'paste') await importText(text, pastedFormat);
-      else if (tab === 'file' && file) await importText(file.text, fileFormat);
+      else if (tab === 'file' && file) await importText(file.text, fileFormat, file.name);
       else await importUrl(url.trim());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Import failed.');

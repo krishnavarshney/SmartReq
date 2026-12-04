@@ -6,6 +6,7 @@ import { UsageError } from './errors';
 import { findEnvironment, loadWorkspace, parseVarOverrides, resolveVariables } from './load';
 import { indexRequests, selectFlows, selectRequests } from './select';
 import { loadRows, runFlow, runRequests, type CaseResult } from './run';
+import { loadContract, makeContractCheck } from './contract';
 import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit, toJson } from './report';
 
 declare const __SMARTREQ_VERSION__: string;
@@ -40,6 +41,9 @@ Options
       --bail                Stop at the first failure
       --junit <file>        Write a JUnit XML report
       --json <file>         Write a JSON report with full responses
+      --contract <spec>     Check responses against an OpenAPI/Swagger file or URL. Collections
+                            with a spec attached in the app are checked automatically
+      --no-contract         Skip contract checks
   -q, --quiet               Only print the summary
       --no-color            Plain output (also honours NO_COLOR)
   -h, --help                Show this help
@@ -59,6 +63,8 @@ const OPTIONS = {
   bail: { type: 'boolean' },
   junit: { type: 'string' },
   json: { type: 'string' },
+  contract: { type: 'string' },
+  'no-contract': { type: 'boolean' },
   quiet: { type: 'boolean', short: 'q' },
   'no-color': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
@@ -149,7 +155,8 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     const stream = o.quiet ? undefined : prettyStream(io.out, c);
     const started = Date.now();
     let results: CaseResult[];
-    const common = { variables, timeoutMs, delayMs, bail: !!o.bail, keepResponses: !!o.json, onResult: stream };
+    const contract = o['no-contract'] ? undefined : makeContractCheck(ws, o.contract ? await loadContract(o.contract) : undefined);
+    const common = { variables, timeoutMs, delayMs, bail: !!o.bail, keepResponses: !!o.json, onResult: stream, contract };
     if (command === 'flow') {
       const flows = selectFlows(ws, rest);
       const byId = indexRequests(ws);

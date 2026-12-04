@@ -33,6 +33,8 @@ export interface CaseResult {
   request?: FinalApiRequest;
 }
 
+export type ContractCheck = (method: string, url: string, response: ApiResponse, collectionId?: string) => TestResult | null;
+
 export interface RunOptions {
   variables: KeyValueItem[];
   /** Data rows: the selection runs once per row (Postman's iteration data). */
@@ -46,6 +48,8 @@ export interface RunOptions {
   bail?: boolean;
   /** Keep full responses on results (JSON reporter). */
   keepResponses?: boolean;
+  /** Contract check for a response; adds a test result when a spec describes the request. */
+  contract?: ContractCheck;
   onResult?: (result: CaseResult) => void;
 }
 
@@ -71,7 +75,8 @@ export const sendOne = async (
   request: ApiRequest,
   data: Record<string, string>,
   variables: KeyValueItem[],
-  timeoutMs?: number
+  timeoutMs?: number,
+  contract?: (method: string, url: string, response: ApiResponse) => TestResult | null
 ): Promise<{ final: FinalApiRequest; response: ApiResponse; tests: TestResult[]; setVariables: Record<string, string> }> => {
   const final = buildFinalRequest(request, data, variables);
   const response = await realApiCall(final, timeoutMs !== undefined ? { timeoutMs } : {});
@@ -85,6 +90,8 @@ export const sendOne = async (
     });
     tests = runTestScript(request.testScript, response, { ...scriptEnv, ...data }, out);
   }
+  const contractResult = response.status && contract ? contract(final.method, final.url, response) : null;
+  if (contractResult) tests = [...tests, contractResult];
   return { final, response, tests, setVariables: out.variables ?? {} };
 };
 
@@ -162,7 +169,13 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
       }
       if (i > 0 && opts.delayMs) await sleep(opts.delayMs);
       const data = { ...(row ?? {}), ...runtime };
-      const { final, response, tests, setVariables } = await sendOne(sel.item.request, data, opts.variables, opts.timeoutMs);
+      const { final, response, tests, setVariables } = await sendOne(
+        sel.item.request,
+        data,
+        opts.variables,
+        opts.timeoutMs,
+        opts.contract && ((m, u, r) => opts.contract!(m, u, r, sel.collectionId))
+      );
       const startVars: Record<string, string> = {};
       opts.variables.forEach((v) => v.enabled !== false && v.key && (startVars[v.key] = v.value));
       Object.assign(runtime, changedVariables({ ...startVars, ...data }, setVariables));
@@ -214,7 +227,7 @@ export const runFlow = async (
     else if (!request.url.trim()) result = fail('This step has no URL.');
     else {
       const { data, warnings } = buildStepData(request, done, variables);
-      const { final, response, tests } = await sendOne(request, data, opts.variables, opts.timeoutMs);
+      const { final, response, tests } = await sendOne(request, data, opts.variables, opts.timeoutMs, opts.contract);
       const extraction = extractVariables(node.extractions, response);
       variables = { ...variables, ...extraction.values };
       const stepWarnings = [...warnings, ...findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`), ...extraction.warnings];

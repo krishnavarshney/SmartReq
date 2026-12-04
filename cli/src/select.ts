@@ -11,14 +11,15 @@ export interface SelectedRequest {
   /** Collection, folders and request name, for reports. */
   path: string[];
   item: RequestItem;
+  collectionId: string;
 }
 
 const same = (name: string, want: string) => name.toLowerCase() === want.toLowerCase() || slugify(name) === slugify(want);
 
-const flatten = (nodes: RequestNode[], prefix: string[], out: SelectedRequest[]) => {
+const flatten = (nodes: RequestNode[], prefix: string[], collectionId: string, out: SelectedRequest[]) => {
   for (const n of nodes) {
-    if (n.type === 'request') out.push({ path: [...prefix, n.name], item: n });
-    else flatten(n.children, [...prefix, n.name], out);
+    if (n.type === 'request') out.push({ path: [...prefix, n.name], item: n, collectionId });
+    else flatten(n.children, [...prefix, n.name], collectionId, out);
   }
   return out;
 };
@@ -27,7 +28,7 @@ const describe = (c: Collection) => `"${c.name}"`;
 
 export const selectRequests = (ws: Workspace, selectors: string[]): SelectedRequest[] => {
   if (ws.collections.length === 0) throw new UsageError('This workspace has no collections.');
-  if (selectors.length === 0) return ws.collections.flatMap((c) => flatten(c.children, [c.name], []));
+  if (selectors.length === 0) return ws.collections.flatMap((c) => flatten(c.children, [c.name], c.id, []));
 
   const picked: SelectedRequest[] = [];
   const seen = new Set<string>();
@@ -49,13 +50,13 @@ export const selectRequests = (ws: Workspace, selectors: string[]): SelectedRequ
       }
       if (node.type === 'request') {
         if (i !== parts.length - 1) throw new UsageError(`"${node.name}" is a request, not a folder (in "${selector}").`);
-        found = [{ path: [...trail, node.name], item: node }];
+        found = [{ path: [...trail, node.name], item: node, collectionId: collection.id }];
         break;
       }
       trail.push(node.name);
       nodes = node.children;
     }
-    for (const r of found ?? flatten(nodes, trail, [])) {
+    for (const r of found ?? flatten(nodes, trail, collection.id, [])) {
       if (seen.has(r.item.id)) continue;
       seen.add(r.item.id);
       picked.push(r);

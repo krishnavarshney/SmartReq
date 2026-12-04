@@ -256,11 +256,21 @@ export interface Folder {
 
 export type RequestNode = RequestItem | Folder;
 
+/** An OpenAPI / Swagger document responses in a collection are checked against. */
+export interface OpenApiContract {
+  /** Where it came from (URL or file name), for display. */
+  source?: string;
+  /** The bundled document (internal $refs kept). */
+  spec: Record<string, unknown>;
+}
+
 export interface Collection {
   id: string;
   type: 'collection';
   name: string;
   children: RequestNode[];
+  /** Responses are validated against this spec (contract testing). */
+  openapi?: OpenApiContract;
 }
 
 export interface Environment {

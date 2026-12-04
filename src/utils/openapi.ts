@@ -1,4 +1,5 @@
 import SwaggerParser from '@apidevtools/swagger-parser';
+import yaml from 'js-yaml';
 import { v4 as uuidv4 } from 'uuid';
 import { Collection, Folder, RequestItem, RequestNode, HttpMethod, KeyValueItem, ApiRequest } from '../types';
 import { createDefaultRequest } from './collection';
@@ -194,17 +195,21 @@ export const openApiToCollection = (api: any, sourceUrl?: string): Collection =>
   return { id: uuidv4(), type: 'collection', name: api.info?.title || 'Imported API', children: root };
 };
 
-/** Parse OpenAPI text (JSON or YAML) without touching the network. External $refs are not followed. */
+/**
+ * Parse OpenAPI text (JSON or YAML) without touching the network. Internal $refs are kept
+ * as-is (consumers resolve them); external $refs are not followed.
+ *
+ * This deliberately avoids swagger-parser's in-memory resolver: under the browser's URL
+ * polyfill it mis-resolves refs inside keys such as "application/json"
+ * (`Token "application/json#" does not exist`).
+ */
 const bundleText = async (text: string): Promise<any> => {
-  const isJson = text.trim().startsWith('{');
-  const file = isJson ? 'memory://spec.json' : 'memory://spec.yaml';
-  return SwaggerParser.bundle(file, {
-    resolve: {
-      file: false,
-      http: false,
-      memory: { order: 1, canRead: /^memory:/i, read: () => text },
-    } as any,
-  });
+  const trimmed = text.trim();
+  try {
+    return trimmed.startsWith('{') ? JSON.parse(trimmed) : yaml.load(trimmed);
+  } catch (e: any) {
+    throw new Error(`Could not read the document: ${String(e?.reason || e?.message || e).split('\n')[0]}`);
+  }
 };
 
 /**
@@ -212,18 +217,44 @@ const bundleText = async (text: string): Promise<any> => {
  * `source` may be a URL (fetched by the browser, so it must allow CORS), raw JSON / YAML text, or a File.
  */
 export const parseOpenApiSpec = async (source: string | File): Promise<Collection> => {
+  const { spec, source: from } = await loadOpenApiDocument(source);
+  // Keep the document so responses can be checked against it (contract testing).
+  return { ...openApiToCollection(spec, /^https?:/i.test(from ?? '') ? from : undefined), openapi: { spec, ...(from ? { source: from } : {}) } };
+};
+
+/** Parse a spec from a URL, JSON/YAML text or a File into a bundled document (internal $refs kept). */
+export const loadOpenApiDocument = async (source: string | File): Promise<{ spec: Record<string, unknown>; source?: string }> => {
   try {
-    if (source instanceof File) return openApiToCollection(await bundleText(await source.text()));
-    const trimmed = source.trim();
-    if (/^https?:\/\//i.test(trimmed) && !/\s/.test(trimmed)) {
-      return openApiToCollection(await SwaggerParser.bundle(trimmed), trimmed);
+    let spec: any;
+    let from: string | undefined;
+    if (source instanceof File) {
+      spec = await bundleText(await source.text());
+      from = source.name;
+    } else {
+      const trimmed = source.trim();
+      if (/^https?:\/\//i.test(trimmed) && !/\s/.test(trimmed)) {
+        from = trimmed;
+        // swagger-parser also pulls in relative external $refs; if it trips, read the document as-is.
+        spec = await SwaggerParser.bundle(trimmed).catch(async (e) => {
+          const res = await fetch(trimmed).catch(() => {
+            throw e;
+          });
+          if (!res.ok) throw new Error(`The server responded with ${res.status} ${res.statusText}.`);
+          return bundleText(await res.text());
+        });
+      } else spec = await bundleText(trimmed);
     }
-    return openApiToCollection(await bundleText(trimmed));
+    if (!spec || typeof spec !== 'object' || !(spec.openapi || spec.swagger)) throw new Error('This is not an OpenAPI or Swagger document.');
+    if (!spec.paths || typeof spec.paths !== 'object') throw new Error('The document has no paths.');
+    return { spec, source: from };
   } catch (err: any) {
     const msg: string = err?.message || '';
     if (/failed to fetch|networkerror|load failed/i.test(msg)) {
       throw new Error('Could not download the spec. The server may block cross-origin requests (CORS); download the file and upload it instead.');
     }
-    throw new Error(msg.replace(/^Error (parsing|resolving) .*?:\s*/i, '') || 'Failed to parse the OpenAPI/Swagger specification.');
+    throw new Error(
+      msg.replace(/^Error (parsing|resolving) .*?:\s*/i, '').replace(/memory:\/\/spec\.(json|yaml) is not/i, 'This is not') ||
+        'Failed to parse the OpenAPI/Swagger specification.'
+    );
   }
 };

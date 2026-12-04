@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { NodeSettingsModal } from '../modals/NodeSettingsModal';
 import { FolderSyncButton } from '../FolderSyncPanel';
 import { v4 as uuidv4 } from 'uuid';
 import { Collection, Folder, RequestItem, RequestNode, Workspace } from '../../types';
@@ -57,6 +58,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   const [filter, setFilter] = useState('');
   const [collapsedIds, setCollapsedIds] = usePersistentState<string[]>('collectionsCollapsed_v1', []);
   const [pendingDelete, setPendingDelete] = useState<RequestNode | Collection | null>(null);
+  const [settingsNodeId, setSettingsNodeId] = useState<string | null>(null);
 
   const query = filter.trim().toLowerCase();
   const filteredCollections = useMemo(() => (query ? filterNodes(workspace.collections, query) : workspace.collections), [workspace.collections, query]);
@@ -222,6 +224,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
             }}
             onCreateNode={handleCreateNode}
             onDuplicateNode={handleDuplicate}
+            onOpenSettings={setSettingsNodeId}
             onMoveNode={moveNode}
             canMoveNode={(dragId, targetId, position) => canMoveNode(workspace, dragId, targetId, position)}
             onStartEdit={setRenamingNodeId}
@@ -229,6 +232,8 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
           />
         )}
       </div>
+
+      <NodeSettingsModal nodeId={settingsNodeId} onClose={() => setSettingsNodeId(null)} />
 
       <ConfirmDialog
         show={!!pendingDelete}

@@ -190,6 +190,27 @@ describe('smartreq CLI', () => {
     expect((await run('run', dir, '--wat')).code).toBe(2);
   });
 
+  it('checks responses against --contract and reports schema problems as a failed test', async () => {
+    const spec = {
+      openapi: '3.0.0',
+      info: { title: 't', version: '1' },
+      paths: {
+        '/users/{id}': {
+          get: { responses: { 200: { description: 'ok', content: { 'application/json': { schema: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'integer' } } } } } } } },
+        },
+      },
+    };
+    await writeFile(join(dir, 'spec.json'), JSON.stringify(spec));
+    const r = await run('run', dir, 'Users/Admin/Get user', '-e', 'local', '--var', 'id=5', '--contract', join(dir, 'spec.json'));
+    expect(r.err).not.toContain('usable');
+    expect(r.out).toContain('✗ Matches the OpenAPI contract (GET /users/{id} → 200): $ is missing required property "name"; $.id should be integer, got string "5"');
+    expect(r.code).toBe(1);
+    // Requests the spec doesn't describe aren't checked.
+    expect((await run('run', dir, 'Users/Login', '-e', 'local', '--contract', join(dir, 'spec.json'))).out).not.toContain('OpenAPI');
+    // --no-contract turns it off.
+    expect((await run('run', dir, 'Users/Admin/Get user', '-e', 'local', '--var', 'id=5', '--contract', join(dir, 'spec.json'), '--no-contract')).code).toBe(0);
+  });
+
   it('lists the workspace', async () => {
     const r = await run('list', dir);
     expect(r.out).toContain('Users');

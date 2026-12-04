@@ -12,7 +12,8 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node20',
-  banner: { js: '#!/usr/bin/env node' },
+  // CommonJS dependencies (swagger-parser) call require() for Node built-ins; give the ESM bundle one.
+  banner: { js: "#!/usr/bin/env node\nimport { createRequire as __smartreqCreateRequire } from 'node:module';\nconst require = __smartreqCreateRequire(import.meta.url);" },
   define: { __SMARTREQ_VERSION__: JSON.stringify(pkg.version) },
   legalComments: 'none',
   logLevel: 'warning',
