@@ -46,6 +46,8 @@ import { getApiKey } from './utils/apiKey';
 import { DiscoveryProvider } from './context/DiscoveryContext';
 import type { CommandItem } from './components/ui/CommandPalette';
 import { useBulkRunner } from './hooks/useBulkRunner';
+import { ensureVaultFor, redactVault, vaultVariables } from './storage/vault';
+import { VaultUnlockDialog } from './components/vault/VaultUnlockDialog';
 
 // Heavy parsers (OpenAPI, curl/tree-sitter) only load when the import dialog opens.
 // cmdk only loads once the palette is first opened.
@@ -129,7 +131,8 @@ const AppContent: React.FC = () => {
   const scoped = useCallback(
     (request: ApiRequest, sourceRequestId?: string) => {
       const scope = scopeOf(workspaceRef.current.collections, sourceRequestId);
-      return { request: applyScope(request, scope), variables: layerVariables(globals, scope, envVariables) };
+      // Vault values are added last (their `vault.` names can't clash) and only here, on the way out.
+      return { request: applyScope(request, scope), variables: [...layerVariables(globals, scope, envVariables), ...vaultVariables(true)] };
     },
     [globals, envVariables]
   );
@@ -180,7 +183,8 @@ const AppContent: React.FC = () => {
       );
       const bodyBytes = typeof finalRequest.body === 'string' ? byteLength(finalRequest.body) : 0;
       finalRequest.size = { headers: headerBytes, body: bodyBytes, total: headerBytes + bodyBytes };
-      return { request: finalRequest, response };
+      // Everything returned ends up in history, tabs or bulk results: mask vault values first.
+      return redactVault({ request: finalRequest, response });
     },
     [scoped]
   );
@@ -194,6 +198,8 @@ const AppContent: React.FC = () => {
       addToast('Enter a URL before sending.', 'info');
       return;
     }
+    // A request using {{vault.*}} while the vault is locked: ask for the passphrase instead of sending.
+    if (!ensureVaultFor(scoped(activeRequest, activeTab.originalRequestId))) return;
     const protocol = activeRequest.protocol;
     if (protocol === 'ws' || protocol === 'sse') {
       // Connect / Disconnect toggle for streaming requests.
@@ -588,6 +594,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
         </main>
       </div>
 
+      <VaultUnlockDialog />
       {saveRequestState.isOpen && (
         <SaveRequestModal onClose={() => setSaveRequestState({ isOpen: false, tabId: null })} onSave={handleSaveAsRequest} />
       )}

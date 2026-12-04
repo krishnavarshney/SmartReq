@@ -5,6 +5,8 @@ import { LogEntry, RequestItem } from '../../types';
 import { LogPanel } from './LogPanel';
 import { CollectionsView } from './CollectionsView';
 import { EnvironmentsPanel } from './EnvironmentsPanel';
+import { VaultPanel } from '../vault/VaultPanel';
+import { LockKeyhole } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import { FolderKanban, Globe, History } from '../icons';
 import { SidebarPanel, useApp } from '../../context/AppContext';
@@ -22,6 +24,7 @@ const RAIL_WIDTH = 48;
 const NAV: { panel: SidebarPanel; label: string; icon: React.ElementType }[] = [
   { panel: 'collections', label: 'Collections', icon: FolderKanban },
   { panel: 'environment', label: 'Environments', icon: Globe },
+  { panel: 'vault', label: 'Vault', icon: LockKeyhole },
   { panel: 'history', label: 'History', icon: History },
 ];
 
@@ -55,6 +58,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onLogClick, openRequestInTab, 
         />
       )}
       {sidebarPanel === 'environment' && <EnvironmentsPanel />}
+      {sidebarPanel === 'vault' && <VaultPanel />}
       {sidebarPanel === 'history' && <LogPanel onLogClick={onLogClick} />}
     </div>
   );

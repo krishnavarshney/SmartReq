@@ -3,6 +3,7 @@ import { HISTORY_LIMIT } from '../context/LogContext';
 import { ApiRequest, ApiResponse, BulkResult, BulkRunLog, BulkSettings, FinalApiRequest } from '../types';
 import { useBulk } from '../context/BulkContext';
 import { useLog } from '../context/LogContext';
+import { ensureVaultFor } from '../storage/vault';
 
 export type ExecuteFn = (
   request: ApiRequest,
@@ -166,6 +167,7 @@ export const useBulkRunner = (execute: ExecuteFn) => {
   const start = useCallback(
     (options?: BulkStartOptions | unknown) => {
       if (bulkData.length === 0) return;
+      if (!ensureVaultFor(bulkRequest)) return;
       // onRun may be wired straight to onClick; ignore anything that is not our options bag.
       const rows =
         options && typeof options === 'object' && Array.isArray((options as BulkStartOptions).rows)

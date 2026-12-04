@@ -3,7 +3,7 @@ import { usePersistentState } from '../hooks/usePersistentState';
 
 export type Layout = 'vertical' | 'horizontal';
 export type AppMode = 'single' | 'bulk' | 'flow' | 'discovery';
-export type SidebarPanel = 'collections' | 'environment' | 'history';
+export type SidebarPanel = 'collections' | 'environment' | 'vault' | 'history';
 
 interface AppContextType {
   mode: AppMode;

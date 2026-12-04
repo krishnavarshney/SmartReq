@@ -23,6 +23,8 @@ import { Code2, Save, FilePlus } from '../icons';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
 const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
 import { MOD_KEY } from '../Header';
+import { vaultVariables } from '../../storage/vault';
+import { useVault } from '../vault/useVault';
 
 interface SingleRequestViewProps {
   handleNewRequest: () => void;
@@ -60,11 +62,13 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
   const [isCodeOpen, setIsCodeOpen] = useState(false);
 
   // A saved request also sees its folder's and collection's variables, and may inherit their auth.
+  const vault = useVault();
   const scope = useMemo(() => scopeOf(workspace.collections, activeTab?.originalRequestId), [workspace.collections, activeTab?.originalRequestId]);
   const allVariables = useMemo(() => {
     const activeEnv = environments.find((e) => e.id === activeEnvironmentId);
-    return layerVariables(globals, scope, activeEnv ? activeEnv.variables : []);
-  }, [globals, environments, activeEnvironmentId, scope]);
+    // Vault secrets appear masked: enough for autocomplete and "resolves" hints, never the value.
+    return [...layerVariables(globals, scope, activeEnv ? activeEnv.variables : []), ...vaultVariables()];
+  }, [globals, environments, activeEnvironmentId, scope, vault]);
 
   const activeLogForResponsePanel = useMemo<SingleRequestLog | null>(() => {
     if (!activeTab?.latestResponse || !activeRequest) return null;

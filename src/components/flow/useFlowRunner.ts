@@ -10,6 +10,7 @@ import {
   findUnresolved,
   getFailureReason,
 } from './flowRunner';
+import { ensureVaultFor, vaultVariables } from '../../storage/vault';
 
 export type RequestResolver = (node: FlowNode) => ApiRequest | null;
 
@@ -57,6 +58,8 @@ export const useFlowRunner = (env: KeyValueItem[], resolveRequest: RequestResolv
   const run = useCallback(
     async (flow: Flow) => {
       if (flow.nodes.length === 0) return;
+      const vaultCheck = flow.nodes.map((n) => [resolveRef.current(n), variablesForRef.current?.(n) ?? envRef.current]);
+      if (!ensureVaultFor(vaultCheck)) return;
       controllers.current[flow.id]?.abort();
       const controller = new AbortController();
       controllers.current[flow.id] = controller;
@@ -120,7 +123,7 @@ export const useFlowRunner = (env: KeyValueItem[], resolveRequest: RequestResolv
         patchStep(flow.id, runId, i, { status: 'running', startedAt });
 
         try {
-          const result = await executeStep(request, data, variablesForRef.current?.(node) ?? envRef.current, controller.signal);
+          const result = await executeStep(request, data, [...(variablesForRef.current?.(node) ?? envRef.current), ...vaultVariables(true)], controller.signal);
           const unresolved = findUnresolved(result.request);
           const stepWarnings = [...warnings, ...unresolved.map((u) => `{{${u}}} is not defined, so it was sent literally`)];
           const extraction = extractVariables(node.extractions, result.response);
