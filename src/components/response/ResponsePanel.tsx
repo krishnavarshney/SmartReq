@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
-import { BookmarkPlus, ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex, SendHorizontal, Trash2 } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex } from 'lucide-react';
+import { BookmarkPlus, SendHorizontal, Trash2 } from '../ui/icons';
 import { ResponseExample, SingleRequestLog } from '../../types';
 import { EmptyState } from '../ui/EmptyState';
 import { Badge } from '../ui/Badge';

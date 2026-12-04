@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MenuItemComponent } from './menu';
 import { Collection, Folder, RequestItem, RequestNode } from '../../types';
 import { ChevronRight, Copy, Trash2, FilePlus, FolderPlus, ExternalLink, FolderKanban } from '../icons';
-import { FolderClosed, FolderOpen, MoreHorizontal, Pencil, CopyPlus, Plus, Settings2 } from 'lucide-react';
+import { FolderClosed, CopyPlus, Settings2 } from 'lucide-react';
+import { FolderOpen, MoreHorizontal, Pencil, Plus } from './icons';
 import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from './ContextMenu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './DropdownMenu';

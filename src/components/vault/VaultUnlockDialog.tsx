@@ -1,5 +1,5 @@
 import React from 'react';
-import { LockKeyhole } from 'lucide-react';
+import { LockKeyhole } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { useVault } from './useVault';
 import { dismissUnlock } from '../../storage/vault';

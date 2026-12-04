@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Ban, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
+import { Ban } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';

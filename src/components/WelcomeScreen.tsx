@@ -1,8 +1,8 @@
+import { FilePlus, FolderPlus, Import, ChevronRight } from './icons';
+import { Play } from './ui/icons';
 import React from 'react';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from './shadcn/item';
 import { v4 as uuidv4 } from 'uuid';
-import { FilePlus, FolderPlus, Import, ChevronRight } from './icons';
-import { Play } from 'lucide-react';
 import { Logo } from './Logo';
 import { Kbd } from './ui/Tooltip';
 import { MODES, MOD_KEY } from './Header';

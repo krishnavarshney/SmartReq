@@ -1,7 +1,7 @@
 import React from 'react';
 import { CodeEditor } from '../ui/CodeEditor';
 import { AlertTriangle } from '../icons';
-import { MessageSquareOff } from 'lucide-react';
+import { MessageSquareOff } from '../ui/icons';
 import { commentedLineCount } from '../../utils/jsonc';
 import { MOD_KEY } from '../Header';
 

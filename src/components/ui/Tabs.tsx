@@ -62,7 +62,8 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({ value, children, badge
     isNodeBadge || (badge !== undefined && badge !== null && badge !== 0 && badge !== '' && String(badge).toLowerCase() !== 'none' && String(badge) !== '0');
 
   const shape = vertical
-    ? 'h-8 w-full justify-start rounded-md px-2.5 data-[state=active]:bg-accent touch:h-10 after:hidden'
+    ? // shadcn's line variant clears the active background; restore it so the gliding indicator has a look to carry.
+      'h-8 w-full justify-start rounded-md px-2.5 touch:h-10 after:hidden group-data-[variant=line]/tabs-list:data-[state=active]:bg-accent dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-accent'
     : variant === 'pills'
       ? 'h-7 flex-none px-2.5 touch:h-9'
       : // Underline: indicator sits on the strip's bottom border.

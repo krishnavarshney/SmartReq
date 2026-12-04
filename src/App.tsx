@@ -5,7 +5,8 @@ import { PwaUpdater } from './components/PwaUpdater';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { v4 as uuidv4 } from 'uuid';
 import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe } from './components/icons';
-import { Monitor, Moon, Sun, PanelLeft } from 'lucide-react';
+import { Monitor } from 'lucide-react';
+import { Moon, Sun, PanelLeft } from './components/ui/icons';
 import {
   LogEntry,
   ApiResponse,

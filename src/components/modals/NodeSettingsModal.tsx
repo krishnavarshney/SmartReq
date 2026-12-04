@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Braces, FileCheck2, KeyRound, Link, Settings2, Trash2, UploadCloud } from 'lucide-react';
+import { Braces, FileCheck2, Settings2 } from 'lucide-react';
+import { KeyRound, Link, Trash2, UploadCloud } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';

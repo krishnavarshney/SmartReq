@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Check, FolderInput, Search } from 'lucide-react';
+import { FolderInput } from 'lucide-react';
+import { Check, Search } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';

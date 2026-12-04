@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button as ShadButton } from '../shadcn/button';
 import { Spinner } from '../shadcn/spinner';
+import { AnimateIcon } from '@animate-ui/react/icons';
 import { cn } from '../../lib/utils';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive' | 'outline' | 'subtle';
@@ -19,6 +20,10 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
  * denser size scale (28/32px controls, 13px text), adds press feedback and
  * larger targets on touch screens. Classes merge with `cn`, so a caller's
  * `hidden md:inline-flex` reliably overrides the base `inline-flex`.
+ *
+ * Animated icons (`ui/icons`) inside a button play when the button is hovered
+ * (`AnimateIcon animateOnHover`). Plain lucide icons stay still; reduced motion
+ * keeps every icon at rest.
  */
 const VARIANT: Record<ButtonVariant, { shad: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive'; extra?: string }> = {
   primary: { shad: 'default' },
@@ -51,6 +56,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const v = VARIANT[variant];
     const s = SIZE[size];
     return (
+      <AnimateIcon animateOnHover asChild>
       <ShadButton
         ref={ref}
         type={asChild ? undefined : type}
@@ -71,6 +77,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           </>
         )}
       </ShadButton>
+      </AnimateIcon>
     );
   }
 );
@@ -82,6 +89,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const v = VARIANT[variant];
     const s = ICON_SIZE[size];
     return (
+      <AnimateIcon animateOnHover asChild>
       <ShadButton
         ref={ref}
         type={type}
@@ -94,6 +102,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, ButtonProps>(
       >
         {isLoading ? <Spinner className="size-3.5" /> : children}
       </ShadButton>
+      </AnimateIcon>
     );
   }
 );

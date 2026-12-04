@@ -4,7 +4,7 @@ import { TagInput } from '../../ui/TagInput';
 import { Button, IconButton } from '../../ui/Button';
 import { countCombinations, listJsonPaths, planBodyCombinations } from '../../../utils/combinatorics';
 import { validateJsonTemplate } from '../../../utils/http-data';
-import { Layers, Plus, Trash2 } from 'lucide-react';
+import { Layers, Plus, Trash2 } from '../../ui/icons';
 import { EmptyState } from '../../ui/EmptyState';
 import { Input } from '../../ui/Input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/Select';

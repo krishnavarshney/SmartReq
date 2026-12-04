@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyRound, RefreshCw } from 'lucide-react';
+import { KeyRound, RefreshCw } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Sparkles, AlertTriangle, Copy, Check, Settings } from '../icons';

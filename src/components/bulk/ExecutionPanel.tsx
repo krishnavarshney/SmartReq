@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
-import { AlertTriangle, Ban, Download, Info, ListChecks, Maximize2, Minimize2, Pause, Play, RotateCcw, Search, Square } from 'lucide-react';
+import { Ban, ListChecks, Maximize2, Minimize2, Square } from 'lucide-react';
+import { AlertTriangle, Download, Info, Pause, Play, RotateCcw, Search } from '../ui/icons';
 import { BulkResult, BulkRunState, BulkSettings } from '../../types';
 import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';

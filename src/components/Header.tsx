@@ -1,6 +1,7 @@
-import React from 'react';
-import { Layers, Monitor, Moon, PanelLeft, Sun, Workflow, Radar, ArrowRightLeft } from 'lucide-react';
+import { Layers, Moon, PanelLeft, Sun } from './ui/icons';
 import { Globe, LayoutHorizontal, LayoutVertical, Search, Settings, SlidersHorizontal } from './icons';
+import React from 'react';
+import { Monitor, Workflow, Radar, ArrowRightLeft } from 'lucide-react';
 import { IconButton } from './ui/Button';
 import { Tooltip, Kbd } from './ui/Tooltip';
 import { AppMode, useApp } from '../context/AppContext';

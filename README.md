@@ -172,6 +172,7 @@ src/
     sidebar/ modals/
     ui/             app primitives built on shadcn/ui
     shadcn/         shadcn/ui sources, kept close to upstream
+    animate-ui/     Animate UI's animated Lucide icons, as published in its registry
   storage/          IndexedDB store, smartreq/1 file format, folder sync, secrets vault
   utils/            variables, scripting sandbox, OpenAPI, GraphQL, contract validator
     importers/      Insomnia, Bruno and HAR
@@ -186,7 +187,7 @@ A few decisions worth knowing about:
 - **A plain file format.** The `smartreq/1` format writes one JSON file per request, folder, environment and flow, with sorted keys and slugged file names. It's meant to be readable in a pull request.
 - **No invented numbers.** Timing, size and contract results show what was actually measured, and say so when something isn't available.
 
-Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 4, shadcn/ui (Radix), Chart.js, Sonner, Vitest and Playwright. Fonts (IBM Plex Sans and Mono) are self-hosted.
+Stack: React 19, TypeScript (strict), Vite 7, Tailwind CSS 4, shadcn/ui (Radix) animated with Animate UI and Motion, Chart.js, Sonner, Vitest and Playwright. Fonts (IBM Plex Sans and Mono) are self-hosted.
 
 ## Development
 
@@ -202,6 +203,8 @@ npm run build:cli   # bundle the CLI to cli/dist/smartreq.mjs
 CI runs type checking, unit tests, a production build, the e2e suite and the CLI against the mock API on every push. Playwright traces are off by default; rerun a failing test with `npx playwright test <file> --trace on`.
 
 `src/components/shadcn/` holds shadcn/ui components as published upstream, with only import paths adapted and two marked fixes. To update one, copy it again from upstream and reapply the import paths. App-specific behaviour belongs in `src/components/ui/`.
+
+The shadcn components run on Animate UI's Radix primitives (`@animate-ui/react/primitives/radix-ui`), applied with `npx @animate-ui/cli animate <component>`: after copying a component again from upstream, run that on it. Icons come from `src/components/ui/icons.tsx`, which maps Lucide names onto the animated icons in `src/components/animate-ui/icons/` and falls back to `lucide-react` for the rest. An animated icon inside `Button` or `IconButton` plays when the button is hovered, and reduced motion keeps every icon still.
 
 ## Roadmap
 

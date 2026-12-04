@@ -1,5 +1,6 @@
 import React from 'react';
-import { Monitor, Server, Play } from 'lucide-react';
+import { Monitor, Server } from 'lucide-react';
+import { Play } from '../ui/icons';
 import { getMethodClass, getStatusTextClass } from '../../utils/http-ui';
 import { EmptyState } from '../ui/EmptyState';
 import { Button } from '../ui/Button';

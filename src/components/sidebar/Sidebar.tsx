@@ -6,7 +6,7 @@ import { LogPanel } from './LogPanel';
 import { CollectionsView } from './CollectionsView';
 import { EnvironmentsPanel } from './EnvironmentsPanel';
 import { VaultPanel } from '../vault/VaultPanel';
-import { LockKeyhole } from 'lucide-react';
+import { LockKeyhole } from '../ui/icons';
 import { Tooltip } from '../ui/Tooltip';
 import { FolderKanban, Globe, History } from '../icons';
 import { SidebarPanel, useApp } from '../../context/AppContext';

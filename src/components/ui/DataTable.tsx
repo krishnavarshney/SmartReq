@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp } from './icons';
 import { useVirtualRows } from '../bulk/useVirtualRows';
 
 export interface DataTableColumn<T> {

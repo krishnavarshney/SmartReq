@@ -1,5 +1,6 @@
 import React from 'react';
-import { WifiOff, Clock, Ban } from 'lucide-react';
+import { Ban } from 'lucide-react';
+import { WifiOff, Clock } from '../ui/icons';
 import { ExternalLink, Copy } from '../icons';
 import { ApiResponse, FinalApiRequest } from '../../types';
 import { Button } from '../ui/Button';
@@ -44,7 +45,7 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
     const mixedContent = window.location.protocol === 'https:' && target?.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(target.hostname);
     const timeoutMs = request?.settings?.timeoutMs;
 
-    let Icon = WifiOff;
+    let Icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }> = WifiOff;
     let title = 'Could not get a response';
     let lead = "The browser couldn't complete this request, and for security reasons it doesn't say exactly why. The most common causes:";
     const hints: React.ReactNode[] = [];

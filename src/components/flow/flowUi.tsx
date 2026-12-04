@@ -1,5 +1,6 @@
 import React from 'react';
-import { Check, X, Minus, Ban } from 'lucide-react';
+import { Ban } from 'lucide-react';
+import { Check, X, Minus } from '../ui/icons';
 import { Spinner } from '../ui/Spinner';
 import { StepRunStatus, FlowRun } from './flowRunner';
 

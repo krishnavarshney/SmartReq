@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Eye, EyeOff, KeyRound, LockKeyhole, MoreHorizontal, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Copy, Eye, EyeOff, KeyRound, LockKeyhole, MoreHorizontal, Pencil, Plus, ShieldCheck, Trash2 } from '../ui/icons';
 import { Button, IconButton } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Tooltip } from '../ui/Tooltip';

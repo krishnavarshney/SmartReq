@@ -1,24 +1,7 @@
+import { Globe, Sparkles, Wand2, Check, ChevronRight, Copy, Download, ExternalLink, KeyRound, Play, RotateCcw, Search, ShieldCheck, TriangleAlert } from '../ui/icons';
 import React, { useEffect, useMemo, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  Check,
-  ChevronRight,
-  Copy,
-  Download,
-  ExternalLink,
-  FolderPlus,
-  Globe,
-  KeyRound,
-  Play,
-  Radar,
-  RotateCcw,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Square,
-  TriangleAlert,
-  Wand2,
-} from 'lucide-react';
+import { FolderPlus, Radar, Square } from 'lucide-react';
 import { Button, IconButton } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Badge } from '../ui/Badge';

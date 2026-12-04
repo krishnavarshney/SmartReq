@@ -1,22 +1,10 @@
+import { PanelRightOpen, Ellipsis, Pencil, Play, Plus, Trash2 } from '../ui/icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
 import { v4 as uuidv4 } from 'uuid';
 import { Resizable } from 're-resizable';
 import { usePersistentState } from '../../hooks/usePersistentState';
-import {
-  CopyPlus,
-  Ellipsis,
-  Eraser,
-  ListOrdered,
-  PanelRightOpen,
-  Pencil,
-  Play,
-  Plus,
-  Square,
-  Trash2,
-  Workflow,
-  Variable,
-} from 'lucide-react';
+import { CopyPlus, Eraser, ListOrdered, Square, Workflow, Variable } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useTabs } from '../../context/TabsContext';
 import { useApp } from '../../context/AppContext';

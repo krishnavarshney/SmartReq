@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRightLeft, Layers, Workflow, Radar, Command } from 'lucide-react';
+import { ArrowRightLeft, Workflow, Radar, Command } from 'lucide-react';
+import { Layers } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Kbd } from '../ui/Tooltip';
