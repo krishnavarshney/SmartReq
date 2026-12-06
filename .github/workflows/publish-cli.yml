@@ -1,0 +1,56 @@
+name: Publish CLI
+
+# Publishes cli/ to npm as `smartreq` when a tag like cli-v0.1.0 is pushed:
+#   (bump "version" in cli/package.json, commit, then)
+#   git tag cli-v0.1.0 && git push origin cli-v0.1.0
+#
+# Uses npm Trusted Publishing (OIDC): no npm token is stored in this repo, and every
+# release gets a signed provenance statement linking it to this workflow run.
+# One-time setup on npmjs.com: package settings › Trusted publisher › GitHub Actions,
+# repository krishnavarshney/SmartReq, workflow file publish-cli.yml, environment npm.
+
+on:
+  push:
+    tags: ['cli-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # lets npm verify this run instead of a stored token
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
+      - run: npm install --global npm@11.21.3
+
+      - name: Tag matches cli/package.json version
+        run: |
+          expected="cli-v$(node -p "require('./cli/package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match cli/package.json (expected $expected)"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      # prepublishOnly builds dist/, LICENSE and THIRD_PARTY_NOTICES.md; smoke-test the result first.
+      - run: npm run build:cli
+      - run: node cli/dist/smartreq.mjs --version
+
+      - name: Publish
+        working-directory: cli
+        run: npm publish

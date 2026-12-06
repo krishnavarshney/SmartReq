@@ -21,7 +21,7 @@ jobs:
         env:
           apiToken: ${{ secrets.STAGING_API_TOKEN }}
         run: >
-          npx --yes smartreq-cli run ./api
+          npx --yes smartreq run ./api
           --env staging --var apiToken
           --baseline ./api/baseline.json
           --junit reports/api.xml --json reports/api.json
@@ -33,4 +33,4 @@ jobs:
           path: reports/
 
 # To refresh the baseline after an intended API change, run locally and commit the result:
-#   npx smartreq-cli run ./api --env staging --var apiToken --json ./api/baseline.json
+#   npx smartreq run ./api --env staging --var apiToken --json ./api/baseline.json

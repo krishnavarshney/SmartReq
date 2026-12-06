@@ -109,4 +109,4 @@ export const agentTimingPhases = (t: AgentTimings): Record<string, number> => {
 };
 
 /** The one-line command the app suggests. */
-export const AGENT_COMMAND = 'smartreq agent';
+export const AGENT_COMMAND = 'npx smartreq agent';

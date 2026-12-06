@@ -122,6 +122,9 @@ To keep your workspace in a repository, use **Collections › Save to a folder (
 The CLI runs a workspace folder headless. It's one bundled file with no runtime dependencies.
 
 ```bash
+npx smartreq run examples/smartreq-demo -e local --var apiKey=dev
+
+# or from a clone, without the npm package
 npm run build:cli
 node cli/dist/smartreq.mjs run examples/smartreq-demo -e local --var apiKey=dev
 ```
@@ -165,7 +168,7 @@ SmartReq sends requests with `fetch` from the page, so the browser's rules apply
 - Detailed network timing needs the server to send `Timing-Allow-Origin`.
 - Saving to a folder uses the File System Access API, which only Chromium-based browsers support.
 
-The [SmartReq agent](cli/README.md#agent-send-the-apps-requests-from-your-computer) removes the CORS, header, Set-Cookie, TLS and timing limits: run `smartreq agent`, paste its pairing token in **Settings › Agent**, and HTTP requests go from your computer with Node. It listens on 127.0.0.1 only, checks the Host header, answers only the app's origins and rejects calls without the token. WebSocket and SSE connections still go from the browser.
+The [SmartReq agent](cli/README.md#agent-send-the-apps-requests-from-your-computer) removes the CORS, header, Set-Cookie, TLS and timing limits: run `npx smartreq agent`, paste its pairing token in **Settings › Agent**, and HTTP requests go from your computer with Node. It listens on 127.0.0.1 only, checks the Host header, answers only the app's origins and rejects calls without the token. WebSocket and SSE connections still go from the browser.
 
 ## Architecture
 
@@ -222,7 +225,6 @@ Being considered next, in no promised order:
 - OAuth 2.0 authorization code with PKCE, completed in a popup instead of pasting the token
 - Exporting to Postman, Insomnia and Bruno, so moving back out is as easy as moving in
 - Sending flows, discovery and OAuth token requests through the SmartReq agent too
-- Publishing the CLI to npm, so `smartreq agent` works without cloning this repo
 - Reading vault secrets in the CLI from environment variables or the OS keychain (today you pass them with `--var vault.name=…`)
 
 gRPC is not planned for the browser app, since browsers can't speak native gRPC.
