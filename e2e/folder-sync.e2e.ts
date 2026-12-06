@@ -102,10 +102,21 @@ test('changes made outside SmartReq (git pull) load when the tab regains focus',
 });
 
 test('reconnects to the same folder after a reload', async ({ page }) => {
+  // This has crashed the tab in GitHub Actions only; record what the browser did so a failure explains itself.
+  const events: string[] = [];
+  page.on('console', (m) => m.type() !== 'debug' && events.push(`console.${m.type()}: ${m.text()}`));
+  page.on('pageerror', (e) => events.push(`pageerror: ${e.stack ?? e.message}`));
+  page.on('crash', () => events.push('the tab crashed'));
+  page.on('framenavigated', (f) => f === page.mainFrame() && events.push(`navigated: ${f.url()}`));
   await connect(page);
   await expect(page.getByText(/Saved your workspace/)).toBeVisible();
+  events.push('reloading');
   await page.reload();
-  await expect(page.getByRole('button', { name: /Synced with folder repo/ })).toBeVisible();
+  try {
+    await expect(page.getByRole('button', { name: /Synced with folder repo/ })).toBeVisible();
+  } catch (error) {
+    throw new Error(`${(error as Error).message}\n\nBrowser events:\n${events.join('\n')}`);
+  }
 });
 
 test('connecting to a folder that already has a workspace asks which side to keep', async ({ page }) => {
