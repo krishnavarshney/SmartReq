@@ -108,6 +108,23 @@ test('reconnects to the same folder after a reload', async ({ page }) => {
   page.on('pageerror', (e) => events.push(`pageerror: ${e.stack ?? e.message}`));
   page.on('crash', () => events.push('the tab crashed'));
   page.on('framenavigated', (f) => f === page.mainFrame() && events.push(`navigated: ${f.url()}`));
+  page.context().browser()?.on('disconnected', () => events.push('the browser disconnected'));
+  // Log around the native calls the app makes with the restored folder handle on startup.
+  await page.addInitScript(() => {
+    const log = (msg: string) => console.log(`[probe] ${msg}`);
+    log('page start');
+    const proto = (globalThis as unknown as { FileSystemHandle?: { prototype: Record<string, unknown> } }).FileSystemHandle?.prototype;
+    for (const name of ['queryPermission', 'requestPermission']) {
+      const original = proto?.[name] as ((...a: unknown[]) => Promise<unknown>) | undefined;
+      if (!proto || !original) continue;
+      proto[name] = async function (this: unknown, ...args: unknown[]) {
+        log(`${name} start`);
+        const result = await original.apply(this, args);
+        log(`${name} -> ${String(result)}`);
+        return result;
+      };
+    }
+  });
   await connect(page);
   await expect(page.getByText(/Saved your workspace/)).toBeVisible();
   events.push('reloading');
