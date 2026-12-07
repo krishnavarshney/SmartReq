@@ -111,7 +111,7 @@ test('reconnects to the same folder after a reload', async ({ page }) => {
   page.context().browser()?.on('disconnected', () => events.push('the browser disconnected'));
   // Log around the native calls the app makes with the restored folder handle on startup.
   await page.addInitScript(() => {
-    const log = (msg: string) => console.log(`[probe] ${msg}`);
+    const log = (msg: string) => console.log(`[probe] ${Math.round(performance.timeOrigin + performance.now()) % 100000} ${msg}`);
     log('page start');
     addEventListener('pagehide', () => log('pagehide'));
     const fileProto = (globalThis as unknown as { FileSystemFileHandle?: { prototype: Record<string, unknown> } }).FileSystemFileHandle?.prototype;
@@ -149,6 +149,8 @@ test('reconnects to the same folder after a reload', async ({ page }) => {
       };
     }
   });
+  // Load once more so the probes above are active on the page that connects the folder.
+  await page.reload();
   await connect(page);
   await expect(page.getByText(/Saved your workspace/)).toBeVisible();
   events.push('reloading');
