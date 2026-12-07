@@ -4,11 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const pickContextOptions = (use: Partial<PlaywrightTestOptions> & { baseURL?: string; viewport?: { width: number; height: number } | null }) => ({
-  baseURL: use.baseURL,
-  viewport: use.viewport ?? undefined,
-  headless: true,
-});
+const contextOptions = (use: Partial<PlaywrightTestOptions>) => ({ baseURL: use.baseURL, viewport: use.viewport ?? undefined, headless: true });
 
 /**
  * Automated browsers can't drive the native folder picker, so the picker is swapped
@@ -110,77 +106,22 @@ test('changes made outside SmartReq (git pull) load when the tab regains focus',
   await expect(page.getByRole('treeitem', { name: /Added by teammate/ })).toBeVisible();
 });
 
-test('reconnects to the same folder after a reload', async ({ browser }, testInfo) => {
-  // Playwright's default contexts are off-the-record, where Chromium keeps the origin-private
-  // file system in memory. Restoring a saved handle to it after a reload crashed the whole
-  // browser in GitHub Actions. A normal on-disk profile matches what users run.
-  void browser;
+test('reconnects to the same folder after a reload', async ({}, testInfo) => {
+  // Playwright's default contexts are off the record, so Chromium keeps the origin-private
+  // file system (our stand-in for a real folder) in memory. Restoring a saved handle to it
+  // after a reload crashed the whole browser on GitHub's runners. A normal on-disk profile
+  // avoids that and is what users run anyway.
   const profile = await mkdtemp(join(tmpdir(), 'smartreq-folder-'));
-  const context = await chromium.launchPersistentContext(profile, { ...pickContextOptions(testInfo.project.use) });
-  const page = context.pages()[0] ?? (await context.newPage());
-  await useFakeFolder(page);
-  await seed(page, { storage: { apiWorkspace_v2: workspace } });
-  await openApp(page);
+  const context = await chromium.launchPersistentContext(profile, contextOptions(testInfo.project.use));
   try {
-  // This has crashed the tab in GitHub Actions only; record what the browser did so a failure explains itself.
-  const events: string[] = [];
-  page.on('console', (m) => m.type() !== 'debug' && events.push(`console.${m.type()}: ${m.text()}`));
-  page.on('pageerror', (e) => events.push(`pageerror: ${e.stack ?? e.message}`));
-  page.on('crash', () => events.push('the tab crashed'));
-  page.on('framenavigated', (f) => f === page.mainFrame() && events.push(`navigated: ${f.url()}`));
-  context.on('close', () => events.push('the browser context closed'));
-  // Log around the native calls the app makes with the restored folder handle on startup.
-  await page.addInitScript(() => {
-    const log = (msg: string) => console.log(`[probe] ${Math.round(performance.timeOrigin + performance.now()) % 100000} ${msg}`);
-    log('page start');
-    addEventListener('pagehide', () => log('pagehide'));
-    const fileProto = (globalThis as unknown as { FileSystemFileHandle?: { prototype: Record<string, unknown> } }).FileSystemFileHandle?.prototype;
-    const createWritable = fileProto?.createWritable as ((...a: unknown[]) => Promise<{ close: () => Promise<void> }>) | undefined;
-    if (fileProto && createWritable) {
-      fileProto.createWritable = async function (this: { name: string }, ...args: unknown[]) {
-        log(`write open ${this.name}`);
-        const stream = await createWritable.apply(this, args);
-        const close = stream.close.bind(stream);
-        stream.close = async () => {
-          await close();
-          log(`write closed ${this.name}`);
-        };
-        return stream;
-      };
-    }
-    const get = IDBObjectStore.prototype.get;
-    IDBObjectStore.prototype.get = function (this: IDBObjectStore, key: IDBValidKey | IDBKeyRange) {
-      const label = String(key);
-      log(`idb get ${label}`);
-      const request = get.call(this, key);
-      request.addEventListener('success', () => log(`idb got ${label}`));
-      request.addEventListener('error', () => log(`idb error ${label}`));
-      return request;
-    };
-    const proto = (globalThis as unknown as { FileSystemHandle?: { prototype: Record<string, unknown> } }).FileSystemHandle?.prototype;
-    for (const name of ['queryPermission', 'requestPermission']) {
-      const original = proto?.[name] as ((...a: unknown[]) => Promise<unknown>) | undefined;
-      if (!proto || !original) continue;
-      proto[name] = async function (this: unknown, ...args: unknown[]) {
-        log(`${name} start`);
-        const result = await original.apply(this, args);
-        log(`${name} -> ${String(result)}`);
-        return result;
-      };
-    }
-  });
-  // Load once more so the probes above are active on the page that connects the folder.
-  await page.reload();
-  await connect(page);
-  await expect(page.getByText(/Saved your workspace/)).toBeVisible();
-  events.push('reloading');
-  await page.evaluate(() => console.log('[probe] reload requested'));
-  await page.reload();
-  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    await useFakeFolder(page);
+    await seed(page, { storage: { apiWorkspace_v2: workspace } });
+    await openApp(page);
+    await connect(page);
+    await expect(page.getByText(/Saved your workspace/)).toBeVisible();
+    await page.reload();
     await expect(page.getByRole('button', { name: /Synced with folder repo/ })).toBeVisible();
-  } catch (error) {
-    throw new Error(`${(error as Error).message}\n\nBrowser events:\n${events.join('\n')}`);
-  }
   } finally {
     await context.close();
     await rm(profile, { recursive: true, force: true });
