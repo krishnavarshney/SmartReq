@@ -113,6 +113,21 @@ test('reconnects to the same folder after a reload', async ({ page }) => {
   await page.addInitScript(() => {
     const log = (msg: string) => console.log(`[probe] ${msg}`);
     log('page start');
+    addEventListener('pagehide', () => log('pagehide'));
+    const fileProto = (globalThis as unknown as { FileSystemFileHandle?: { prototype: Record<string, unknown> } }).FileSystemFileHandle?.prototype;
+    const createWritable = fileProto?.createWritable as ((...a: unknown[]) => Promise<{ close: () => Promise<void> }>) | undefined;
+    if (fileProto && createWritable) {
+      fileProto.createWritable = async function (this: { name: string }, ...args: unknown[]) {
+        log(`write open ${this.name}`);
+        const stream = await createWritable.apply(this, args);
+        const close = stream.close.bind(stream);
+        stream.close = async () => {
+          await close();
+          log(`write closed ${this.name}`);
+        };
+        return stream;
+      };
+    }
     const get = IDBObjectStore.prototype.get;
     IDBObjectStore.prototype.get = function (this: IDBObjectStore, key: IDBValidKey | IDBKeyRange) {
       const label = String(key);
@@ -137,6 +152,7 @@ test('reconnects to the same folder after a reload', async ({ page }) => {
   await connect(page);
   await expect(page.getByText(/Saved your workspace/)).toBeVisible();
   events.push('reloading');
+  await page.evaluate(() => console.log('[probe] reload requested'));
   await page.reload();
   try {
     await expect(page.getByRole('button', { name: /Synced with folder repo/ })).toBeVisible();
