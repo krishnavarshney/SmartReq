@@ -113,6 +113,15 @@ test('reconnects to the same folder after a reload', async ({ page }) => {
   await page.addInitScript(() => {
     const log = (msg: string) => console.log(`[probe] ${msg}`);
     log('page start');
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (this: IDBObjectStore, key: IDBValidKey | IDBKeyRange) {
+      const label = String(key);
+      log(`idb get ${label}`);
+      const request = get.call(this, key);
+      request.addEventListener('success', () => log(`idb got ${label}`));
+      request.addEventListener('error', () => log(`idb error ${label}`));
+      return request;
+    };
     const proto = (globalThis as unknown as { FileSystemHandle?: { prototype: Record<string, unknown> } }).FileSystemHandle?.prototype;
     for (const name of ['queryPermission', 'requestPermission']) {
       const original = proto?.[name] as ((...a: unknown[]) => Promise<unknown>) | undefined;
