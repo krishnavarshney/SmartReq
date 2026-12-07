@@ -1,5 +1,14 @@
 import { test, expect, seed, request, openApp, MOCK } from './fixtures';
-import type { Page } from '@playwright/test';
+import { chromium, type Page, type PlaywrightTestOptions } from '@playwright/test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const pickContextOptions = (use: Partial<PlaywrightTestOptions> & { baseURL?: string; viewport?: { width: number; height: number } | null }) => ({
+  baseURL: use.baseURL,
+  viewport: use.viewport ?? undefined,
+  headless: true,
+});
 
 /**
  * Automated browsers can't drive the native folder picker, so the picker is swapped
@@ -101,14 +110,25 @@ test('changes made outside SmartReq (git pull) load when the tab regains focus',
   await expect(page.getByRole('treeitem', { name: /Added by teammate/ })).toBeVisible();
 });
 
-test('reconnects to the same folder after a reload', async ({ page }) => {
+test('reconnects to the same folder after a reload', async ({ browser }, testInfo) => {
+  // Playwright's default contexts are off-the-record, where Chromium keeps the origin-private
+  // file system in memory. Restoring a saved handle to it after a reload crashed the whole
+  // browser in GitHub Actions. A normal on-disk profile matches what users run.
+  void browser;
+  const profile = await mkdtemp(join(tmpdir(), 'smartreq-folder-'));
+  const context = await chromium.launchPersistentContext(profile, { ...pickContextOptions(testInfo.project.use) });
+  const page = context.pages()[0] ?? (await context.newPage());
+  await useFakeFolder(page);
+  await seed(page, { storage: { apiWorkspace_v2: workspace } });
+  await openApp(page);
+  try {
   // This has crashed the tab in GitHub Actions only; record what the browser did so a failure explains itself.
   const events: string[] = [];
   page.on('console', (m) => m.type() !== 'debug' && events.push(`console.${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => events.push(`pageerror: ${e.stack ?? e.message}`));
   page.on('crash', () => events.push('the tab crashed'));
   page.on('framenavigated', (f) => f === page.mainFrame() && events.push(`navigated: ${f.url()}`));
-  page.context().browser()?.on('disconnected', () => events.push('the browser disconnected'));
+  context.on('close', () => events.push('the browser context closed'));
   // Log around the native calls the app makes with the restored folder handle on startup.
   await page.addInitScript(() => {
     const log = (msg: string) => console.log(`[probe] ${Math.round(performance.timeOrigin + performance.now()) % 100000} ${msg}`);
@@ -160,6 +180,10 @@ test('reconnects to the same folder after a reload', async ({ page }) => {
     await expect(page.getByRole('button', { name: /Synced with folder repo/ })).toBeVisible();
   } catch (error) {
     throw new Error(`${(error as Error).message}\n\nBrowser events:\n${events.join('\n')}`);
+  }
+  } finally {
+    await context.close();
+    await rm(profile, { recursive: true, force: true });
   }
 });
 
