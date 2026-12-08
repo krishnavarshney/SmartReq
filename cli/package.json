@@ -1,28 +1,47 @@
 {
-  "name": "smartreq-cli",
+  "name": "smartreq",
   "version": "0.1.0",
   "description": "Run SmartReq collections, flows and data-driven API tests from a terminal or CI, with JUnit output.",
-  "type": "module",
-  "bin": {
-    "smartreq": "dist/smartreq.mjs"
-  },
-  "files": [
-    "dist",
-    "README.md"
-  ],
-  "engines": {
-    "node": ">=20"
-  },
   "keywords": [
     "api",
     "testing",
     "http",
     "junit",
     "cli",
-    "smartreq"
+    "smartreq",
+    "cors",
+    "api-client",
+    "load-testing"
   ],
+  "homepage": "https://github.com/krishnavarshney/SmartReq/tree/main/cli#readme",
+  "bugs": {
+    "url": "https://github.com/krishnavarshney/SmartReq/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/krishnavarshney/SmartReq.git",
+    "directory": "cli"
+  },
+  "license": "MIT",
+  "author": "Krishna Varshney",
+  "type": "module",
+  "bin": {
+    "smartreq": "dist/smartreq.mjs"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "prepublishOnly": "node ../scripts/build-cli.mjs"
-  },
-  "license": "MIT"
+  }
 }

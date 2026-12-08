@@ -7,8 +7,9 @@ The CLI reads a workspace **folder**: the one you connect in the app with **Coll
 ## Install
 
 ```sh
-npm install --save-dev smartreq-cli     # once it's published
-npx smartreq --help
+npx smartreq --help                     # run without installing
+npm install --save-dev smartreq         # or pin it in a project
+npm install --global smartreq           # or put `smartreq` on your PATH
 ```
 
 From this repository, without publishing:
@@ -207,7 +208,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npx smartreq-cli run ./api -e staging --var apiToken --junit reports/api.xml
+      - run: npx smartreq run ./api -e staging --var apiToken --junit reports/api.xml
         env:
           apiToken: ${{ secrets.STAGING_API_TOKEN }}
       - uses: actions/upload-artifact@v4

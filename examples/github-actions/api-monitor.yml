@@ -26,7 +26,7 @@ jobs:
         env:
           apiToken: ${{ secrets.PROD_API_TOKEN }}
         run: >
-          npx --yes smartreq-cli run ./api "Smoke"
+          npx --yes smartreq run ./api "Smoke"
           --env production --var apiToken
           --timeout 10000
           --notify "${{ secrets.ALERT_WEBHOOK_URL }}"
@@ -34,7 +34,7 @@ jobs:
       # Optional: a light performance check. Keep the rate low against production.
       - name: Latency check
         run: >
-          npx --yes smartreq-cli load ./api "Smoke/Health"
+          npx --yes smartreq load ./api "Smoke/Health"
           --env production --rate 5 --duration 30s
           -t "p95<800" -t "errors<1%"
           --notify "${{ secrets.ALERT_WEBHOOK_URL }}"

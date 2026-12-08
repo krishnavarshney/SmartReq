@@ -1,5 +1,10 @@
 import { test, expect, seed, request, openApp, MOCK } from './fixtures';
-import type { Page } from '@playwright/test';
+import { chromium, type Page, type PlaywrightTestOptions } from '@playwright/test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const contextOptions = (use: Partial<PlaywrightTestOptions>) => ({ baseURL: use.baseURL, viewport: use.viewport ?? undefined, headless: true });
 
 /**
  * Automated browsers can't drive the native folder picker, so the picker is swapped
@@ -101,11 +106,26 @@ test('changes made outside SmartReq (git pull) load when the tab regains focus',
   await expect(page.getByRole('treeitem', { name: /Added by teammate/ })).toBeVisible();
 });
 
-test('reconnects to the same folder after a reload', async ({ page }) => {
-  await connect(page);
-  await expect(page.getByText(/Saved your workspace/)).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('button', { name: /Synced with folder repo/ })).toBeVisible();
+test('reconnects to the same folder after a reload', async ({}, testInfo) => {
+  // Playwright's default contexts are off the record, so Chromium keeps the origin-private
+  // file system (our stand-in for a real folder) in memory. Restoring a saved handle to it
+  // after a reload crashed the whole browser on GitHub's runners. A normal on-disk profile
+  // avoids that and is what users run anyway.
+  const profile = await mkdtemp(join(tmpdir(), 'smartreq-folder-'));
+  const context = await chromium.launchPersistentContext(profile, contextOptions(testInfo.project.use));
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    await useFakeFolder(page);
+    await seed(page, { storage: { apiWorkspace_v2: workspace } });
+    await openApp(page);
+    await connect(page);
+    await expect(page.getByText(/Saved your workspace/)).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: /Synced with folder repo/ })).toBeVisible();
+  } finally {
+    await context.close();
+    await rm(profile, { recursive: true, force: true });
+  }
 });
 
 test('connecting to a folder that already has a workspace asks which side to keep', async ({ page }) => {
