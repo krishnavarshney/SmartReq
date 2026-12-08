@@ -11,6 +11,7 @@ const pkg = JSON.parse(await readFile(join(cliDir, 'package.json'), 'utf8'));
 const outfile = join(cliDir, 'dist', 'smartreq.mjs');
 
 const result = await build({
+  absWorkingDir: root,
   entryPoints: [join(cliDir, 'src', 'bin.ts')],
   outfile,
   bundle: true,
