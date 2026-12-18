@@ -36,8 +36,12 @@ import {
   type AgentTimings,
 } from '../../src/agent/protocol';
 
-/** The app's dev server, `vite preview` and the e2e preview port. */
+/**
+ * The hosted app, plus the dev server, `vite preview` and the e2e preview port.
+ * Vercel preview deployments are deliberately not included: pass them with --allow-origin.
+ */
 export const DEFAULT_ALLOWED_ORIGINS = [
+  'https://smart-req.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:4173',

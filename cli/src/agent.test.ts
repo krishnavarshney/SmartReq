@@ -68,6 +68,15 @@ describe('caller checks', () => {
     expect(normalizeOrigin('*')).toBeNull();
   });
 
+  it('accepts the hosted app by default, but not Vercel previews or lookalikes', () => {
+    const from = (origin: string) => checkCaller({ ...ok, origin }, 'POST', o).ok;
+    expect(from('https://smart-req.vercel.app')).toBe(true);
+    expect(from('http://smart-req.vercel.app')).toBe(false);
+    expect(from('https://smart-req-git-main-krishnavarshneys-projects.vercel.app')).toBe(false);
+    expect(from('https://smart-req.vercel.app.evil.example')).toBe(false);
+    expect(from('https://evil-smart-req.vercel.app')).toBe(false);
+  });
+
   it('passes a well-formed call and echoes its origin for CORS', () => {
     expect(checkCaller(ok, 'POST', o)).toEqual({ ok: true, corsOrigin: ORIGIN });
   });
