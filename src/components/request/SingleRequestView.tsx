@@ -201,6 +201,11 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
     setMobilePane('request');
   }, [setComposerActiveTab]);
 
+  const openScriptTab = useCallback(() => {
+    setComposerActiveTab('Pre-request Script');
+    setMobilePane('request');
+  }, [setComposerActiveTab]);
+
   const handleAddTest = useCallback(
     (code: string, name: string) => {
       if (!activeTab || !activeRequest) return;
@@ -335,6 +340,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   onSaveExample={activeTab.originalRequestId ? handleSaveExample : undefined}
                   onDeleteExample={handleDeleteExample}
                   valueActions={valueActions}
+                  onOpenScriptTab={openScriptTab}
                 />
                 )}
               </section>

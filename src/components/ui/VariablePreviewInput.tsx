@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KeyValueItem } from '../../types';
+import { useApp } from '../../context/AppContext';
 import { useLog } from '../../context/LogContext';
 import { DYNAMIC_VARIABLES, resolveVariable, ResolvedVariable, VariableSource } from '../../utils/interpolation';
-import { History } from '../icons';
+import { Globe, History } from '../icons';
 
 interface VariablePreviewInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'size' | 'onSubmit'> {
   url: string;
@@ -103,13 +104,33 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const mirrorRef = useRef<HTMLSpanElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const hideTooltipTimerRef = useRef<number | null>(null);
   const pendingCaret = useRef<number | null>(null);
   const listId = useId();
+  const { revealSidebarPanel } = useApp();
   const { urlHistory } = useLog();
 
   const [menu, setMenu] = useState<{ kind: 'variable' | 'history'; query: string; start: number } | null>(null);
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState<{ variable: ResolvedVariable; rect: DOMRect } | null>(null);
+
+  const cancelHideTooltip = useCallback(() => {
+    if (hideTooltipTimerRef.current !== null) {
+      window.clearTimeout(hideTooltipTimerRef.current);
+      hideTooltipTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHideTooltip = useCallback(() => {
+    cancelHideTooltip();
+    hideTooltipTimerRef.current = window.setTimeout(() => {
+      hideTooltipTimerRef.current = null;
+      setHovered(null);
+    }, 180);
+  }, [cancelHideTooltip]);
+
+  useEffect(() => () => cancelHideTooltip(), [cancelHideTooltip]);
 
   const segments = useMemo(() => segmentize(url, globals, dataVariables), [url, globals, dataVariables]);
 
@@ -281,12 +302,16 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
       if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top - 4 && e.clientY <= rect.bottom + 4) {
         const seg = segments[Number(el.dataset.varIndex)];
         if (seg?.variable) {
+          cancelHideTooltip();
           if (hovered?.variable.name !== seg.variable.name || hovered.rect.left !== rect.left) setHovered({ variable: seg.variable, rect });
           return;
         }
       }
     }
-    if (hovered) setHovered(null);
+    if (hovered) {
+      if (hovered.variable.source === 'unresolved') scheduleHideTooltip();
+      else setHovered(null);
+    }
   };
 
   return (
@@ -321,7 +346,10 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           onScroll={syncScroll}
           onSelect={syncScroll}
           onMouseMove={handleMouseMove}
-          onMouseLeave={() => setHovered(null)}
+          onMouseLeave={() => {
+            if (hovered?.variable.source === 'unresolved') scheduleHideTooltip();
+            else setHovered(null);
+          }}
           onFocus={(e) => {
             onFocus?.(e);
             syncScroll();
@@ -329,7 +357,10 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           onBlur={(e) => {
             onBlur?.(e);
             setMenu(null);
-            setHovered(null);
+            if (!tooltipRef.current?.contains(e.relatedTarget as Node | null)) {
+              cancelHideTooltip();
+              setHovered(null);
+            }
           }}
           placeholder={placeholder}
           spellCheck={false}
@@ -390,9 +421,12 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
       {hovered &&
         createPortal(
           <div
+            ref={tooltipRef}
             role="tooltip"
-            style={{ top: hovered.rect.bottom + 8, left: Math.max(8, Math.min(hovered.rect.left, window.innerWidth - 328)) }}
-            className="pointer-events-none fixed z-[9999] w-max max-w-[320px] rounded-md border border-border bg-popover px-2.5 py-2 text-xs text-popover-foreground shadow-popover animate-fade-in"
+            style={{ top: hovered.rect.bottom + 6, left: Math.max(8, Math.min(hovered.rect.left, window.innerWidth - 328)) }}
+            onMouseEnter={hovered.variable.source === 'unresolved' ? cancelHideTooltip : undefined}
+            onMouseLeave={hovered.variable.source === 'unresolved' ? scheduleHideTooltip : undefined}
+            className={`${hovered.variable.source === 'unresolved' ? 'pointer-events-auto' : 'pointer-events-none'} fixed z-[9999] w-max max-w-[320px] rounded-md border border-border bg-popover px-2.5 py-2 text-xs text-popover-foreground shadow-popover animate-fade-in`}
           >
             <div className="flex items-center gap-2">
               <span className="font-mono font-medium">{hovered.variable.name}</span>
@@ -400,13 +434,30 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
                 {VARIABLE_SOURCE_LABEL[hovered.variable.source]}
               </span>
             </div>
-            <div className="mt-1 break-all font-mono text-muted-foreground">
+            <div className={`mt-1 text-muted-foreground ${hovered.variable.source === 'unresolved' ? 'break-words' : 'break-all font-mono'}`}>
               {hovered.variable.source === 'unresolved'
                 ? 'Not set in the active environment or globals.'
                 : hovered.variable.value === ''
                   ? '(empty)'
                   : hovered.variable.value}
             </div>
+            {hovered.variable.source === 'unresolved' && (
+              <div className="mt-2 border-t border-border pt-1.5">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    cancelHideTooltip();
+                    setHovered(null);
+                    revealSidebarPanel('environment');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-xs font-medium text-primary hover:bg-accent focus-ring"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  Open Environments
+                </button>
+              </div>
+            )}
           </div>,
           document.body
         )}

@@ -63,6 +63,8 @@ interface ResponsePanelProps {
   onDeleteExample?: (id: string) => void;
   /** Act on a value in the JSON body (right click / long-press / line actions): add tests, save variables. */
   valueActions?: ValueActionHandlers;
+  /** Open the Pre-request Script tab when a script precheck error is shown. */
+  onOpenScriptTab?: () => void;
 }
 
 type Format = 'pretty' | 'raw' | 'table' | 'source' | 'preview' | 'image';
@@ -134,6 +136,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
   onSaveExample,
   onDeleteExample,
   valueActions,
+  onOpenScriptTab,
 }) => {
   const { addToast } = useToast();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -459,7 +462,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
     return shell(
       <>
         {statusBar}
-        <ResponseErrorView response={response} request={currentLog.request} />
+        <ResponseErrorView response={response} request={currentLog.request} onOpenScriptTab={onOpenScriptTab} />
         {modals}
       </>
     );
