@@ -372,7 +372,7 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           aria-expanded={isOpen}
           aria-controls={isOpen ? listId : undefined}
           aria-activedescendant={isOpen && active >= 0 ? `${listId}-${active}` : undefined}
-          className={`relative block h-full w-full bg-transparent px-2.5 font-mono text-body text-transparent caret-foreground outline-hidden selection:bg-primary/30 selection:text-transparent placeholder:font-sans placeholder:text-muted-foreground/70 ${inputClassName}`}
+          className={`relative block h-full w-full bg-transparent px-2.5 font-mono text-body text-transparent caret-foreground outline-hidden selection:bg-primary/30 selection:text-transparent placeholder:font-sans placeholder:text-muted-foreground ${inputClassName}`}
           {...props}
         />
       </div>

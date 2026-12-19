@@ -53,16 +53,16 @@ const Cell: React.FC<{ value: any; onDrill?: () => void; name?: string }> = ({ v
         aria-label={`Open ${name ?? (isArr ? 'array' : 'object')} (${label})`}
         className="inline-flex h-5 items-center gap-1 rounded border border-border bg-muted/60 px-1.5 font-sans text-meta font-medium text-muted-foreground hover:border-input hover:bg-accent hover:text-foreground focus-ring"
       >
-        <span className="font-mono text-meta opacity-70">{isArr ? '[ ]' : '{ }'}</span>
+        <span className="font-mono text-meta">{isArr ? '[ ]' : '{ }'}</span>
         {label}
         <ChevronRight className="h-3 w-3" />
       </button>
     );
   }
   if (value === null) return <span className="token null italic">null</span>;
-  if (value === undefined) return <span className="text-muted-foreground/40">—</span>;
+  if (value === undefined) return <span className="text-muted-foreground">—</span>;
   if (typeof value === 'string') {
-    if (value === '') return <span className="italic text-muted-foreground/60">empty</span>;
+    if (value === '') return <span className="italic text-muted-foreground">empty</span>;
     return (
       <span className="block max-w-[28rem] truncate text-foreground" title={value.length > 40 ? value : undefined}>
         {value}
@@ -117,7 +117,7 @@ export const TableView: React.FC<TableViewProps> = ({ data, onDrillDown, cellMen
   }
 
   const rowNumTh = `${th} sticky left-0 z-[3] w-10 pr-2 text-right`;
-  const rowNumTd = `${td} sticky left-0 z-[1] bg-card pr-2 text-right text-meta tabular-nums text-muted-foreground/70`;
+  const rowNumTd = `${td} sticky left-0 z-[1] bg-card pr-2 text-right text-meta tabular-nums text-muted-foreground`;
 
   let table: React.ReactNode;
   let total = 0;

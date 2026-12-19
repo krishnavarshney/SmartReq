@@ -38,6 +38,6 @@ export const SizeMetrics: React.FC<SizeMetricsProps> = ({ requestSize, responseS
                 <Section title="Request" size={requestSize} />
             </>
         )}
-        <p className="text-meta leading-relaxed text-muted-foreground/80">Measured on the decoded body; transfer size over the wire may be smaller when compressed.</p>
+        <p className="text-meta leading-relaxed text-muted-foreground">Measured on the decoded body; transfer size over the wire may be smaller when compressed.</p>
     </div>
 );

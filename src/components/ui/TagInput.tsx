@@ -42,7 +42,7 @@ export const TagInput: React.FC<TagInputProps> = ({ tags, onTagsChange, placehol
   return (
     <div
       onClick={() => inputRef.current?.focus()}
-      className="flex min-h-8 w-full cursor-text flex-wrap items-center gap-1 rounded-md border border-input bg-background p-1 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
+      className="flex min-h-8 w-full cursor-text flex-wrap items-center gap-1 rounded-md border border-input bg-background p-1 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring"
     >
       {tags.map((tag) => (
         <span key={tag} className="inline-flex h-6 max-w-full items-center gap-1 rounded bg-muted pl-2 pr-1 font-mono text-xs">
@@ -75,7 +75,7 @@ export const TagInput: React.FC<TagInputProps> = ({ tags, onTagsChange, placehol
         }}
         aria-label={rest['aria-label'] ?? 'Add value'}
         placeholder={tags.length === 0 ? placeholder : ''}
-        className="h-6 min-w-[120px] flex-1 bg-transparent px-1.5 font-mono text-xs outline-hidden placeholder:font-sans placeholder:text-muted-foreground/70"
+        className="h-6 min-w-[120px] flex-1 bg-transparent px-1.5 font-mono text-xs outline-hidden placeholder:font-sans placeholder:text-muted-foreground"
       />
     </div>
   );

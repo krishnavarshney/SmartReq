@@ -29,7 +29,7 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({ options, val
         key={option.value}
         value={option.value}
         className={cn(
-          'gap-1.5 rounded-md font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_2px_rgb(0_0_0/0.15)] data-[state=on]:ring-1 data-[state=on]:ring-border [&_svg]:size-3.5',
+          'gap-1.5 rounded-md font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_2px_rgb(0_0_0/0.15)] data-[state=on]:ring-1 data-[state=on]:ring-muted-foreground/80 [&_svg]:size-3.5',
           size === 'sm' ? 'h-6 min-w-0 px-2 text-xs touch:h-9' : 'h-7 min-w-0 px-2.5 text-body touch:h-9'
         )}
       >

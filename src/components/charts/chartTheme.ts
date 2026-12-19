@@ -21,13 +21,16 @@ export interface ChartTheme {
 }
 
 const readTheme = (): ChartTheme => {
-  const css = getComputedStyle(document.documentElement);
+  const root = document.documentElement;
+  const css = getComputedStyle(root);
+  const isLight = root.classList.contains('light');
   // Triplet tokens ("240 5% 93%") become hsl(); full color tokens are used as-is.
   const hsl = (name: string, alpha?: number) => {
     const v = css.getPropertyValue(name).trim();
     if (!v) return 'transparent';
     return alpha === undefined ? `hsl(${v})` : `hsl(${v} / ${alpha})`;
   };
+  const raw = (name: string) => css.getPropertyValue(name).trim() || 'transparent';
   return {
     foreground: hsl('--foreground'),
     muted: hsl('--muted-foreground'),
@@ -40,9 +43,9 @@ const readTheme = (): ChartTheme => {
     primarySoft: hsl('--info', 0.75),
     success: hsl('--success'),
     info: hsl('--info'),
-    warning: hsl('--warning'),
+    warning: isLight ? raw('--warning-text') : hsl('--warning'),
     destructive: hsl('--destructive'),
-    neutral: hsl('--muted-foreground', 0.6),
+    neutral: hsl('--muted-foreground'),
     fontSans: getComputedStyle(document.body).fontFamily || 'Inter, system-ui, sans-serif',
     fontMono: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace',
   };
