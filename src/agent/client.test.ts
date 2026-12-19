@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { fromAgentError, fromAgentResponse, toAgentRequest } from './client';
-import { AGENT_MAX_TIMEOUT_MS, agentTimingPhases, type AgentResponseOk } from './protocol';
+import { formatUnreachableMessage, fromAgentError, fromAgentResponse, pingAgent, toAgentRequest } from './client';
+import { AGENT_COMMAND, AGENT_MAX_TIMEOUT_MS, DEFAULT_ALLOWED_ORIGINS, agentCommandForOrigin, agentTimingPhases, isDefaultAllowedOrigin, type AgentResponseOk } from './protocol';
+import { resolveAgentSave } from '../components/AgentSettingsPanel';
 import { layoutPhases } from '../components/response/utils';
 import type { FinalApiRequest } from '../types';
 
@@ -87,5 +88,67 @@ describe('agent envelope mapping', () => {
       message: 'Could not reach x (ENOTFOUND).',
     });
     expect(fromAgentError({ error: { code: 'response_too_large', message: 'big' } }, Date.now()).body).toMatchObject({ error: 'Response too large' });
+  });
+});
+
+describe('origin-aware agent command and unreachable hints', () => {
+  it('recognizes default allowed origins including the official hosted deployment', () => {
+    expect(DEFAULT_ALLOWED_ORIGINS).toContain('https://smart-req.vercel.app');
+    expect(isDefaultAllowedOrigin('https://smart-req.vercel.app')).toBe(true);
+    expect(isDefaultAllowedOrigin('http://localhost:5173')).toBe(true);
+    expect(isDefaultAllowedOrigin('http://127.0.0.1:4173')).toBe(true);
+    expect(isDefaultAllowedOrigin('https://preview-123.vercel.app')).toBe(false);
+    expect(isDefaultAllowedOrigin(undefined)).toBe(false);
+    expect(isDefaultAllowedOrigin('')).toBe(false);
+  });
+
+  it('builds bare command for default origins and --allow-origin for custom origins', () => {
+    expect(agentCommandForOrigin('https://smart-req.vercel.app')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('http://localhost:5173')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('http://127.0.0.1:5175')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('https://preview-123.vercel.app')).toBe(`${AGENT_COMMAND} --allow-origin https://preview-123.vercel.app`);
+    expect(agentCommandForOrigin('http://192.168.1.20:8080')).toBe(`${AGENT_COMMAND} --allow-origin http://192.168.1.20:8080`);
+    expect(agentCommandForOrigin('null')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('file://')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin(undefined)).toBe(AGENT_COMMAND);
+  });
+
+  it('includes --allow-origin hint in unreachable messages for non-default origins', async () => {
+    const customOrigin = 'https://preview-123.vercel.app';
+    expect(formatUnreachableMessage('http://127.0.0.1:9119', customOrigin)).toContain(`npx smartreq agent --allow-origin ${customOrigin}`);
+    expect(formatUnreachableMessage('http://127.0.0.1:9119', 'https://smart-req.vercel.app')).not.toContain('--allow-origin');
+
+    const status = await pingAgent('http://127.0.0.1:1', 'token', 500, customOrigin);
+    expect(status.state).toBe('unreachable');
+    if (status.state === 'unreachable') {
+      expect(status.message).toContain(`npx smartreq agent --allow-origin ${customOrigin}`);
+    }
+  });
+});
+
+describe('resolveAgentSave', () => {
+  it('auto-enables routing when saving a non-empty token while disabled', () => {
+    expect(resolveAgentSave({ enabled: false }, { url: 'http://127.0.0.1:9119', token: 'abc123' })).toEqual({
+      patch: { url: 'http://127.0.0.1:9119', token: 'abc123', enabled: true },
+      autoEnabled: true,
+    });
+  });
+
+  it('does not auto-enable when saving an empty or whitespace token', () => {
+    expect(resolveAgentSave({ enabled: false }, { url: 'http://127.0.0.1:9119', token: '   ' })).toEqual({
+      patch: { url: 'http://127.0.0.1:9119', token: '   ' },
+      autoEnabled: false,
+    });
+  });
+
+  it('preserves enabled state when already enabled and supports explicit forceEnable', () => {
+    expect(resolveAgentSave({ enabled: true }, { url: 'http://127.0.0.1:9119', token: 'abc123' })).toEqual({
+      patch: { url: 'http://127.0.0.1:9119', token: 'abc123' },
+      autoEnabled: false,
+    });
+    expect(resolveAgentSave({ enabled: false }, { url: 'http://127.0.0.1:9119', token: '' }, true)).toEqual({
+      patch: { url: 'http://127.0.0.1:9119', token: '', enabled: true },
+      autoEnabled: true,
+    });
   });
 });

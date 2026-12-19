@@ -1,5 +1,5 @@
-import React from 'react';
-import { Ban } from 'lucide-react';
+import React, { useState } from 'react';
+import { Ban, Check } from 'lucide-react';
 import { WifiOff, Clock } from '../ui/icons';
 import { ExternalLink, Copy } from '../icons';
 import { ApiResponse, FinalApiRequest } from '../../types';
@@ -9,7 +9,8 @@ import { formatDuration } from '../../utils/formatters';
 import { useToast } from '../../context/ToastContext';
 import { useApp } from '../../context/AppContext';
 import { useAgentSettings } from '../../hooks/useAgentSettings';
-import { AGENT_COMMAND } from '../../agent/protocol';
+import { getCurrentOrigin } from '../../agent/client';
+import { agentCommandForOrigin } from '../../agent/protocol';
 
 interface ResponseErrorViewProps {
     response: ApiResponse;
@@ -40,6 +41,8 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
     const { addToast } = useToast();
     const { setIsSettingsOpen } = useApp();
     const agent = useAgentSettings();
+    const [copiedCommand, setCopiedCommand] = useState(false);
+    const agentCommand = agentCommandForOrigin(getCurrentOrigin());
     const viaAgent = response.via === 'agent';
     const message = getMessage(response.body);
     const statusText = (response.statusText || '').toLowerCase();
@@ -121,6 +124,17 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
         }
     }
 
+    const copyCommand = () => {
+        navigator.clipboard.writeText(agentCommand).then(
+            () => {
+                setCopiedCommand(true);
+                addToast('Agent command copied', 'success');
+                window.setTimeout(() => setCopiedCommand(false), 1800);
+            },
+            () => addToast('Could not copy to the clipboard.', 'error')
+        );
+    };
+
     const copyDetails = () => {
         const text = [`${request?.method ?? ''} ${url}`.trim(), `${response.statusText}: ${message}`].join('\n');
         navigator.clipboard.writeText(text).then(
@@ -169,12 +183,30 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
                 )}
 
                 {agentTip && (
-                    <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-body leading-relaxed text-muted-foreground" data-testid="agent-tip">
-                        <span className="font-medium text-foreground">Blocked by CORS?</span> Run <Code>{AGENT_COMMAND}</Code> in a terminal and turn it on in{' '}
-                        <button type="button" className="rounded text-primary hover:underline focus-ring" onClick={() => setIsSettingsOpen(true)}>
-                            Settings › Agent
-                        </button>
-                        . Requests then go from your computer instead of the browser, so CORS, forbidden headers and self-signed certificates stop being a problem.
+                    <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-body leading-relaxed text-muted-foreground" data-testid="agent-tip">
+                        <p>
+                            <span className="font-medium text-foreground">Blocked by CORS?</span> Start the SmartReq agent in a terminal and paste its token in{' '}
+                            <button type="button" className="rounded text-primary hover:underline focus-ring" onClick={() => setIsSettingsOpen(true)}>
+                                Settings › Agent
+                            </button>
+                            . Requests then go from your computer instead of the browser, so CORS, forbidden headers and self-signed certificates stop being a problem.
+                        </p>
+                        <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-background/80 px-2.5 py-1.5">
+                            <code className="min-w-0 break-all font-mono text-xs text-foreground select-all" data-testid="agent-tip-command">
+                                {agentCommand}
+                            </code>
+                            <Button
+                                type="button"
+                                size="xs"
+                                variant="secondary"
+                                className="shrink-0"
+                                onClick={copyCommand}
+                                aria-label="Copy agent command"
+                            >
+                                {copiedCommand ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                                {copiedCommand ? 'Copied' : 'Copy'}
+                            </Button>
+                        </div>
                     </div>
                 )}
 

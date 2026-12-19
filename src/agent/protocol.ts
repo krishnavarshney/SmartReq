@@ -108,5 +108,32 @@ export const agentTimingPhases = (t: AgentTimings): Record<string, number> => {
   return phases;
 };
 
-/** The one-line command the app suggests. */
+/** Origins the agent accepts by default: the official hosted app plus local dev, preview and e2e ports. */
+export const DEFAULT_ALLOWED_ORIGINS = [
+  'https://smart-req.vercel.app',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+  'http://localhost:5175',
+  'http://127.0.0.1:5175',
+];
+
+/** The base one-line command to start the agent. */
 export const AGENT_COMMAND = 'npx smartreq agent';
+
+/** True when `origin` is accepted by `smartreq agent` without an extra `--allow-origin` flag. */
+export const isDefaultAllowedOrigin = (origin?: string | null): boolean =>
+  typeof origin === 'string' && DEFAULT_ALLOWED_ORIGINS.includes(origin.trim());
+
+/**
+ * The one-line command to start `smartreq agent` for a given browser origin.
+ * Appends `--allow-origin <origin>` whenever `origin` is a valid http(s) origin
+ * outside `DEFAULT_ALLOWED_ORIGINS`.
+ */
+export const agentCommandForOrigin = (origin?: string | null): string => {
+  const trimmed = origin?.trim();
+  if (!trimmed || trimmed === 'null' || isDefaultAllowedOrigin(trimmed)) return AGENT_COMMAND;
+  if (!/^https?:\/\/[^/\s]+$/i.test(trimmed)) return AGENT_COMMAND;
+  return `${AGENT_COMMAND} --allow-origin ${trimmed}`;
+};

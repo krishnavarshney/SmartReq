@@ -72,6 +72,18 @@ describe('caller checks', () => {
     expect(checkCaller(ok, 'POST', o)).toEqual({ ok: true, corsOrigin: ORIGIN });
   });
 
+  it('allows the official hosted origin https://smart-req.vercel.app by default', () => {
+    expect(DEFAULT_ALLOWED_ORIGINS).toContain('https://smart-req.vercel.app');
+    expect(checkCaller({ ...ok, origin: 'https://smart-req.vercel.app' }, 'GET', o)).toEqual({
+      ok: true,
+      corsOrigin: 'https://smart-req.vercel.app',
+    });
+    expect(checkCaller({ ...ok, origin: 'https://smart-req.vercel.app' }, 'POST', o)).toEqual({
+      ok: true,
+      corsOrigin: 'https://smart-req.vercel.app',
+    });
+  });
+
   it('rejects a rebinding Host before anything else', () => {
     const v = checkCaller({ ...ok, host: 'attacker.example:9119' }, 'POST', o);
     expect(v).toMatchObject({ ok: false, status: 403, code: 'forbidden_host' });
@@ -204,6 +216,19 @@ describe('agent server', () => {
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ name: 'smartreq-agent', version: 'test', protocol: 1, insecure: false });
     expect(r.headers['access-control-allow-origin']).toBe(ORIGIN);
+  });
+
+  it('serves GET /v1/info and POST /v1/request to https://smart-req.vercel.app without --allow-origin', async () => {
+    const hosted = 'https://smart-req.vercel.app';
+    const info = await call('/v1/info', { headers: { origin: hosted } });
+    expect(info.status).toBe(200);
+    expect(info.headers['access-control-allow-origin']).toBe(hosted);
+    expect(info.json).toMatchObject({ name: 'smartreq-agent', version: 'test' });
+
+    const reqRes = await send({ method: 'GET', url: `${up}/echo`, headers: [] }, { origin: hosted });
+    expect(reqRes.status).toBe(200);
+    expect(reqRes.headers['access-control-allow-origin']).toBe(hosted);
+    expect((reqRes.json as AgentResponseOk).ok).toBe(true);
   });
 
   it('rejects a wrong token with 401, readable by the allowed origin', async () => {

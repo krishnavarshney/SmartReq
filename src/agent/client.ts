@@ -5,12 +5,15 @@
 import type { ApiResponse, FinalApiRequest } from '../types';
 import { DEFAULT_TIMEOUT_MS, base64Utf8, errorResponse, normalizeUrl, parseSetCookie, precheckRequest, realApiCall, toHeaderRecord, type ApiCallOptions } from '../api';
 import {
+  AGENT_COMMAND,
   AGENT_DEFAULT_URL,
   AGENT_INFO_PATH,
   AGENT_MAX_TIMEOUT_MS,
   AGENT_REQUEST_PATH,
   AGENT_TOKEN_HEADER,
+  agentCommandForOrigin,
   agentTimingPhases,
+  isDefaultAllowedOrigin,
   type AgentBody,
   type AgentInfo,
   type AgentRequestEnvelope,
@@ -18,6 +21,20 @@ import {
   type AgentResponseError,
   type AgentResponseOk,
 } from './protocol';
+
+/** Current browser origin, or undefined when running outside a browser (e.g. Node tests). */
+export const getCurrentOrigin = (): string | undefined =>
+  typeof window !== 'undefined' && typeof window.location?.origin === 'string' ? window.location.origin : undefined;
+
+/** Build the unreachable status message, including `--allow-origin <origin>` for non-default origins. */
+export const formatUnreachableMessage = (url: string, origin: string | null | undefined = getCurrentOrigin()): string => {
+  const command = agentCommandForOrigin(origin);
+  const trimmed = origin?.trim();
+  if (trimmed && !isDefaultAllowedOrigin(trimmed) && command !== AGENT_COMMAND) {
+    return `Nothing answered at ${url}, or the agent refused ${trimmed}. Start it with: ${command}`;
+  }
+  return `Nothing answered at ${url}, or the agent refused this page. Check that ${AGENT_COMMAND} is running${trimmed ? ` and allows ${trimmed}` : ''}.`;
+};
 
 // ---------------------------------------------------------------------------
 // Settings. The token is stored like the Gemini key: only in this browser's localStorage.
@@ -144,8 +161,15 @@ export const fromAgentError = (env: Pick<AgentResponseError, 'error'>, startTime
     case 'unauthorized':
       return r('Agent Error', 'The agent rejected the pairing token', 'Copy the token the agent printed into Settings › Agent. A restarted agent prints a new token.');
     case 'forbidden_origin':
-    case 'forbidden_host':
-      return r('Agent Error', 'The agent refused this app', `Start it with --allow-origin ${window.location.origin}`);
+    case 'forbidden_host': {
+      const origin = getCurrentOrigin();
+      const command = agentCommandForOrigin(origin);
+      return r(
+        'Agent Error',
+        'The agent refused this app',
+        command !== AGENT_COMMAND ? `Start it with: ${command}` : `Start it with ${AGENT_COMMAND}${origin ? ` --allow-origin ${origin}` : ''}`
+      );
+    }
     case 'response_too_large':
       return r('Agent Error', 'Response too large', 'Start the agent with a larger --max-body if you need it.');
     case 'request_too_large':
@@ -239,7 +263,7 @@ export type AgentStatus =
   | { state: 'unreachable'; message: string };
 
 /** Check the agent is there and the token is right. */
-export const pingAgent = async (url: string, token: string, timeoutMs = 3000): Promise<AgentStatus> => {
+export const pingAgent = async (url: string, token: string, timeoutMs = 3000, origin: string | null | undefined = getCurrentOrigin()): Promise<AgentStatus> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -252,7 +276,7 @@ export const pingAgent = async (url: string, token: string, timeoutMs = 3000): P
   } catch {
     return {
       state: 'unreachable',
-      message: `Nothing answered at ${url}, or the agent refused this page. Check that it is running and allows ${window.location.origin}.`,
+      message: formatUnreachableMessage(url, origin),
     };
   } finally {
     clearTimeout(timer);

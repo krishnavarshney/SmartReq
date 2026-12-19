@@ -26,7 +26,13 @@ const pairAgent = async (page: Page, { url = agent.url, token = TOKEN, enable = 
   await dialog.getByLabel('Agent URL').fill(url);
   await dialog.getByLabel('Pairing token').fill(token);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  if (enable) await dialog.getByRole('switch', { name: 'Send through the SmartReq agent' }).click();
+  const toggle = dialog.getByRole('switch', { name: 'Send through the SmartReq agent' });
+  if (token.trim()) {
+    await expect(toggle).toBeChecked();
+  }
+  if (!enable && (await toggle.isChecked())) {
+    await toggle.click();
+  }
   return dialog;
 };
 
@@ -49,11 +55,11 @@ test.describe('SmartReq agent', () => {
     const tip = page.getByTestId('agent-tip');
     await expect(tip).toBeVisible();
     await expect(tip).toContainText('smartreq agent');
+    await expect(tip.getByRole('button', { name: 'Copy agent command' })).toBeVisible();
   });
 
-  test('the same request succeeds through the agent, with cookies and timings', async ({ page, errors }) => {
+  test('the same request succeeds through the agent after saving token without toggling manually', async ({ page, errors }) => {
     const dialog = await pairAgent(page);
-    await dialog.getByRole('button', { name: 'Test connection' }).click();
     await expect(dialog.getByRole('status')).toHaveText(/Connected to agent e2e/);
     await expect(dialog.getByText('Connected', { exact: true })).toBeVisible();
     await closeSettings(page);
@@ -74,9 +80,28 @@ test.describe('SmartReq agent', () => {
     expect(errors).toEqual([]);
   });
 
+  test('testing a valid token while routing is off prompts to save and enable', async ({ page, errors }) => {
+    await page.getByRole('button', { name: 'Open settings' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('tab', { name: 'Agent' }).click();
+    await expect(dialog.getByTestId('agent-command')).toContainText('npx smartreq agent');
+    await expect(dialog.getByRole('button', { name: 'Copy agent command' })).toBeVisible();
+    await dialog.getByLabel('Agent URL').fill(agent.url);
+    await dialog.getByLabel('Pairing token').fill(TOKEN);
+    await dialog.getByRole('button', { name: 'Test connection' }).click();
+
+    await expect(dialog.getByText('Off', { exact: true })).toBeVisible();
+    await expect(dialog.getByRole('status')).toContainText(/routing is still off/i);
+    await dialog.getByRole('button', { name: 'Save and enable' }).click();
+
+    await expect(dialog.getByRole('switch', { name: 'Send through the SmartReq agent' })).toBeChecked();
+    await expect(dialog.getByText('Connected', { exact: true })).toBeVisible();
+    await expect(dialog.getByRole('status')).toHaveText(/Connected to agent e2e/);
+    expect(errors).toEqual([]);
+  });
+
   test('a wrong token is rejected', async ({ page }) => {
     const dialog = await pairAgent(page, { token: 'not-the-right-token-0123456789-abcdefghij' });
-    await dialog.getByRole('button', { name: 'Test connection' }).click();
     await expect(dialog.getByRole('status')).toHaveText(/token is wrong/);
     await expect(dialog.getByText('Wrong token')).toBeVisible();
     await closeSettings(page);

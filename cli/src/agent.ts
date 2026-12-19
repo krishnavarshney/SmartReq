@@ -26,6 +26,7 @@ import {
   AGENT_PROTOCOL_VERSION,
   AGENT_REQUEST_PATH,
   AGENT_TOKEN_HEADER,
+  DEFAULT_ALLOWED_ORIGINS,
   type AgentBody,
   type AgentErrorCode,
   type AgentInfo,
@@ -36,15 +37,7 @@ import {
   type AgentTimings,
 } from '../../src/agent/protocol';
 
-/** The app's dev server, `vite preview` and the e2e preview port. */
-export const DEFAULT_ALLOWED_ORIGINS = [
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:4173',
-  'http://127.0.0.1:4173',
-  'http://localhost:5175',
-  'http://127.0.0.1:5175',
-];
+export { DEFAULT_ALLOWED_ORIGINS };
 
 export interface AgentOptions {
   /** 0 picks a free port. */
