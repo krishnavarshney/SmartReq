@@ -18,6 +18,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type { Readable } from 'node:stream';
 import {
+  AGENT_DEFAULT_ALLOWED_ORIGINS,
   AGENT_DEFAULT_MAX_BODY,
   AGENT_DEFAULT_TIMEOUT_MS,
   AGENT_INFO_PATH,
@@ -36,15 +37,8 @@ import {
   type AgentTimings,
 } from '../../src/agent/protocol';
 
-/** The app's dev server, `vite preview` and the e2e preview port. */
-export const DEFAULT_ALLOWED_ORIGINS = [
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:4173',
-  'http://127.0.0.1:4173',
-  'http://localhost:5175',
-  'http://127.0.0.1:5175',
-];
+/** The app's dev server, `vite preview`, e2e preview port, and hosted deployment. */
+export const DEFAULT_ALLOWED_ORIGINS: string[] = [...AGENT_DEFAULT_ALLOWED_ORIGINS];
 
 export interface AgentOptions {
   /** 0 picks a free port. */

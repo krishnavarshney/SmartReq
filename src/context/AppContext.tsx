@@ -4,12 +4,17 @@ import { usePersistentState } from '../hooks/usePersistentState';
 export type Layout = 'vertical' | 'horizontal';
 export type AppMode = 'single' | 'bulk' | 'flow' | 'discovery';
 export type SidebarPanel = 'collections' | 'environment' | 'vault' | 'history';
+export type SettingsSection = 'general' | 'agent' | 'ai' | 'data' | 'shortcuts' | 'about';
 
 interface AppContextType {
   mode: AppMode;
   setMode: (mode: AppMode) => void;
   isSettingsOpen: boolean;
   setIsSettingsOpen: (isOpen: boolean) => void;
+  settingsSection: SettingsSection;
+  setSettingsSection: (section: SettingsSection) => void;
+  /** Open the settings modal, optionally jumping straight to a specific section. */
+  openSettings: (section?: SettingsSection) => void;
   isSidebarOpen: boolean;
   setIsSidebarOpen: (isOpen: boolean | ((prev: boolean) => boolean)) => void;
   sidebarPanel: SidebarPanel;
@@ -49,6 +54,7 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < DESKTOP_BREAKPOINT);
   const [mode, setMode] = usePersistentState<AppMode>('appMode_v1', 'single');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => (isMobile ? false : readDesktopSidebar()));
   const [sidebarPanel, setSidebarPanel] = useState<SidebarPanel>('collections');
   const [sidebarWidth, setSidebarWidth] = usePersistentState('sidebarWidth_v2', 300);
@@ -84,6 +90,11 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, [isSidebarOpen, isMobile]);
 
+  const openSettings = (section?: SettingsSection) => {
+    if (section) setSettingsSection(section);
+    setIsSettingsOpen(true);
+  };
+
   const revealSidebarPanel = (panel: SidebarPanel) => {
     setSidebarPanel(panel);
     setIsSidebarOpen(true);
@@ -96,6 +107,9 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setMode,
         isSettingsOpen,
         setIsSettingsOpen,
+        settingsSection,
+        setSettingsSection,
+        openSettings,
         isSidebarOpen,
         setIsSidebarOpen,
         sidebarPanel,
