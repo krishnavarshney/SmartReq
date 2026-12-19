@@ -23,8 +23,9 @@ if (!rootElement) {
 }
 
 const root = ReactDOM.createRoot(rootElement);
-// Load saved data from IndexedDB (migrating older localStorage data) before the first render.
-void initStorage()
+// Load critical startup data (workspace, open tabs, vault metadata) concurrently before first render.
+// History logs and bulk datasets hydrate lazily on demand or after first paint.
+void initStorage(undefined, undefined, { deferNonCritical: true })
   .then(() => loadVault())
   .finally(() =>
 root.render(

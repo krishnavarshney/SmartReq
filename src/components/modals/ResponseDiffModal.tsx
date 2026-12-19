@@ -17,6 +17,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, CheckCircle2, History } fro
 import { formatBytes, formatDuration } from '../../utils/formatters';
 import { getStatusTone } from '../../utils/http-ui';
 import { statusLabel } from '../response/utils';
+import { useHydratedResponse } from '../../hooks/useHydratedResponse';
 
 interface ResponseDiffModalProps {
     currentResponse: ApiResponse;
@@ -214,7 +215,13 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
     const candidates = useMemo(
         () =>
             history
-                .filter((h) => h?.response && h.response !== currentResponse && (currentLogId === undefined || h.id !== currentLogId || currentLogId === 0))
+                .filter(
+                    (h) =>
+                        h?.response &&
+                        h.response !== currentResponse &&
+                        !(currentResponse.responseId && h.response.responseId === currentResponse.responseId) &&
+                        (currentLogId === undefined || h.id !== currentLogId || currentLogId === 0)
+                )
                 .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)),
         [history, currentResponse, currentLogId]
     );
@@ -227,7 +234,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
     const scrollRef = useRef<HTMLDivElement>(null);
 
     const selectedLog = candidates.find((log) => String(log.id) === selectedLogId);
-    const previous = selectedLog?.response;
+    const previous = useHydratedResponse(selectedLog?.response);
 
     const prepared = useMemo(() => {
         if (!previous) return null;

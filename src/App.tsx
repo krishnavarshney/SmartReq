@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { clearAll as clearAllStorage } from './storage/db';
-import { HISTORY_LIMIT } from './context/LogContext';
+import { clearAll as clearAllStorage, hydrateLog, hydrateResponse, registerResponseBody } from './storage/db';
+import { nextLogId } from './context/LogContext';
 import { PwaUpdater } from './components/PwaUpdater';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { v4 as uuidv4 } from 'uuid';
@@ -90,8 +90,8 @@ const AppContent: React.FC = () => {
     useWorkspace();
   const { tabs, setTabs, openTab, updateTab, activeTab, activeRequest, saveRequestState, setSaveRequestState, setActiveTabId, isBodyInvalid } =
     useTabs();
-  const { setLogs } = useLog();
-  const { bulkData, setBulkData, bulkResults, setBulkResults, bulkRunState, setBulkRunState, bulkSettings, setBulkSettings, bulkRequest, setBulkRequest } =
+  const { addLog } = useLog();
+  const { bulkData, setBulkData, bulkResults, setBulkResults, bulkRunState, setBulkRunState, bulkSettings, setBulkSettings, bulkRequest, setBulkRequest, ensureBulkLoaded } =
     useBulk();
   const { addToast } = useToast();
 
@@ -99,6 +99,10 @@ const AppContent: React.FC = () => {
 
   // Closing a tab closes its WebSocket / SSE connection.
   useEffect(() => pruneRealtime(new Set(tabs.map((t) => t.id))), [tabs]);
+  // Ensure bulk dataset and request template are hydrated as soon as Bulk mode is opened.
+  useEffect(() => {
+    if (mode === 'bulk') ensureBulkLoaded();
+  }, [mode, ensureBulkLoaded]);
   const [isTestSending, setIsTestSending] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isGeneratingTests, setIsGeneratingTests] = useState(false);
@@ -243,9 +247,10 @@ const AppContent: React.FC = () => {
     const controller = new AbortController();
     sendControllerRef.current = controller;
     try {
-      const { request, response } = await executeRequest(activeRequest, {}, controller.signal, originalRequestId);
+      const { request, response: rawResponse } = await executeRequest(activeRequest, {}, controller.signal, originalRequestId);
+      const response = registerResponseBody(rawResponse);
       const newLog: SingleRequestLog = {
-        id: Date.now(),
+        id: nextLogId(),
         mode: 'single',
         requestId: originalRequestId,
         originalRequest: activeRequest,
@@ -253,7 +258,7 @@ const AppContent: React.FC = () => {
         response,
         timestamp: new Date().toISOString(),
       };
-      setLogs((prev) => [newLog, ...prev.slice(0, HISTORY_LIMIT - 1)]);
+      addLog(newLog);
       if (originalRequestId) {
         updateNode(originalRequestId, (node) =>
           node.type === 'request' ? { ...node, responses: [newLog, ...(node.responses || []).slice(0, 19)] } : node
@@ -276,7 +281,7 @@ const AppContent: React.FC = () => {
       if (sendControllerRef.current === controller) sendControllerRef.current = null;
       setIsLoading(false);
     }
-  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast, scoped, confirmProtectedSend]);
+  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, addLog, updateNode, updateTab, addToast, scoped, confirmProtectedSend]);
 
   const bulkRunner = useBulkRunner(executeRequest);
   const { start: startBulk } = bulkRunner;
@@ -374,25 +379,29 @@ const AppContent: React.FC = () => {
     (log: LogEntry) => {
       if (log.mode === 'single') {
         const { originalRequest, response, requestId } = log;
-        const newTab = {
-          id: uuidv4(),
-          name: originalRequest.url.split('?')[0].split('/').filter(Boolean).pop() || 'Request from history',
-          request: structuredClone(originalRequest),
-          isDirty: false,
-          originalRequestId: requestId,
-          latestResponse: response,
-        };
-        setTabs((prev) => [...prev, newTab]);
-        setActiveTabId(newTab.id);
-        setMode('single');
+        void hydrateResponse(response).then((hydratedResponse) => {
+          const newTab = {
+            id: uuidv4(),
+            name: originalRequest.url.split('?')[0].split('/').filter(Boolean).pop() || 'Request from history',
+            request: structuredClone(originalRequest),
+            isDirty: false,
+            originalRequestId: requestId,
+            latestResponse: hydratedResponse,
+          };
+          setTabs((prev) => [...prev, newTab]);
+          setActiveTabId(newTab.id);
+          setMode('single');
+        });
       } else {
         bulkRunner.stop();
-        setBulkRequest(log.requestTemplate);
-        setBulkData(log.data);
-        setBulkSettings(log.settings);
-        bulkRunner.restore(log.results);
-        setBulkRunState('finished');
-        setMode('bulk');
+        void hydrateLog(log).then((hydratedLog) => {
+          setBulkRequest(hydratedLog.requestTemplate);
+          setBulkData(hydratedLog.data);
+          setBulkSettings(hydratedLog.settings);
+          bulkRunner.restore(hydratedLog.results);
+          setBulkRunState('finished');
+          setMode('bulk');
+        });
       }
       if (isMobile) setIsSidebarOpen(false);
     },
@@ -419,7 +428,7 @@ const AppContent: React.FC = () => {
     }
     setIsGeneratingTests(true);
     const tabId = activeTab.id;
-    const response = activeTab.latestResponse;
+    const response = await hydrateResponse(activeTab.latestResponse);
     const bodyString = typeof response.body === 'string' ? response.body : JSON.stringify(response.body, null, 2);
     const prompt = `You are an expert JavaScript developer writing test scripts for an API client. The test environment provides a 'pm' object.
 - 'const response = pm.response.json()' gets the JSON body.

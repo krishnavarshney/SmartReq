@@ -25,6 +25,14 @@ const reportWrite = (key: string, ok: boolean, error?: unknown) => {
 };
 setWriteListener(reportWrite);
 
+/** Stash unreadable persisted data and notify listeners via STORAGE_CORRUPT_EVENT. */
+export const reportCorrupt = (key: string, raw: unknown) => {
+  void stashCorrupt(key, raw).then((stashedAs) => {
+    console.warn(`Saved "${key}" was unreadable and has been reset. The original is kept as "${stashedAs}".`);
+    window.dispatchEvent(new CustomEvent(STORAGE_CORRUPT_EVENT, { detail: { key, stashedAs } }));
+  });
+};
+
 /** Read a stored value, rejecting data that fails its shape check (the bad copy is stashed, not lost). */
 const loadInitial = <T,>(key: string, initialValue: T): { value: T; fromStorage: boolean } => {
   let raw: unknown;
@@ -44,10 +52,7 @@ const loadInitial = <T,>(key: string, initialValue: T): { value: T; fromStorage:
   }
   if (!found) return { value: initialValue, fromStorage: false };
   if (!isValidStored(key, raw)) {
-    void stashCorrupt(key, raw).then((stashedAs) => {
-      console.warn(`Saved "${key}" was unreadable and has been reset. The original is kept as "${stashedAs}".`);
-      window.dispatchEvent(new CustomEvent(STORAGE_CORRUPT_EVENT, { detail: { key, stashedAs } }));
-    });
+    reportCorrupt(key, raw);
     return { value: initialValue, fromStorage: false };
   }
   return { value: raw as T, fromStorage: true };

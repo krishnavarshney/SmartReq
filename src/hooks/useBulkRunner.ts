@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { HISTORY_LIMIT } from '../context/LogContext';
 import { ApiRequest, ApiResponse, BulkResult, BulkRunLog, BulkSettings, FinalApiRequest } from '../types';
 import { useBulk } from '../context/BulkContext';
-import { useLog } from '../context/LogContext';
+import { nextLogId, useLog } from '../context/LogContext';
+import { registerResponseBody } from '../storage/db';
 import { ensureVaultFor } from '../storage/vault';
 
 export type ExecuteFn = (
@@ -49,7 +49,7 @@ const clampConcurrency = (n: number) => Math.max(1, Math.min(50, Math.floor(n) |
  */
 export const useBulkRunner = (execute: ExecuteFn) => {
   const { bulkData, bulkRequest, bulkSettings, setBulkResults, setBulkRunState } = useBulk();
-  const { setLogs } = useLog();
+  const { addLog } = useLog();
 
   const runRef = useRef<RunContext | null>(null);
   const runCounterRef = useRef(0);
@@ -94,18 +94,23 @@ export const useBulkRunner = (execute: ExecuteFn) => {
       const results = resultsRef.current;
       if (!results.some((r) => r.status === 'success' || r.status === 'error')) return;
       run.logged = true;
+      const normalizedResults = results.map((r) =>
+        r.response && r.response.body != null && r.response.body !== ''
+          ? { ...r, response: registerResponseBody(r.response) }
+          : r
+      );
       const log: BulkRunLog = {
-        id: Date.now(),
+        id: nextLogId(),
         mode: 'bulk',
         requestTemplate: run.request,
         data: run.data,
         settings: run.settings,
-        results,
+        results: normalizedResults,
         timestamp: run.startedAt,
       };
-      setLogs((prev) => [log, ...prev.slice(0, HISTORY_LIMIT - 1)]);
+      addLog(log);
     },
-    [setLogs]
+    [addLog]
   );
 
   const finishIfIdle = useCallback(

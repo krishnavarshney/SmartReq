@@ -105,9 +105,12 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const listId = useId();
-  const { urlHistory } = useLog();
+  const { urlHistory, ensureLogsLoaded } = useLog();
 
   const [menu, setMenu] = useState<{ kind: 'variable' | 'history'; query: string; start: number } | null>(null);
+  useEffect(() => {
+    if (menu?.kind === 'history' && showHistory) ensureLogsLoaded();
+  }, [menu?.kind, showHistory, ensureLogsLoaded]);
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState<{ variable: ResolvedVariable; rect: DOMRect } | null>(null);
 
