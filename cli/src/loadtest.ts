@@ -130,6 +130,8 @@ export interface LoadOptions {
   timeoutMs?: number;
   /** Run each request's test script and count failed tests as errors. */
   runTests: boolean;
+  /** Run pre-request and test scripts (default true). Pass false for --no-scripts. */
+  runScripts?: boolean;
   onTick?: (t: LoadStats['timeline'][number], totals: { sent: number; done: number; errors: number; dropped: number }) => void;
   /** For tests: replace the clock. */
   now?: () => number;
@@ -174,12 +176,13 @@ export const runLoad = async (selected: SelectedRequest[], opts: LoadOptions): P
   const fire = (index: number) => {
     const sel = selected[index % selected.length];
     const row = opts.rows?.length ? opts.rows[index % opts.rows.length] : {};
-    const request = opts.runTests ? sel.item.request : { ...sel.item.request, testScript: undefined };
+    const runScripts = opts.runScripts !== false;
+    const request = opts.runTests && runScripts ? sel.item.request : { ...sel.item.request, testScript: undefined };
     inflight++;
     sent++;
     second.sent++;
     const t0 = now();
-    const p = sendOne(request, row, sel.variables ?? opts.variables, opts.timeoutMs)
+    const p = sendOne(request, row, sel.variables ?? opts.variables, opts.timeoutMs, undefined, runScripts)
       .then(({ final, response, tests }) => {
         const verdict = final.preRequestError ? { outcome: 'error', message: 'Pre-request script failed' } : judge(request, response, tests);
         record(Math.round(now() - t0), response, verdict.outcome === 'passed' ? null : (verdict.message ?? 'failed').slice(0, 120));

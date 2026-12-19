@@ -48,6 +48,8 @@ export interface RunOptions {
   bail?: boolean;
   /** Keep full responses on results (JSON reporter). */
   keepResponses?: boolean;
+  /** Run pre-request and test scripts (default true). Pass false for --no-scripts. */
+  runScripts?: boolean;
   /** Contract check for a response; adds a test result when a spec describes the request. */
   contract?: ContractCheck;
   onResult?: (result: CaseResult) => void;
@@ -76,19 +78,20 @@ export const sendOne = async (
   data: Record<string, string>,
   variables: KeyValueItem[],
   timeoutMs?: number,
-  contract?: (method: string, url: string, response: ApiResponse) => TestResult | null
+  contract?: (method: string, url: string, response: ApiResponse) => TestResult | null,
+  runScripts = true
 ): Promise<{ final: FinalApiRequest; response: ApiResponse; tests: TestResult[]; setVariables: Record<string, string> }> => {
-  const final = buildFinalRequest(request, data, variables);
+  const final = await buildFinalRequest(request, data, variables, { runScripts });
   const response = await realApiCall(final, timeoutMs !== undefined ? { timeoutMs } : {});
   let tests: TestResult[] = [];
   const out: { variables?: Record<string, string> } = {};
   // Without a response, tests would only add noise to the real failure.
-  if (request.testScript?.trim() && !final.preRequestError && response.status) {
+  if (runScripts && request.testScript?.trim() && !final.preRequestError && response.status) {
     const scriptEnv: Record<string, string> = {};
     variables.forEach((v) => {
       if (v.enabled !== false && v.key) scriptEnv[v.key] = v.value;
     });
-    tests = runTestScript(request.testScript, response, { ...scriptEnv, ...data }, out);
+    tests = await runTestScript(request.testScript, response, { ...scriptEnv, ...data }, out);
   }
   const contractResult = response.status && contract ? contract(final.method, final.url, response) : null;
   if (contractResult) tests = [...tests, contractResult];
@@ -116,9 +119,10 @@ const toCase = (
   opts: RunOptions,
   row?: Record<string, string>
 ): CaseResult => {
+  const reqForJudge = opts.runScripts === false ? { ...sel.item.request, testScript: undefined } : sel.item.request;
   const verdict = final.preRequestError
     ? { outcome: 'error' as const, message: `Pre-request script failed: ${final.preRequestError}` }
-    : judge(sel.item.request, response, tests);
+    : judge(reqForJudge, response, tests);
   return {
     suite,
     name: sel.path.slice(1).join(' / '),
@@ -192,7 +196,8 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
         data,
         sel.variables ?? opts.variables,
         opts.timeoutMs,
-        opts.contract && ((m, u, r) => opts.contract!(m, u, r, sel.collectionId))
+        opts.contract && ((m, u, r) => opts.contract!(m, u, r, sel.collectionId)),
+        opts.runScripts !== false
       );
       const startVars: Record<string, string> = {};
       (sel.variables ?? opts.variables).forEach((v) => v.enabled !== false && v.key && (startVars[v.key] = v.value));
@@ -249,7 +254,7 @@ export const runFlow = async (
     else {
       const { data, warnings } = buildStepData(request, done, variables);
       const stepVariables = (!node.request && node.requestId && opts.variablesFor?.(node.requestId)) || opts.variables;
-      const { final, response, tests } = await sendOne(request, data, stepVariables, opts.timeoutMs, opts.contract);
+      const { final, response, tests } = await sendOne(request, data, stepVariables, opts.timeoutMs, opts.contract, opts.runScripts !== false);
       const extraction = extractVariables(node.extractions, response);
       variables = { ...variables, ...extraction.values };
       const stepWarnings = [...warnings, ...findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`), ...extraction.warnings];
@@ -261,7 +266,8 @@ export const runFlow = async (
         extracted: extraction.values,
         warnings: stepWarnings,
       });
-      const verdict = final.preRequestError ? { outcome: 'error' as const, message: `Pre-request script failed: ${final.preRequestError}` } : judge(request, response, tests);
+      const reqForJudge = opts.runScripts === false ? { ...request, testScript: undefined } : request;
+      const verdict = final.preRequestError ? { outcome: 'error' as const, message: `Pre-request script failed: ${final.preRequestError}` } : judge(reqForJudge, response, tests);
       result = {
         ...base,
         method: final.method,

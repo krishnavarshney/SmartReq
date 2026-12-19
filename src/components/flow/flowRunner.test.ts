@@ -68,28 +68,28 @@ describe('step references', () => {
     expect(resolveStepRef('steps.2.body.id', previous).ok).toBe(false);
   });
 
-  it('feeds references and flow variables into buildFinalRequest', () => {
+  it('feeds references and flow variables into buildFinalRequest', async () => {
     const req = createDefaultRequest();
     req.url = 'http://x.test/users/{{steps.1.body.id}}/posts/{{postId}}?u={{missing}}';
     const { data, warnings } = buildStepData(req, previous, { postId: '9' });
     expect(warnings).toEqual([]);
-    const final = buildFinalRequest(req, data, []);
+    const final = await buildFinalRequest(req, data, []);
     expect(final.url.split('?')[0]).toBe('http://x.test/users/7/posts/9');
     expect(findUnresolved(final)).toEqual(['missing']);
     req.url = 'http://x.test/a';
     req.headers = [{ id: 1, key: 'X-Trace', value: '{{other}}', enabled: true }];
-    expect(findUnresolved(buildFinalRequest(req, data, []))).toEqual(['other']);
+    expect(findUnresolved(await buildFinalRequest(req, data, []))).toEqual(['other']);
   });
 });
 
 describe('quoted bracket refs', () => {
-  it('collects refs with double-quoted keys unescaped', () => {
+  it('collects refs with double-quoted keys unescaped', async () => {
     const prev: StepRun[] = [{ nodeId: 'a', status: 'passed', extracted: {}, warnings: [], response: response({ 'user id': 5 }) }];
     const req = createDefaultRequest();
     req.url = 'http://x.test/u/{{steps.1.body["user id"]}}';
     const { data, warnings } = buildStepData(req, prev, {});
     expect(warnings).toEqual([]);
-    expect(buildFinalRequest(req, data, []).url).toBe('http://x.test/u/5');
+    expect((await buildFinalRequest(req, data, [])).url).toBe('http://x.test/u/5');
   });
 });
 

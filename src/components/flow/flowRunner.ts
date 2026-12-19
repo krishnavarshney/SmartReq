@@ -227,7 +227,7 @@ export const executeStep = async (
   env: KeyValueItem[],
   signal: AbortSignal
 ): Promise<{ request: FinalApiRequest; response: ApiResponse }> => {
-  const finalRequest = buildFinalRequest(request, data, env);
+  const finalRequest = await buildFinalRequest(request, data, env);
   const headerBytes = byteLength(
     finalRequest.headers
       .filter((h) => h.enabled)
@@ -256,7 +256,7 @@ export const executeStep = async (
     env.forEach((v) => {
       if (v.enabled && v.key) scriptEnv[v.key] = v.value;
     });
-    const testResults = runTestScript(request.testScript, response, { ...scriptEnv, ...data });
+    const testResults = await runTestScript(request.testScript, response, { ...scriptEnv, ...data });
     response = { ...response, testResults };
   }
   return { request: finalRequest, response };

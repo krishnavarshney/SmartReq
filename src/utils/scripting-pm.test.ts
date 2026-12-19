@@ -27,19 +27,19 @@ describe('expect()', () => {
 });
 
 describe('runTestScript', () => {
-  it('fails the enclosing test when a status assertion fails inside pm.test', () => {
-    const results = runTestScript(`pm.test("ok", () => { pm.response.to.have.status(404); });`, res(), {});
+  it('fails the enclosing test when a status assertion fails inside pm.test', async () => {
+    const results = await runTestScript(`pm.test("ok", () => { pm.response.to.have.status(404); });`, res(), {});
     expect(results).toHaveLength(1);
     expect(results[0].passed).toBe(false);
   });
 
-  it('records top-level response assertions as their own results', () => {
-    const results = runTestScript(`pm.response.to.have.status(200); pm.response.to.have.header("Content-Type");`, res(), {});
+  it('records top-level response assertions as their own results', async () => {
+    const results = await runTestScript(`pm.response.to.have.status(200); pm.response.to.have.header("Content-Type");`, res(), {});
     expect(results.map((r) => r.passed)).toEqual([true, true]);
   });
 
-  it('exposes code, responseTime, headers and variables', () => {
-    const results = runTestScript(
+  it('exposes code, responseTime, headers and variables', async () => {
+    const results = await runTestScript(
       `pm.test("t", () => {
         pm.expect(pm.response.code).to.equal(200);
         pm.expect(pm.response.responseTime).to.be.below(500);
@@ -52,16 +52,16 @@ describe('runTestScript', () => {
     expect(results[0]).toEqual({ name: 't', passed: true });
   });
 
-  it('reports script errors', () => {
-    const results = runTestScript(`throw new Error("boom")`, res(), {});
+  it('reports script errors', async () => {
+    const results = await runTestScript(`throw new Error("boom")`, res(), {});
     expect(results[0].passed).toBe(false);
     expect(results[0].error).toBe('boom');
   });
 });
 
 describe('runPreRequestScript', () => {
-  it('sets variables, edits headers, url and method', () => {
-    const out = runPreRequestScript(
+  it('sets variables, edits headers, url and method', async () => {
+    const out = await runPreRequestScript(
       `pm.variables.set("Token", "abc");
        pm.request.headers.upsert({ key: "X-Id", value: "1" });
        pm.request.headers.remove("x-old");
@@ -76,8 +76,8 @@ describe('runPreRequestScript', () => {
     expect(out.method).toBe('POST');
   });
 
-  it('returns the error message when the script throws', () => {
-    const out = runPreRequestScript(`nope()`, { method: 'GET', url: 'u', headers: [], variables: {} });
+  it('returns the error message when the script throws', async () => {
+    const out = await runPreRequestScript(`nope()`, { method: 'GET', url: 'u', headers: [], variables: {} });
     expect(out.error).toMatch(/nope/);
   });
 });

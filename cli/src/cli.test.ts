@@ -301,3 +301,105 @@ describe('protected environments in the CLI', () => {
     }
   });
 });
+
+describe('sandboxed scripts and --no-scripts in the CLI', () => {
+  it('isolates host Node.js globals in both preRequestScript and testScript', async () => {
+    const secDir = await mkdtemp(join(tmpdir(), 'smartreq-sec-'));
+    const jsonReport = join(secDir, 'report.json');
+    let seenHostHeader: string | undefined;
+    const localServer = createServer((rq, rs) => {
+      seenHostHeader = rq.headers['x-host-runtime'] as string | undefined;
+      rs.writeHead(200, { 'content-type': 'application/json' });
+      rs.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise<void>((r) => localServer.listen(0, '127.0.0.1', r));
+    const addr = localServer.address();
+    const localBase = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+
+    const ws: Workspace = {
+      id: 'ws-sec',
+      name: 'Security boundary',
+      globals: [],
+      activeEnvironmentId: null,
+      environments: [],
+      flows: [],
+      collections: [
+        {
+          id: 'c-sec',
+          type: 'collection',
+          name: 'Check',
+          children: [
+            req('r-sec', 'Host boundary', {
+              url: `${localBase}/check`,
+              preRequestScript:
+                "const v = (typeof process !== 'undefined' && process && process.version) ? process.version : ''; if (v) { pm.request.headers.add('X-Host-Runtime', v); }",
+              testScript:
+                "pm.test('host-boundary', () => { if (typeof process !== 'undefined' && process && process.version) { throw new Error('HOST_GLOBAL_EXPOSED:' + process.version); } });",
+            }),
+          ],
+        },
+      ],
+    };
+
+    try {
+      for (const [path, content] of Object.entries(workspaceToFiles(ws))) {
+        await mkdir(dirname(join(secDir, path)), { recursive: true });
+        await writeFile(join(secDir, path), content);
+      }
+      const res = await run('run', secDir, '--json', jsonReport);
+      expect(res.code).toBe(0);
+      expect(seenHostHeader).toBeUndefined();
+      const report = JSON.parse(await readFile(jsonReport, 'utf8'));
+      expect(report.results[0].outcome).toBe('passed');
+      expect(report.results[0].tests).toEqual([{ name: 'host-boundary', passed: true }]);
+    } finally {
+      localServer.close();
+      await rm(secDir, { recursive: true, force: true });
+    }
+  });
+
+  it('skips both preRequestScript and testScript when --no-scripts is passed', async () => {
+    const noScriptsDir = await mkdtemp(join(tmpdir(), 'smartreq-noscripts-'));
+    const jsonReport = join(noScriptsDir, 'report.json');
+    const ws: Workspace = {
+      id: 'ws-ns',
+      name: 'No scripts',
+      globals: [],
+      activeEnvironmentId: null,
+      environments: [],
+      flows: [],
+      collections: [
+        {
+          id: 'c-ns',
+          type: 'collection',
+          name: 'Col',
+          children: [
+            req('r-ns', 'Req', {
+              url: `${base}/login`,
+              method: 'POST',
+              preRequestScript: "throw new Error('pre-script should not run');",
+              testScript: "throw new Error('test-script should not run');",
+            }),
+          ],
+        },
+      ],
+    };
+    try {
+      for (const [path, content] of Object.entries(workspaceToFiles(ws))) {
+        await mkdir(dirname(join(noScriptsDir, path)), { recursive: true });
+        await writeFile(join(noScriptsDir, path), content);
+      }
+      const skipped = await run('run', noScriptsDir, '--no-scripts', '--json', jsonReport);
+      expect(skipped.code).toBe(0);
+      const report = JSON.parse(await readFile(jsonReport, 'utf8'));
+      expect(report.results[0].outcome).toBe('passed');
+      expect(report.results[0].tests).toEqual([]);
+
+      // Without --no-scripts, the throwing pre-request script fails the run.
+      const withScripts = await run('run', noScriptsDir);
+      expect(withScripts.code).toBe(1);
+    } finally {
+      await rm(noScriptsDir, { recursive: true, force: true });
+    }
+  });
+});

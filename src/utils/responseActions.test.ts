@@ -163,13 +163,13 @@ describe('buildAssertion', () => {
     expect(a.code).toBe('pm.test(\'name equals "Leanne Graham"\', () => pm.expect(pm.response.json().name).to.equal("Leanne Graham"));');
   });
 
-  it('never truncates the value in the assertion', () => {
+  it('never truncates the value in the assertion', async () => {
     const long = 'y'.repeat(5000);
     const a = buildAssertion(['text'], long, 'equals');
     expect(a.label.length).toBeLessThan(40);
     expect(a.name.length).toBeLessThan(60);
     expect(a.code).toContain(JSON.stringify(long));
-    expect(runAll({ text: long }, [a.code])).toEqual([{ name: a.name, passed: true }]);
+    expect(await runAll({ text: long }, [a.code])).toEqual([{ name: a.name, passed: true }]);
   });
 
   it('uses deep equality for containers and be.null for null', () => {
@@ -219,7 +219,7 @@ describe('assertionOptions', () => {
     expect(canAssertEquals(undefined)).toBe(false);
   });
 
-  it('generates tests that pass against the response they came from', () => {
+  it('generates tests that pass against the response they came from', async () => {
     const codes: string[] = [];
     const visit = (value: unknown, path: (string | number)[]) => {
       assertionOptions(path, value).forEach((o) => codes.push(o.code));
@@ -229,22 +229,22 @@ describe('assertionOptions', () => {
       }
     };
     visit(BODY, []);
-    const results = runAll(BODY, codes);
+    const results = await runAll(BODY, codes);
     expect(results.length).toBe(codes.length);
     expect(results.filter((r) => !r.passed)).toEqual([]);
   });
 
-  it('generates tests that fail when the value changes', () => {
+  it('generates tests that fail when the value changes', async () => {
     const codes = assertionOptions(['id'], 42).map((o) => o.code);
-    const results = runAll({ id: '42' }, codes);
+    const results = await runAll({ id: '42' }, codes);
     expect(results.map((r) => r.passed)).toEqual([false, true, false]);
-    expect(runAll({}, [buildAssertion(['id'], 42, 'exists').code])[0].passed).toBe(false);
+    expect((await runAll({}, [buildAssertion(['id'], 42, 'exists').code]))[0].passed).toBe(false);
   });
 
-  it('handles a large integer that JSON cannot hold exactly', () => {
+  it('handles a large integer that JSON cannot hold exactly', async () => {
     const value = getAtPath(JSON.parse('{"n": 12345678901234567890}'), ['n']);
     const a = buildAssertion(['n'], value, 'equals');
-    expect(runAll(JSON.parse('{"n": 12345678901234567890}'), [a.code])[0].passed).toBe(true);
+    expect((await runAll(JSON.parse('{"n": 12345678901234567890}'), [a.code]))[0].passed).toBe(true);
   });
 });
 

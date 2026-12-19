@@ -59,6 +59,7 @@ Options
       --contract <spec>     Check responses against an OpenAPI/Swagger file or URL. Collections
                             with a spec attached in the app are checked automatically
       --no-contract         Skip contract checks
+      --no-scripts          Skip all pre-request and test scripts
       --baseline <file>     Compare with an earlier --json report: fail on requests that used to
                             pass, status class changes, newly failing tests and JSON fields
                             that were removed or changed type
@@ -114,6 +115,7 @@ const OPTIONS = {
   json: { type: 'string' },
   contract: { type: 'string' },
   'no-contract': { type: 'boolean' },
+  'no-scripts': { type: 'boolean' },
   baseline: { type: 'string' },
   'fail-if-slower': { type: 'string' },
   notify: { type: 'string' },
@@ -427,7 +429,8 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
         variables,
         rows,
         timeoutMs,
-        runTests: !!o.tests,
+        runTests: !!o.tests && !o['no-scripts'],
+        runScripts: !o['no-scripts'],
         onTick: o.quiet
           ? undefined
           : (t, totals) =>
@@ -468,7 +471,7 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     const slowerPct = o['fail-if-slower'] === undefined ? undefined : Number(String(o['fail-if-slower']).replace(/%$/, ''));
     if (slowerPct !== undefined && !(slowerPct >= 0)) throw new UsageError('--fail-if-slower must be a percentage such as 50.');
     if (slowerPct !== undefined && !baseline) throw new UsageError('--fail-if-slower needs --baseline.');
-    const common = { variables, timeoutMs, delayMs, bail: !!o.bail, keepResponses: !!o.json || !!baseline, onResult: stream, contract };
+    const common = { variables, timeoutMs, delayMs, bail: !!o.bail, keepResponses: !!o.json || !!baseline, runScripts: !o['no-scripts'], onResult: stream, contract };
     if (command === 'flow') {
       const flows = selectFlows(ws, rest);
       const byId = indexRequests(ws);

@@ -99,7 +99,7 @@ export const GraphqlQueryEditor: React.FC<GraphqlQueryEditorProps> = ({ value, o
       body: { ...request.body, type: 'graphql', graphqlQuery: gql.INTROSPECTION_QUERY, graphqlVariables: '' },
       testScript: undefined,
     };
-    const res = await realApiCall(buildFinalRequest(introspection, {}, variables));
+    const res = await realApiCall(await buildFinalRequest(introspection, {}, variables));
     try {
       if (!res.status) throw new Error(typeof res.body === 'object' && res.body && 'message' in res.body ? String(res.body.message) : res.statusText);
       if (res.status >= 400 && !(typeof res.body === 'object' && res.body && '__schema' in ((res.body as { data?: object }).data ?? {})))

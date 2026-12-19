@@ -152,7 +152,7 @@ const AppContent: React.FC = () => {
       sourceRequestId?: string
     ): Promise<{ request: FinalApiRequest; response: ApiResponse }> => {
       const { request: withScope, variables } = scoped(requestToSend, sourceRequestId);
-      const finalRequest = buildFinalRequest(withScope, dataForRow, variables);
+      const finalRequest = await buildFinalRequest(withScope, dataForRow, variables);
       const sent = await sendRequest(finalRequest, { signal });
       let response = sent.response;
       if (sent.fellBack && shouldWarnFallback()) {
@@ -167,7 +167,7 @@ const AppContent: React.FC = () => {
           },
           {} as Record<string, string>
         );
-        const testResults = runTestScript(requestToSend.testScript, response, { ...scriptEnv, ...dataForRow });
+        const testResults = await runTestScript(requestToSend.testScript, response, { ...scriptEnv, ...dataForRow });
         response = { ...response, testResults };
       }
 
@@ -204,7 +204,7 @@ const AppContent: React.FC = () => {
       const env = activeEnvironment;
       if (!env || !needsConfirmation(request.method, env)) return Promise.resolve(true);
       const { request: withScope, variables } = scoped(request, sourceRequestId);
-      const host = redactVault(hostOf(buildFinalRequest(withScope, data, variables).url));
+      const host = redactVault(hostOf(buildFinalRequest(withScope, data, variables, { runScripts: false }).url));
       return askProtected({ kind: 'send', envName: env.name, method: request.method, host, skipKey: tabId ? skipKeyFor(tabId, env.id) : undefined });
     },
     [activeEnvironment, scoped]
@@ -228,7 +228,7 @@ const AppContent: React.FC = () => {
       if (live && live.protocol === protocol && live.status !== 'closed') disconnectRealtime(activeTab.id);
       else {
         const { request, variables } = scoped(activeRequest, activeTab.originalRequestId);
-        connectRealtime(activeTab.id, protocol, buildFinalRequest(request, {}, variables));
+        connectRealtime(activeTab.id, protocol, await buildFinalRequest(request, {}, variables));
       }
       return;
     }

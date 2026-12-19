@@ -302,33 +302,14 @@ export interface BuildOptions {
 const sameParams = (a: { key: string; value: string }[], b: { key: string; value: string }[]) =>
   a.length === b.length && a.every((p, i) => p.key === b[i].key && p.value === b[i].value);
 
-/** Resolve variables, scripts, path variables, query, auth and body into the request that is actually sent. */
-export const buildFinalRequest = (
+const assembleFinalRequest = (
   request: ApiRequest,
-  data: Record<string, string> = {},
-  env: KeyValueItem[] = [],
-  options: BuildOptions = {}
+  vars: Record<string, string>,
+  method: HttpMethod,
+  urlTemplate: string,
+  userHeaders: KeyValueItem[],
+  preRequestError?: string
 ): FinalApiRequest => {
-  let vars = buildVariableMap(env, data);
-  let method: HttpMethod = request.method;
-  let urlTemplate = request.url;
-  let userHeaders = request.headers;
-  let preRequestError: string | undefined;
-
-  if (options.runScripts !== false && request.preRequestScript?.trim()) {
-    const result = runPreRequestScript(request.preRequestScript, {
-      method,
-      url: urlTemplate,
-      headers: userHeaders,
-      body: request.body.type === 'json' ? jsoncToJson(request.body.jsonBody) : request.body.type === 'raw' ? request.body.rawBody : undefined,
-      variables: vars,
-    });
-    vars = result.variables;
-    method = result.method;
-    urlTemplate = result.url;
-    userHeaders = result.headers;
-    preRequestError = result.error;
-  }
   const interp = (s: string | undefined) => interpolateString(s || '', vars);
 
   // Path variables (`/users/:id`) are filled before the URL is interpolated.
@@ -452,3 +433,53 @@ export const buildFinalRequest = (
     ...(preRequestError ? { preRequestError } : {}),
   };
 };
+
+/** Resolve variables, scripts, path variables, query, auth and body into the request that is actually sent. */
+export function buildFinalRequest(
+  request: ApiRequest,
+  data: Record<string, string> | undefined,
+  env: KeyValueItem[] | undefined,
+  options: BuildOptions & { runScripts: false }
+): FinalApiRequest;
+export function buildFinalRequest(
+  request: ApiRequest,
+  data?: Record<string, string>,
+  env?: KeyValueItem[],
+  options?: BuildOptions
+): Promise<FinalApiRequest>;
+export function buildFinalRequest(
+  request: ApiRequest,
+  data: Record<string, string> = {},
+  env: KeyValueItem[] = [],
+  options: BuildOptions = {}
+): FinalApiRequest | Promise<FinalApiRequest> {
+  const initialVars = buildVariableMap(env, data);
+  if (options.runScripts === false) {
+    return assembleFinalRequest(request, initialVars, request.method, request.url, request.headers);
+  }
+
+  return (async () => {
+    let vars = initialVars;
+    let method: HttpMethod = request.method;
+    let urlTemplate = request.url;
+    let userHeaders = request.headers;
+    let preRequestError: string | undefined;
+
+    if (request.preRequestScript?.trim()) {
+      const result = await runPreRequestScript(request.preRequestScript, {
+        method,
+        url: urlTemplate,
+        headers: userHeaders,
+        body: request.body.type === 'json' ? jsoncToJson(request.body.jsonBody) : request.body.type === 'raw' ? request.body.rawBody : undefined,
+        variables: vars,
+      });
+      vars = result.variables;
+      method = result.method;
+      urlTemplate = result.url;
+      userHeaders = result.headers;
+      preRequestError = result.error;
+    }
+
+    return assembleFinalRequest(request, vars, method, urlTemplate, userHeaders, preRequestError);
+  })();
+}

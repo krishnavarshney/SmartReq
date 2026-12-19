@@ -1,5 +1,5 @@
 import { ApiResponse, HttpMethod, KeyValueItem, TestResult } from '../types';
-import { interpolateString } from './interpolation';
+import { DEFAULT_SCRIPT_TIMEOUT_MS, executeInSandbox, type SandboxExecutionOptions } from './scriptSandbox';
 
 /* ------------------------------------------------------------------------- */
 /* Assertions: a small, dependency-free subset of chai's BDD `expect` API.    */
@@ -186,157 +186,101 @@ class Assertion {
 export const expect = (value: unknown) => new Assertion(value);
 
 /* ------------------------------------------------------------------------- */
-/* Shared variable scope                                                     */
+/* Serialization & sanitization helpers                                      */
 /* ------------------------------------------------------------------------- */
 
-/** Case-insensitive variable bag shared by pm.variables / pm.environment / pm.globals. */
-const createVariableScope = (initial: Record<string, string>) => {
-  const store: Record<string, string> = {};
-  Object.entries(initial).forEach(([k, v]) => {
-    store[k.toLowerCase()] = v;
+const normalizeVariables = (env: Record<string, unknown>): Record<string, string> => {
+  const out: Record<string, string> = {};
+  Object.entries(env || {}).forEach(([k, v]) => {
+    out[String(k).toLowerCase()] = typeof v === 'string' ? v : String(v);
   });
-  const scope = {
-    get: (key: string) => store[String(key).toLowerCase()],
-    set: (key: string, value: unknown) => {
-      store[String(key).toLowerCase()] = typeof value === 'string' ? value : JSON.stringify(value);
-    },
-    has: (key: string) => String(key).toLowerCase() in store,
-    unset: (key: string) => {
-      delete store[String(key).toLowerCase()];
-    },
-    toObject: () => ({ ...store }),
-    replaceIn: (template: string) => interpolateString(template, store),
-  };
-  return { scope, store };
+  return out;
 };
+
+const snapshotResponse = (response: ApiResponse) => ({
+  status: response.status,
+  statusText: response.statusText ?? '',
+  headers: { ...(response.headers || {}) },
+  body: response.body,
+  duration: response.duration,
+  ...(response.size ? { size: { ...response.size } } : {}),
+  ...(response.cookies ? { cookies: response.cookies.map((c) => ({ ...c })) } : {}),
+});
+
+const sanitizeVariables = (raw: unknown, fallback: Record<string, string>): Record<string, string> => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...fallback };
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'string') out[k] = v;
+  }
+  return out;
+};
+
+const sanitizeHeaders = (raw: unknown, fallback: KeyValueItem[]): KeyValueItem[] => {
+  if (!Array.isArray(raw)) return fallback.map((h) => ({ ...h }));
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((h, i) => ({
+      id: typeof h.id === 'number' && Number.isFinite(h.id) ? h.id : Date.now() + i,
+      key: String(h.key ?? ''),
+      value: String(h.value ?? ''),
+      enabled: Boolean(h.enabled),
+    }));
+};
+
+const sanitizeTestResults = (raw: unknown): TestResult[] => {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((r) => {
+      const passed = Boolean(r.passed);
+      const result: TestResult = { name: String(r.name ?? 'Test'), passed };
+      if (!passed && r.error !== undefined) result.error = String(r.error);
+      return result;
+    });
+};
+
+export type ScriptExecutionOptions = SandboxExecutionOptions;
 
 /* ------------------------------------------------------------------------- */
 /* Test scripts                                                              */
 /* ------------------------------------------------------------------------- */
 
 /**
- * Run a test script against a response. Pass `out` to receive the variables the script
- * set (`pm.environment.set` etc.), so a collection run can hand them to the next request.
+ * Run a test script against a response in an isolated sandbox. Pass `out` to receive
+ * the variables the script set (`pm.environment.set` etc.), so a collection run can
+ * hand them to the next request.
  */
-export const runTestScript = (
+export const runTestScript = async (
   script: string,
   response: ApiResponse,
   env: Record<string, any>,
-  out?: { variables?: Record<string, string> }
-): TestResult[] => {
-  const results: TestResult[] = [];
-  let testDepth = 0;
-  const { scope, store } = createVariableScope(
-    Object.fromEntries(Object.entries(env).map(([k, v]) => [k, typeof v === 'string' ? v : String(v)]))
-  );
-
-  /** Inside pm.test a failed response assertion throws (failing that test); outside it is recorded on its own. */
-  const record = (name: string, passed: boolean, error: string) => {
-    if (testDepth > 0) {
-      if (!passed) throw new AssertionError(error);
-      return;
-    }
-    results.push({ name, passed, error: passed ? undefined : error });
-  };
-
-  const findHeader = (key: string) => {
-    const match = Object.keys(response.headers || {}).find((h) => h.toLowerCase() === String(key).toLowerCase());
-    return match ? response.headers[match] : undefined;
-  };
-
-  const parseJson = () => {
-    if (typeof response.body !== 'string') return response.body;
-    try {
-      return JSON.parse(response.body);
-    } catch {
-      throw new Error('Response body is not valid JSON');
-    }
-  };
-
-  const responseAssertions = {
-    status: (code: number | string) => {
-      const passed = typeof code === 'number' ? response.status === code : response.statusText.toLowerCase() === String(code).toLowerCase();
-      record(`Status code is ${code}`, passed, `expected status ${code} but got ${response.status} ${response.statusText}`.trim());
-    },
-    header: (key: string, value?: string) => {
-      const actual = findHeader(key);
-      const passed = actual !== undefined && (value === undefined || actual === value);
-      record(
-        value === undefined ? `Header '${key}' is present` : `Header '${key}' is '${value}'`,
-        passed,
-        actual === undefined ? `expected header '${key}' to be present` : `expected header '${key}' to be '${value}' but got '${actual}'`
-      );
-    },
-    jsonBody: (path?: string) => {
-      let body: any;
-      try {
-        body = parseJson();
-      } catch {
-        record('Body is JSON', false, 'expected the response body to be valid JSON');
-        return;
-      }
-      if (!path) {
-        record('Body is JSON', true, '');
-        return;
-      }
-      const value = path.split('.').reduce((acc, part) => (acc == null ? undefined : acc[part]), body);
-      record(`Body has '${path}'`, value !== undefined, `expected the JSON body to have '${path}'`);
-    },
-  };
-
-  const pm = {
-    response: {
-      ...response,
-      code: response.status,
-      responseTime: response.duration,
-      json: parseJson,
-      text: () => (typeof response.body === 'string' ? response.body : JSON.stringify(response.body)),
-      headers: {
-        get: findHeader,
-        has: (key: string) => findHeader(key) !== undefined,
-        toObject: () => ({ ...(response.headers || {}) }),
-      },
-      to: {
-        have: responseAssertions,
-        be: {
-          get ok() {
-            record('Status is 2xx', response.status >= 200 && response.status < 300, `expected a 2xx status but got ${response.status}`);
-            return true;
-          },
-          get success() {
-            record('Status is 2xx', response.status >= 200 && response.status < 300, `expected a 2xx status but got ${response.status}`);
-            return true;
-          },
-        },
-      },
-    },
-    test: (name: string, callback: () => void) => {
-      testDepth++;
-      try {
-        callback();
-        results.push({ name, passed: true });
-      } catch (e) {
-        results.push({ name, passed: false, error: e instanceof Error ? e.message : String(e) });
-      } finally {
-        testDepth--;
-      }
-    },
-    expect,
-    variables: scope,
-    environment: scope,
-    globals: scope,
-  };
-
-  try {
-    // eslint-disable-next-line no-new-func
-    const fn = new Function('pm', 'expect', script);
-    fn(pm, expect);
-  } catch (e) {
-    results.push({ name: 'Script error', passed: false, error: e instanceof Error ? e.message : String(e) });
+  out?: { variables?: Record<string, string> },
+  options: ScriptExecutionOptions = {}
+): Promise<TestResult[]> => {
+  const initialVars = normalizeVariables(env);
+  if (!script?.trim()) {
+    if (out) out.variables = { ...initialVars };
+    return [];
   }
 
-  if (out) out.variables = { ...store };
-  return results;
+  const sandboxed = await executeInSandbox(
+    {
+      kind: 'test',
+      script,
+      response: snapshotResponse(response),
+      env: initialVars,
+    },
+    { timeoutMs: options.timeoutMs ?? DEFAULT_SCRIPT_TIMEOUT_MS }
+  );
+
+  if (!sandboxed.ok) {
+    if (out) out.variables = { ...initialVars };
+    return [{ name: 'Script error', passed: false, error: sandboxed.error }];
+  }
+
+  if (out) out.variables = sanitizeVariables(sandboxed.data.variables, initialVars);
+  return sanitizeTestResults(sandboxed.data.results);
 };
 
 /* ------------------------------------------------------------------------- */
@@ -361,63 +305,53 @@ export interface PreRequestResult {
 }
 
 /**
- * Run a pre-request script synchronously. The script can read and set variables
+ * Run a pre-request script in an isolated sandbox. The script can read and set variables
  * (`pm.variables`, `pm.environment`, `pm.globals`; changes apply to this send only)
  * and edit the outgoing request (`pm.request.url`, `.method`, `.headers`).
  */
-export const runPreRequestScript = (script: string, input: PreRequestInput): PreRequestResult => {
-  const { scope, store } = createVariableScope(input.variables);
-  let headers = input.headers.map((h) => ({ ...h }));
-  let nextId = Date.now();
-  const state = { url: input.url, method: input.method };
+export const runPreRequestScript = async (
+  script: string,
+  input: PreRequestInput,
+  options: ScriptExecutionOptions = {}
+): Promise<PreRequestResult> => {
+  const initialVars = normalizeVariables(input.variables);
+  const initialHeaders = input.headers.map((h) => ({ id: h.id, key: h.key, value: h.value, enabled: h.enabled }));
 
-  const findIndex = (key: string) => headers.findIndex((h) => h.enabled && h.key.toLowerCase() === String(key).toLowerCase());
-
-  const headerApi = {
-    add: (header: { key: string; value: unknown } | string, value?: unknown) => {
-      const h = typeof header === 'string' ? { key: header, value } : header;
-      headers.push({ id: nextId++, key: String(h.key), value: String(h.value ?? ''), enabled: true });
-    },
-    upsert: (header: { key: string; value: unknown }) => {
-      const idx = findIndex(header.key);
-      const item = { id: nextId++, key: String(header.key), value: String(header.value ?? ''), enabled: true };
-      if (idx >= 0) headers[idx] = { ...headers[idx], value: item.value };
-      else headers.push(item);
-    },
-    remove: (key: string) => {
-      headers = headers.filter((h) => h.key.toLowerCase() !== String(key).toLowerCase());
-    },
-    get: (key: string) => {
-      const idx = findIndex(key);
-      return idx >= 0 ? headers[idx].value : undefined;
-    },
-    has: (key: string) => findIndex(key) >= 0,
-    toObject: () => Object.fromEntries(headers.filter((h) => h.enabled && h.key).map((h) => [h.key, h.value])),
-  };
-
-  const pm = {
-    variables: scope,
-    environment: scope,
-    globals: scope,
-    request: {
-      get url() { return state.url; },
-      set url(value: string) { state.url = String(value); },
-      get method() { return state.method; },
-      set method(value: HttpMethod) { state.method = String(value).toUpperCase() as HttpMethod; },
-      headers: headerApi,
-      body: { raw: input.body ?? '' },
-    },
-    expect,
-  };
-
-  let error: string | undefined;
-  try {
-    // eslint-disable-next-line no-new-func
-    const fn = new Function('pm', 'expect', script);
-    fn(pm, expect);
-  } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
+  if (!script?.trim()) {
+    return { method: input.method, url: input.url, headers: initialHeaders, variables: { ...initialVars } };
   }
 
-  return { method: state.method, url: state.url, headers, variables: { ...store }, error };
+  const sandboxed = await executeInSandbox(
+    {
+      kind: 'preRequest',
+      script,
+      input: {
+        method: input.method,
+        url: input.url,
+        headers: initialHeaders,
+        body: input.body ?? '',
+        variables: initialVars,
+      },
+    },
+    { timeoutMs: options.timeoutMs ?? DEFAULT_SCRIPT_TIMEOUT_MS }
+  );
+
+  if (!sandboxed.ok) {
+    return {
+      method: input.method,
+      url: input.url,
+      headers: initialHeaders,
+      variables: { ...initialVars },
+      error: sandboxed.error,
+    };
+  }
+
+  const data = sandboxed.data;
+  return {
+    method: (typeof data.method === 'string' ? data.method : input.method) as HttpMethod,
+    url: typeof data.url === 'string' ? data.url : input.url,
+    headers: sanitizeHeaders(data.headers, initialHeaders),
+    variables: sanitizeVariables(data.variables, initialVars),
+    error: typeof data.error === 'string' ? data.error : undefined,
+  };
 };
