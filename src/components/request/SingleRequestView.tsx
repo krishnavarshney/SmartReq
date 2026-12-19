@@ -29,6 +29,8 @@ const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m
 import { MOD_KEY } from '../Header';
 import { vaultVariables } from '../../storage/vault';
 import { useVault } from '../vault/useVault';
+import { useHydratedResponse } from '../../hooks/useHydratedResponse';
+import { hydrateResponse } from '../../storage/db';
 
 interface SingleRequestViewProps {
   handleNewRequest: () => void;
@@ -78,19 +80,26 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
     return [...layerVariables(globals, scope, activeEnv ? activeEnv.variables : []), ...vaultVariables()];
   }, [globals, environments, activeEnvironmentId, scope, vault]);
 
+  const hydratedLatestResponse = useHydratedResponse(activeTab?.latestResponse);
+
   const activeLogForResponsePanel = useMemo<SingleRequestLog | null>(() => {
-    if (!activeTab?.latestResponse || !activeRequest) return null;
-    const log = logs.find((l) => l.mode === 'single' && l.response === activeTab.latestResponse) as SingleRequestLog | undefined;
-    if (log) return log;
+    if (!hydratedLatestResponse || !activeRequest) return null;
+    const log = logs.find(
+      (l) =>
+        l.mode === 'single' &&
+        (l.response === activeTab?.latestResponse ||
+          (!!hydratedLatestResponse.responseId && l.response.responseId === hydratedLatestResponse.responseId))
+    ) as SingleRequestLog | undefined;
+    if (log) return { ...log, response: hydratedLatestResponse };
     return {
       id: 0,
       mode: 'single',
       request: buildFinalRequest(applyScope(activeRequest, scope), {}, allVariables, { runScripts: false }),
       originalRequest: activeRequest,
-      response: activeTab.latestResponse,
+      response: hydratedLatestResponse,
       timestamp: new Date().toISOString(),
     };
-  }, [activeTab, activeRequest, logs, allVariables]);
+  }, [activeTab?.latestResponse, hydratedLatestResponse, activeRequest, logs, allVariables, scope]);
 
   const responseHistory = useMemo(() => {
     if (!activeTab?.originalRequestId) return activeLogForResponsePanel ? [activeLogForResponsePanel] : [];
@@ -103,22 +112,24 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
   const examples = savedNode?.type === 'request' ? (savedNode.examples ?? []) : [];
 
   const handleSaveExample = useCallback(() => {
-    const response = activeTab?.latestResponse;
+    const rawResponse = hydratedLatestResponse ?? activeTab?.latestResponse;
     const id = activeTab?.originalRequestId;
-    if (!response || !id) return;
-    const headers: Record<string, string> = {};
-    for (const [k, v] of Object.entries(response.headers || {})) {
-      if (/^(content-type|location|cache-control|etag|link|x-total-count|retry-after)$/i.test(k)) headers[k.toLowerCase()] = v;
-    }
-    const body = typeof response.body === 'string' ? response.body : response.body == null ? '' : JSON.stringify(response.body, null, 2);
-    const base = `${response.status} ${response.statusText || ''}`.trim();
-    const taken = new Set(examples.map((e) => e.name));
-    let name = base;
-    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
-    const example = { id: uuidv4(), name, status: response.status, headers, body };
-    updateNode(id, (node) => (node.type === 'request' ? { ...node, examples: [...(node.examples ?? []), example] } : node));
-    addToast(`Saved example “${name}”. smartreq mock serves it for this request.`, 'success');
-  }, [activeTab, examples, updateNode, addToast]);
+    if (!rawResponse || !id) return;
+    void hydrateResponse(rawResponse).then((response) => {
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(response.headers || {})) {
+        if (/^(content-type|location|cache-control|etag|link|x-total-count|retry-after)$/i.test(k)) headers[k.toLowerCase()] = v;
+      }
+      const body = typeof response.body === 'string' ? response.body : response.body == null ? '' : JSON.stringify(response.body, null, 2);
+      const base = `${response.status} ${response.statusText || ''}`.trim();
+      const taken = new Set(examples.map((e) => e.name));
+      let name = base;
+      for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
+      const example = { id: uuidv4(), name, status: response.status, headers, body };
+      updateNode(id, (node) => (node.type === 'request' ? { ...node, examples: [...(node.examples ?? []), example] } : node));
+      addToast(`Saved example “${name}”. smartreq mock serves it for this request.`, 'success');
+    });
+  }, [hydratedLatestResponse, activeTab?.latestResponse, activeTab?.originalRequestId, examples, updateNode, addToast]);
 
   const handleDeleteExample = useCallback(
     (exampleId: string) => {
