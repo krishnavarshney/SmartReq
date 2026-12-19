@@ -6,7 +6,16 @@ import { createDefaultRequest } from './collection';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-export type ImportFormat = 'curl' | 'openapi' | 'postman' | 'insomnia' | 'bruno' | 'har' | 'unknown';
+export type ImportFormat =
+  | 'curl'
+  | 'openapi'
+  | 'postman'
+  | 'postman-environment'
+  | 'postman-globals'
+  | 'insomnia'
+  | 'bruno'
+  | 'har'
+  | 'unknown';
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'head'];
 
@@ -23,6 +32,8 @@ export const detectImportFormat = (text: string): ImportFormat => {
       const obj = JSON.parse(t);
       if (obj?.openapi || obj?.swagger) return 'openapi';
       if (obj?.info && Array.isArray(obj?.item)) return 'postman';
+      if (obj?._postman_variable_scope === 'environment' && (obj.values === undefined || Array.isArray(obj.values))) return 'postman-environment';
+      if (obj?._postman_variable_scope === 'globals' && (obj.values === undefined || Array.isArray(obj.values))) return 'postman-globals';
       if ((obj?._type === 'export' && Array.isArray(obj?.resources)) || String(obj?.type ?? '').startsWith('collection.insomnia.rest/')) return 'insomnia';
       if (obj?.log && Array.isArray(obj.log.entries)) return 'har';
       if (Array.isArray(obj?.items) && typeof obj?.version === 'string' && ('brunoConfig' in obj || 'environments' in obj || 'root' in obj)) return 'bruno';

@@ -29,6 +29,8 @@ describe('detectImportFormat', () => {
     expect(detectImportFormat(JSON.stringify(spec))).toBe('openapi');
     expect(detectImportFormat('openapi: 3.0.0\ninfo:\n  title: x')).toBe('openapi');
     expect(detectImportFormat(JSON.stringify({ info: { name: 'x' }, item: [] }))).toBe('postman');
+    expect(detectImportFormat(JSON.stringify({ name: 'Prod', _postman_variable_scope: 'environment', values: [] }))).toBe('postman-environment');
+    expect(detectImportFormat(JSON.stringify({ name: 'Globals', _postman_variable_scope: 'globals', values: [] }))).toBe('postman-globals');
     expect(detectImportFormat('hello')).toBe('unknown');
   });
 });
