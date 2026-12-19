@@ -88,7 +88,46 @@ export const detectBody = (body: unknown, contentType: string): DetectedBody => 
   return { kind: 'text', text };
 };
 
+export type JsonPath = (string | number)[];
+
+export interface CodeDocument {
+  readonly lineCount: number;
+  readonly kind: 'json' | 'markup' | 'plain' | 'static';
+  getLineText(index: number): string;
+  /** Fast O(1) character-length estimate for wrapped-row height estimation without forcing string allocation. */
+  estimateLineLength(index: number): number;
+  getDepth(index: number): number;
+  getFoldEnd(index: number): number | undefined;
+  getFoldLabel(index: number): string | undefined;
+  getFoldClose(index: number): CodeToken[] | undefined;
+  getTokens(index: number): CodeToken[];
+  getPath(index: number): JsonPath | undefined;
+}
+
+export interface BuildDocumentOptions {
+  /** Maximum number of tokenized lines retained in the per-document cache. */
+  tokenCacheLimit?: number;
+  /** Optional instrumentation callback invoked whenever a line is freshly tokenized. */
+  onTokenize?: (index: number) => void;
+}
+
+const DEFAULT_TOKEN_CACHE_LIMIT = 512;
+
 const P = (text: string): CodeToken => ({ text, cls: 'token punctuation' });
+
+const TOKEN_COLON = P(': ');
+const TOKEN_COMMA = P(',');
+const TOKEN_OBJ_OPEN = P('{');
+const TOKEN_OBJ_CLOSE = P('}');
+const TOKEN_ARR_OPEN = P('[');
+const TOKEN_ARR_CLOSE = P(']');
+const TOKEN_OBJ_EMPTY = P('{}');
+const TOKEN_ARR_EMPTY = P('[]');
+
+const FOLD_CLOSE_OBJ: CodeToken[] = [TOKEN_OBJ_CLOSE];
+const FOLD_CLOSE_OBJ_COMMA: CodeToken[] = [TOKEN_OBJ_CLOSE, TOKEN_COMMA];
+const FOLD_CLOSE_ARR: CodeToken[] = [TOKEN_ARR_CLOSE];
+const FOLD_CLOSE_ARR_COMMA: CodeToken[] = [TOKEN_ARR_CLOSE, TOKEN_COMMA];
 
 const primitiveToken = (v: unknown): CodeToken => {
   if (v === null) return { text: 'null', cls: 'token null' };
@@ -105,6 +144,367 @@ const primitiveToken = (v: unknown): CodeToken => {
 };
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+
+const setBoundedCache = (cache: Map<number, CodeToken[]>, key: number, value: CodeToken[], limit: number) => {
+  if (limit <= 0) return;
+  if (cache.has(key)) cache.delete(key);
+  cache.set(key, value);
+  while (cache.size > limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+};
+
+const RE_JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+
+const findJsonStringEnd = (line: string, start: number): number => {
+  for (let i = start + 1; i < line.length; i++) {
+    const ch = line.charCodeAt(i);
+    if (ch === 92) {
+      i++;
+    } else if (ch === 34) {
+      return i;
+    }
+  }
+  return line.length - 1;
+};
+
+/** Lazily tokenize a single pretty-printed JSON line (without leading indentation). */
+export const tokenizeJsonLine = (line: string): CodeToken[] => {
+  if (!line) return [];
+  const tokens: CodeToken[] = [];
+  let pos = 0;
+
+  if (line.charCodeAt(0) === 34) {
+    const end = findJsonStringEnd(line, 0);
+    if (line.charCodeAt(end + 1) === 58 && line.charCodeAt(end + 2) === 32) {
+      tokens.push({ text: line.slice(0, end + 1), cls: 'token key' }, TOKEN_COLON);
+      pos = end + 3;
+    } else {
+      tokens.push({ text: line.slice(0, end + 1), cls: 'token string' });
+      if (line.charCodeAt(end + 1) === 44) tokens.push(TOKEN_COMMA);
+      return tokens;
+    }
+  }
+
+  if (line.charCodeAt(pos) === 34) {
+    const end = findJsonStringEnd(line, pos);
+    tokens.push({ text: line.slice(pos, end + 1), cls: 'token string' });
+    if (line.charCodeAt(end + 1) === 44) tokens.push(TOKEN_COMMA);
+    return tokens;
+  }
+
+  const hasComma = line.charCodeAt(line.length - 1) === 44;
+  const val = hasComma ? line.slice(pos, line.length - 1) : pos === 0 ? line : line.slice(pos);
+
+  if (val === '{') tokens.push(TOKEN_OBJ_OPEN);
+  else if (val === '[') tokens.push(TOKEN_ARR_OPEN);
+  else if (val === '}') tokens.push(TOKEN_OBJ_CLOSE);
+  else if (val === ']') tokens.push(TOKEN_ARR_CLOSE);
+  else if (val === '{}') tokens.push(TOKEN_OBJ_EMPTY);
+  else if (val === '[]') tokens.push(TOKEN_ARR_EMPTY);
+  else if (val === 'true' || val === 'false') tokens.push({ text: val, cls: 'token boolean' });
+  else if (val === 'null') tokens.push({ text: 'null', cls: 'token null' });
+  else if (val === 'NaN' || val === 'Infinity' || val === '-Infinity' || RE_JSON_NUMBER.test(val)) {
+    tokens.push({ text: val, cls: 'token number' });
+  } else {
+    tokens.push({ text: val, cls: 'token null' });
+  }
+
+  if (hasComma) tokens.push(TOKEN_COMMA);
+  return tokens;
+};
+
+const RE_NEEDS_ESCAPE = /["\\\x00-\x1f]/;
+const quoteJsonString = (s: string): string => (RE_NEEDS_ESCAPE.test(s) ? JSON.stringify(s) : `"${s}"`);
+
+const formatPrimitive = (v: unknown): string => {
+  if (v === null) return 'null';
+  if (typeof v === 'string') return quoteJsonString(v);
+  return String(v);
+};
+
+// Bit flags packed into `meta[i] = (depth << 5) | flags`:
+const FLAG_COMMA = 1;
+const FLAG_CLOSE = 2;
+const FLAG_HAS_KEY = 4;
+const FLAG_IS_ARR = 8;
+const FLAG_IS_EMPTY = 16;
+
+/**
+ * Build a lightweight indexed JSON document without eagerly allocating
+ * CodeToken arrays, raw line strings, fold labels, or cloned JsonPath arrays.
+ */
+export const buildJsonDocument = (value: unknown, options: BuildDocumentOptions = {}): CodeDocument => {
+  let cap = 256;
+  let len = 0;
+  let meta = new Int32Array(cap);
+  let parentLines = new Int32Array(cap);
+  let foldEnds = new Int32Array(cap);
+  const pathKeys: (string | number | undefined)[] = [];
+
+  const grow = () => {
+    const nextCap = cap * 2;
+    const nextMeta = new Int32Array(nextCap);
+    nextMeta.set(meta);
+    meta = nextMeta;
+    const nextParent = new Int32Array(nextCap);
+    nextParent.set(parentLines);
+    parentLines = nextParent;
+    const nextFold = new Int32Array(nextCap);
+    nextFold.set(foldEnds);
+    foldEnds = nextFold;
+    cap = nextCap;
+  };
+
+  const walk = (v: unknown, depth: number, parentLine: number, key: string | number | undefined, hasKey: boolean): number => {
+    if (len >= cap) grow();
+    const base = (depth << 5) | (hasKey ? FLAG_HAS_KEY : 0);
+    if (v !== null && typeof v === 'object') {
+      if (Array.isArray(v)) {
+        const alen = v.length;
+        const openIdx = len++;
+        parentLines[openIdx] = parentLine;
+        foldEnds[openIdx] = -1;
+        pathKeys.push(key);
+        if (alen === 0) {
+          meta[openIdx] = base | FLAG_IS_ARR | FLAG_IS_EMPTY;
+          return openIdx;
+        }
+        meta[openIdx] = base | FLAG_IS_ARR;
+        const cd = depth + 1;
+        const cdShift = cd << 5;
+        const last = alen - 1;
+        for (let i = 0; i < alen; i++) {
+          const item = v[i];
+          if (item !== null && typeof item === 'object') {
+            const endIdx = walk(item, cd, openIdx, i, false);
+            if (i < last) meta[endIdx] |= FLAG_COMMA;
+          } else {
+            if (len >= cap) grow();
+            const idx = len++;
+            meta[idx] = cdShift | (i < last ? FLAG_COMMA : 0);
+            parentLines[idx] = openIdx;
+            foldEnds[idx] = -1;
+            pathKeys.push(i);
+          }
+        }
+        if (len >= cap) grow();
+        const closeIdx = len++;
+        meta[closeIdx] = (depth << 5) | FLAG_CLOSE | FLAG_IS_ARR;
+        parentLines[closeIdx] = parentLine;
+        foldEnds[closeIdx] = -1;
+        pathKeys.push(key);
+        foldEnds[openIdx] = closeIdx;
+        return closeIdx;
+      } else {
+        const openIdx = len++;
+        meta[openIdx] = base;
+        parentLines[openIdx] = parentLine;
+        foldEnds[openIdx] = -1;
+        pathKeys.push(key);
+        const cd = depth + 1;
+        const cdKeyShift = (cd << 5) | FLAG_HAS_KEY;
+        let prevEnd = -1;
+        const obj = v as Record<string, unknown>;
+        for (const k in obj) {
+          if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
+          if (prevEnd !== -1) meta[prevEnd] |= FLAG_COMMA;
+          const child = obj[k];
+          if (child !== null && typeof child === 'object') {
+            prevEnd = walk(child, cd, openIdx, k, true);
+          } else {
+            if (len >= cap) grow();
+            prevEnd = len++;
+            meta[prevEnd] = cdKeyShift;
+            parentLines[prevEnd] = openIdx;
+            foldEnds[prevEnd] = -1;
+            pathKeys.push(k);
+          }
+        }
+        if (prevEnd === -1) {
+          meta[openIdx] |= FLAG_IS_EMPTY;
+          return openIdx;
+        }
+        if (len >= cap) grow();
+        const closeIdx = len++;
+        meta[closeIdx] = (depth << 5) | FLAG_CLOSE;
+        parentLines[closeIdx] = parentLine;
+        foldEnds[closeIdx] = -1;
+        pathKeys.push(key);
+        foldEnds[openIdx] = closeIdx;
+        return closeIdx;
+      }
+    }
+
+    const idx = len++;
+    meta[idx] = base;
+    parentLines[idx] = parentLine;
+    foldEnds[idx] = -1;
+    pathKeys.push(key);
+    return idx;
+  };
+
+  walk(value, 0, -1, undefined, false);
+
+  const cache = new Map<number, CodeToken[]>();
+  const cacheLimit = options.tokenCacheLimit ?? DEFAULT_TOKEN_CACHE_LIMIT;
+  const onTokenize = options.onTokenize;
+
+  // Lazily populated raw line strings (created on first search / line-text access).
+  let rawLines: (string | undefined)[] | null = null;
+  // Single-slot parent container cache so sequential scans resolve child values in O(1).
+  let cachedParentLine = -2;
+  let cachedParentObj: unknown = undefined;
+
+  const resolveContainer = (containerLine: number): unknown => {
+    if (containerLine < 0) return value;
+    if (containerLine === cachedParentLine) return cachedParentObj;
+    const keys: (string | number)[] = [];
+    let cur = containerLine;
+    while (cur >= 0) {
+      const k = pathKeys[cur];
+      if (k !== undefined) keys.push(k);
+      cur = parentLines[cur];
+    }
+    let obj: any = value;
+    for (let i = keys.length - 1; i >= 0; i--) {
+      if (obj === null || typeof obj !== 'object') return undefined;
+      obj = obj[keys[i]];
+    }
+    cachedParentLine = containerLine;
+    cachedParentObj = obj;
+    return obj;
+  };
+
+  const resolveValue = (index: number): unknown => {
+    const pLine = parentLines[index];
+    if (pLine < 0) return value;
+    const parent = resolveContainer(pLine) as Record<string | number, unknown> | undefined;
+    const k = pathKeys[index];
+    return parent !== undefined && k !== undefined ? parent[k] : undefined;
+  };
+
+  const formatLine = (index: number): string => {
+    const m = meta[index];
+    const hasComma = (m & FLAG_COMMA) !== 0;
+    const tail = hasComma ? ',' : '';
+    if ((m & FLAG_CLOSE) !== 0) {
+      return ((m & FLAG_IS_ARR) !== 0 ? ']' : '}') + tail;
+    }
+    const prefix = (m & FLAG_HAS_KEY) !== 0 ? `${quoteJsonString(String(pathKeys[index]))}: ` : '';
+    if ((m & FLAG_IS_EMPTY) !== 0) {
+      return prefix + ((m & FLAG_IS_ARR) !== 0 ? '[]' : '{}') + tail;
+    }
+    if (foldEnds[index] >= 0) {
+      return prefix + ((m & FLAG_IS_ARR) !== 0 ? '[' : '{');
+    }
+    return prefix + formatPrimitive(resolveValue(index)) + tail;
+  };
+
+  const buildTokensForLine = (index: number): CodeToken[] => {
+    const m = meta[index];
+    const hasComma = (m & FLAG_COMMA) !== 0;
+    if ((m & FLAG_CLOSE) !== 0) {
+      const closeTok = (m & FLAG_IS_ARR) !== 0 ? TOKEN_ARR_CLOSE : TOKEN_OBJ_CLOSE;
+      return hasComma ? [closeTok, TOKEN_COMMA] : [closeTok];
+    }
+    const tokens: CodeToken[] = [];
+    if ((m & FLAG_HAS_KEY) !== 0) {
+      tokens.push({ text: quoteJsonString(String(pathKeys[index])), cls: 'token key' }, TOKEN_COLON);
+    }
+    if ((m & FLAG_IS_EMPTY) !== 0) {
+      tokens.push((m & FLAG_IS_ARR) !== 0 ? TOKEN_ARR_EMPTY : TOKEN_OBJ_EMPTY);
+    } else if (foldEnds[index] >= 0) {
+      tokens.push((m & FLAG_IS_ARR) !== 0 ? TOKEN_ARR_OPEN : TOKEN_OBJ_OPEN);
+    } else {
+      tokens.push(primitiveToken(resolveValue(index)));
+    }
+    if (hasComma) tokens.push(TOKEN_COMMA);
+    return tokens;
+  };
+
+  return {
+    lineCount: len,
+    kind: 'json',
+    getLineText(index: number): string {
+      if (index < 0 || index >= len) return '';
+      if (!rawLines) rawLines = new Array<string | undefined>(len);
+      let s = rawLines[index];
+      if (s === undefined) {
+        s = formatLine(index);
+        rawLines[index] = s;
+      }
+      return s;
+    },
+    estimateLineLength(index: number): number {
+      if (index < 0 || index >= len) return 0;
+      const cached = rawLines?.[index];
+      if (cached !== undefined) return cached.length;
+      const m = meta[index];
+      const commaLen = (m & FLAG_COMMA) !== 0 ? 1 : 0;
+      if ((m & FLAG_CLOSE) !== 0) return 1 + commaLen;
+      const key = pathKeys[index];
+      const keyLen = (m & FLAG_HAS_KEY) !== 0 && typeof key === 'string' ? key.length + 4 : 0;
+      if ((m & FLAG_IS_EMPTY) !== 0) return keyLen + 2 + commaLen;
+      if (foldEnds[index] >= 0) return keyLen + 1;
+      return keyLen + 20 + commaLen;
+    },
+    getDepth(index: number): number {
+      return index >= 0 && index < len ? meta[index] >>> 5 : 0;
+    },
+    getFoldEnd(index: number): number | undefined {
+      if (index < 0 || index >= len) return undefined;
+      const end = foldEnds[index];
+      return end >= 0 ? end : undefined;
+    },
+    getFoldLabel(index: number): string | undefined {
+      if (index < 0 || index >= len || foldEnds[index] < 0) return undefined;
+      const container = resolveContainer(index);
+      const isArr = (meta[index] & FLAG_IS_ARR) !== 0;
+      const count = isArr
+        ? Array.isArray(container)
+          ? container.length
+          : 0
+        : container && typeof container === 'object'
+          ? Object.keys(container).length
+          : 0;
+      return plural(count, isArr ? 'item' : 'key');
+    },
+    getFoldClose(index: number): CodeToken[] | undefined {
+      if (index < 0 || index >= len) return undefined;
+      const end = foldEnds[index];
+      if (end < 0) return undefined;
+      const m = meta[end];
+      const isArr = (m & FLAG_IS_ARR) !== 0;
+      const hasComma = (m & FLAG_COMMA) !== 0;
+      if (isArr) return hasComma ? FOLD_CLOSE_ARR_COMMA : FOLD_CLOSE_ARR;
+      return hasComma ? FOLD_CLOSE_OBJ_COMMA : FOLD_CLOSE_OBJ;
+    },
+    getTokens(index: number): CodeToken[] {
+      const cached = cache.get(index);
+      if (cached) return cached;
+      if (index < 0 || index >= len) return [];
+      onTokenize?.(index);
+      const tokens = buildTokensForLine(index);
+      setBoundedCache(cache, index, tokens, cacheLimit);
+      return tokens;
+    },
+    getPath(index: number): JsonPath | undefined {
+      if (index < 0 || index >= len) return undefined;
+      const path: JsonPath = [];
+      let cur = index;
+      while (cur >= 0) {
+        const k = pathKeys[cur];
+        if (k !== undefined) path.push(k);
+        cur = parentLines[cur];
+      }
+      path.reverse();
+      return path;
+    },
+  };
+};
 
 /** Pretty-print a JSON value into foldable, syntax-tokenized lines. */
 export const buildJsonLines = (value: unknown): CodeLine[] => {
@@ -148,14 +548,90 @@ export const buildJsonLines = (value: unknown): CodeLine[] => {
   return lines;
 };
 
-interface MarkupState {
+export interface MarkupState {
   inTag: boolean;
   inComment: boolean;
 }
 
-/** Minimal HTML/XML highlighter. Carries tag/comment state across lines. */
-const tokenizeMarkupLine = (line: string, state: MarkupState): CodeToken[] => {
+const RE_TAG_OPEN = /<[/!?]?[\w:.-]+/y;
+const RE_WS = /\s+/y;
+const RE_TAG_END = /\/?>|\?>/y;
+const RE_QUOTED = /"[^"]*"?|'[^']*'?/y;
+const RE_ATTR = /[^\s=>/"']+/y;
+
+const encodeMarkupState = (state: MarkupState): number => (state.inTag ? 1 : 0) | (state.inComment ? 2 : 0);
+
+/** Advance markup state across a line without allocating any tokens. */
+const advanceMarkupState = (line: string, state: MarkupState): void => {
+  const len = line.length;
+  let i = 0;
+  while (i < len) {
+    if (state.inComment) {
+      const end = line.indexOf('-->', i);
+      if (end === -1) return;
+      i = end + 3;
+      state.inComment = false;
+      continue;
+    }
+    if (!state.inTag) {
+      const lt = line.indexOf('<', i);
+      if (lt === -1) return;
+      if (line.startsWith('<!--', lt)) {
+        state.inComment = true;
+        i = lt;
+        continue;
+      }
+      RE_TAG_OPEN.lastIndex = lt;
+      const m = RE_TAG_OPEN.exec(line);
+      if (m) {
+        i = RE_TAG_OPEN.lastIndex;
+        state.inTag = true;
+        continue;
+      }
+      i = lt + 1;
+      continue;
+    }
+    // inside a tag
+    const ch = line.charCodeAt(i);
+    if (ch <= 32) {
+      RE_WS.lastIndex = i;
+      if (RE_WS.test(line)) {
+        i = RE_WS.lastIndex;
+        continue;
+      }
+    }
+    if (ch === 62 || ch === 47 || ch === 63) {
+      RE_TAG_END.lastIndex = i;
+      if (RE_TAG_END.test(line)) {
+        i = RE_TAG_END.lastIndex;
+        state.inTag = false;
+        continue;
+      }
+    }
+    if (ch === 34 || ch === 39) {
+      RE_QUOTED.lastIndex = i;
+      if (RE_QUOTED.test(line)) {
+        i = RE_QUOTED.lastIndex;
+        continue;
+      }
+    }
+    if (ch === 61) {
+      i += 1;
+      continue;
+    }
+    RE_ATTR.lastIndex = i;
+    if (RE_ATTR.test(line)) {
+      i = RE_ATTR.lastIndex;
+      continue;
+    }
+    i += 1;
+  }
+};
+
+/** Minimal HTML/XML highlighter. Carries tag/comment state across lines using sticky regexes. */
+export const tokenizeMarkupLine = (line: string, state: MarkupState): CodeToken[] => {
   const out: CodeToken[] = [];
+  const len = line.length;
   let i = 0;
   const push = (text: string, cls?: string) => {
     if (!text) return;
@@ -163,37 +639,38 @@ const tokenizeMarkupLine = (line: string, state: MarkupState): CodeToken[] => {
     if (last && last.cls === cls) last.text += text;
     else out.push({ text, cls });
   };
-  while (i < line.length) {
-    const rest = line.slice(i);
+  while (i < len) {
     if (state.inComment) {
-      const end = rest.indexOf('-->');
-      const chunk = end === -1 ? rest : rest.slice(0, end + 3);
-      push(chunk, 'token comment');
-      i += chunk.length;
+      const end = line.indexOf('-->', i);
+      const next = end === -1 ? len : end + 3;
+      push(line.slice(i, next), 'token comment');
+      i = next;
       if (end !== -1) state.inComment = false;
       continue;
     }
     if (!state.inTag) {
-      const lt = rest.indexOf('<');
+      const lt = line.indexOf('<', i);
       if (lt === -1) {
-        push(rest);
+        push(i === 0 ? line : line.slice(i));
         break;
       }
-      if (lt > 0) {
-        push(rest.slice(0, lt));
-        i += lt;
+      if (lt > i) {
+        push(line.slice(i, lt));
+        i = lt;
         continue;
       }
-      if (rest.startsWith('<!--')) {
+      if (line.startsWith('<!--', i)) {
         state.inComment = true;
         continue;
       }
-      const m = /^<[/!?]?[\w:.-]+/.exec(rest);
-      if (m) {
-        const sigil = /^<[/!?]?/.exec(m[0])![0];
-        push(sigil, 'token punctuation');
-        push(m[0].slice(sigil.length), 'token keyword');
-        i += m[0].length;
+      RE_TAG_OPEN.lastIndex = i;
+      if (RE_TAG_OPEN.test(line)) {
+        const end = RE_TAG_OPEN.lastIndex;
+        const second = line.charCodeAt(i + 1);
+        const sigilLen = second === 47 || second === 33 || second === 63 ? 2 : 1; // '/', '!', '?'
+        push(line.slice(i, i + sigilLen), 'token punctuation');
+        push(line.slice(i + sigilLen, end), 'token keyword');
+        i = end;
         state.inTag = true;
         continue;
       }
@@ -202,40 +679,207 @@ const tokenizeMarkupLine = (line: string, state: MarkupState): CodeToken[] => {
       continue;
     }
     // inside a tag
-    const ws = /^\s+/.exec(rest);
-    if (ws) {
-      push(ws[0]);
-      i += ws[0].length;
-      continue;
+    const ch = line.charCodeAt(i);
+    if (ch <= 32) {
+      RE_WS.lastIndex = i;
+      if (RE_WS.test(line)) {
+        const end = RE_WS.lastIndex;
+        push(end === i + 1 && ch === 32 ? ' ' : line.slice(i, end));
+        i = end;
+        continue;
+      }
     }
-    const end = /^(\/?>|\?>)/.exec(rest);
-    if (end) {
-      push(end[0], 'token punctuation');
-      i += end[0].length;
-      state.inTag = false;
-      continue;
+    if (ch === 62 || ch === 47 || ch === 63) {
+      RE_TAG_END.lastIndex = i;
+      if (RE_TAG_END.test(line)) {
+        const end = RE_TAG_END.lastIndex;
+        push(end === i + 1 ? '>' : line.slice(i, end), 'token punctuation');
+        i = end;
+        state.inTag = false;
+        continue;
+      }
     }
-    const quoted = /^("[^"]*"?|'[^']*'?)/.exec(rest);
-    if (quoted) {
-      push(quoted[0], 'token string');
-      i += quoted[0].length;
-      continue;
+    if (ch === 34 || ch === 39) {
+      RE_QUOTED.lastIndex = i;
+      if (RE_QUOTED.test(line)) {
+        const end = RE_QUOTED.lastIndex;
+        push(line.slice(i, end), 'token string');
+        i = end;
+        continue;
+      }
     }
-    if (rest[0] === '=') {
+    if (ch === 61) {
       push('=', 'token punctuation');
       i += 1;
       continue;
     }
-    const attr = /^[^\s=>/"']+/.exec(rest);
-    if (attr) {
-      push(attr[0], 'token key');
-      i += attr[0].length;
+    RE_ATTR.lastIndex = i;
+    if (RE_ATTR.test(line)) {
+      const end = RE_ATTR.lastIndex;
+      push(line.slice(i, end), 'token key');
+      i = end;
       continue;
     }
-    push(rest[0]);
+    push(line[i]);
     i += 1;
   }
   return out;
+};
+
+/**
+ * Build a lightweight text or markup document that lazily tokenizes visible lines
+ * and tracks per-line markup state on demand.
+ */
+export const buildTextDocument = (
+  text: string,
+  highlight: 'markup' | 'none' = 'none',
+  options: BuildDocumentOptions = {}
+): CodeDocument => {
+  const raw = text.split(/\r?\n/);
+  const cache = new Map<number, CodeToken[]>();
+  const cacheLimit = options.tokenCacheLimit ?? DEFAULT_TOKEN_CACHE_LIMIT;
+  const onTokenize = options.onTokenize;
+
+  if (highlight === 'none') {
+    return {
+      lineCount: raw.length,
+      kind: 'plain',
+      getLineText(index: number): string {
+        return raw[index] ?? '';
+      },
+      estimateLineLength(index: number): number {
+        return raw[index]?.length ?? 0;
+      },
+      getDepth(): number {
+        return 0;
+      },
+      getFoldEnd(): undefined {
+        return undefined;
+      },
+      getFoldLabel(): undefined {
+        return undefined;
+      },
+      getFoldClose(): undefined {
+        return undefined;
+      },
+      getTokens(index: number): CodeToken[] {
+        const cached = cache.get(index);
+        if (cached) return cached;
+        onTokenize?.(index);
+        const line = raw[index] ?? '';
+        const tokens: CodeToken[] = line ? [{ text: line }] : [];
+        setBoundedCache(cache, index, tokens, cacheLimit);
+        return tokens;
+      },
+      getPath(): undefined {
+        return undefined;
+      },
+    };
+  }
+
+  // Compact per-line entry state flags (bit 0 = inTag, bit 1 = inComment), populated lazily up to scannedUntil.
+  const states = new Uint8Array(raw.length);
+  let scannedUntil = raw.length > 0 ? 1 : 0;
+
+  const ensureState = (index: number) => {
+    if (index < scannedUntil) return;
+    const state: MarkupState = {
+      inTag: (states[scannedUntil - 1] & 1) !== 0,
+      inComment: (states[scannedUntil - 1] & 2) !== 0,
+    };
+    for (let k = scannedUntil - 1; k < index; k++) {
+      advanceMarkupState(raw[k], state);
+      states[k + 1] = encodeMarkupState(state);
+    }
+    scannedUntil = index + 1;
+  };
+
+  return {
+    lineCount: raw.length,
+    kind: 'markup',
+    getLineText(index: number): string {
+      return raw[index] ?? '';
+    },
+    estimateLineLength(index: number): number {
+      return raw[index]?.length ?? 0;
+    },
+    getDepth(): number {
+      return 0;
+    },
+    getFoldEnd(): undefined {
+      return undefined;
+    },
+    getFoldLabel(): undefined {
+      return undefined;
+    },
+    getFoldClose(): undefined {
+      return undefined;
+    },
+    getTokens(index: number): CodeToken[] {
+      const cached = cache.get(index);
+      if (cached) return cached;
+      if (index < 0 || index >= raw.length) return [];
+      ensureState(index);
+      const flags = states[index];
+      const state: MarkupState = { inTag: (flags & 1) !== 0, inComment: (flags & 2) !== 0 };
+      onTokenize?.(index);
+      const tokens = tokenizeMarkupLine(raw[index], state);
+      if (index + 1 === scannedUntil && index + 1 < raw.length) {
+        states[index + 1] = encodeMarkupState(state);
+        scannedUntil = index + 2;
+      }
+      setBoundedCache(cache, index, tokens, cacheLimit);
+      return tokens;
+    },
+    getPath(): undefined {
+      return undefined;
+    },
+  };
+};
+
+/** Wrap a pre-built CodeLine[] array in the CodeDocument interface for legacy callers. */
+export const documentFromLines = (lines: CodeLine[]): CodeDocument => {
+  const rawCache = new Array<string | undefined>(lines.length);
+  return {
+    lineCount: lines.length,
+    kind: 'static',
+    getLineText(index: number): string {
+      let s = rawCache[index];
+      if (s === undefined) {
+        const line = lines[index];
+        s = line ? lineText(line) : '';
+        rawCache[index] = s;
+      }
+      return s;
+    },
+    estimateLineLength(index: number): number {
+      const cached = rawCache[index];
+      if (cached !== undefined) return cached.length;
+      const line = lines[index];
+      if (!line) return 0;
+      let n = 0;
+      for (const t of line.tokens) n += t.text.length;
+      return n;
+    },
+    getDepth(index: number): number {
+      return lines[index]?.depth ?? 0;
+    },
+    getFoldEnd(index: number): number | undefined {
+      return lines[index]?.foldEnd;
+    },
+    getFoldLabel(index: number): string | undefined {
+      return lines[index]?.foldLabel;
+    },
+    getFoldClose(index: number): CodeToken[] | undefined {
+      return lines[index]?.foldClose;
+    },
+    getTokens(index: number): CodeToken[] {
+      return lines[index]?.tokens ?? [];
+    },
+    getPath(index: number): JsonPath | undefined {
+      return lines[index]?.path;
+    },
+  };
 };
 
 export const buildTextLines = (text: string, highlight: 'markup' | 'none' = 'none'): CodeLine[] => {

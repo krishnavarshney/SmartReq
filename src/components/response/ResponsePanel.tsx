@@ -39,8 +39,8 @@ import { ResponsePanelSkeleton } from './ResponsePanelSkeleton';
 import { ResponseErrorView } from './ResponseErrorView';
 import {
   BodyKind,
-  buildJsonLines,
-  buildTextLines,
+  buildJsonDocument,
+  buildTextDocument,
   dataUrlToBlob,
   describeContentType,
   detectBody,
@@ -181,11 +181,11 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
 
   const isTextFormat = TEXT_FORMATS.includes(format) && kind !== 'empty' && kind !== 'image';
 
-  const lines = useMemo(() => {
-    if (!isTextFormat) return [];
-    if (format === 'pretty' && kind === 'json') return buildJsonLines(detected.json);
-    if (format === 'source' && (kind === 'html' || kind === 'xml')) return buildTextLines(detected.text, 'markup');
-    return buildTextLines(detected.text);
+  const doc = useMemo(() => {
+    if (!isTextFormat) return buildTextDocument('');
+    if (format === 'pretty' && kind === 'json') return buildJsonDocument(detected.json);
+    if (format === 'source' && (kind === 'html' || kind === 'xml')) return buildTextDocument(detected.text, 'markup');
+    return buildTextDocument(detected.text);
   }, [detected, format, kind, isTextFormat]);
 
   // Right click / long-press / line actions on a JSON value. Copy works everywhere; tests and
@@ -193,10 +193,10 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
   const { menu: valueMenu, prompt: valuePrompt } = useValueActions(detected.json, valueActions ?? {});
   const lineMenu = useCallback(
     (index: number, anchor: MenuAnchor) => {
-      const path = lines[index]?.path;
+      const path = doc.getPath(index);
       return path ? valueMenu(path, anchor) : null;
     },
-    [lines, valueMenu]
+    [doc, valueMenu]
   );
 
   const tableRoot = useMemo(() => {
@@ -660,7 +660,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
     }
     return (
       <CodeView
-        lines={lines}
+        document={doc}
         wrap={wrap}
         foldable={format === 'pretty' && kind === 'json'}
         searchTerm={showFind ? debouncedSearch : ''}
