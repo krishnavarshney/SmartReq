@@ -291,6 +291,53 @@ describe('normalized IndexedDB v2 storage', () => {
     expect(local.getItem('bulkData_v1')).toBeNull();
   });
 
+  it('finishes a v1->v2 migration that never committed, on the next startup', async () => {
+    // A v2 database whose kv still holds v1 blobs: the version bump happened, but the
+    // migration transaction aborted (tab closed, quota, crash). The upgrade event won't fire again.
+    const log1 = makeSingleLog(2001, 'req-9', 256);
+    const v1Tabs = [makeTab('tab-a', log1.response, 'req-9')];
+    await new Promise<void>((resolve, reject) => {
+      const open = idb.open(DB_NAME, DB_VERSION);
+      open.onupgradeneeded = () => {
+        const d = open.result;
+        d.createObjectStore(STORE_KV);
+        d.createObjectStore(STORE_TABS, { keyPath: 'id' });
+        const logs = d.createObjectStore(STORE_LOGS, { keyPath: 'id' });
+        logs.createIndex('timestamp', 'timestamp', { unique: false });
+        logs.createIndex('requestId', 'requestId', { unique: false });
+        d.createObjectStore(STORE_RESPONSES, { keyPath: 'id' });
+      };
+      open.onsuccess = () => {
+        const database = open.result;
+        const tx = database.transaction(STORE_KV, 'readwrite');
+        tx.objectStore(STORE_KV).put(v1Tabs, 'apiTabs_v1');
+        tx.objectStore(STORE_KV).put([log1], 'apiLogs_v5');
+        tx.oncomplete = () => {
+          database.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      open.onerror = () => reject(open.error);
+    });
+
+    await initStorage(idb, local, { deferNonCritical: true });
+    expect(readTabs()?.map((t) => t.id)).toEqual(['tab-a']);
+    const logs = await loadLogs();
+    expect(logs.map((l) => l.id)).toEqual([2001]);
+
+    const rawDb = await openRawDb(idb, DB_VERSION);
+    const kv = rawDb.transaction(STORE_KV, 'readonly').objectStore(STORE_KV);
+    expect(await idbReq(kv.get('apiTabs_v1'))).toBeUndefined();
+    expect(await idbReq(kv.get('apiLogs_v5'))).toBeUndefined();
+    rawDb.close();
+
+    // Idempotent: a second startup changes nothing.
+    await initStorage(idb, local, { deferNonCritical: true });
+    expect(readTabs()?.map((t) => t.id)).toEqual(['tab-a']);
+    expect((await loadLogs()).map((l) => l.id)).toEqual([2001]);
+  });
+
   it('closes cleanly on onversionchange during multi-tab upgrades', async () => {
     await initStorage(idb, local);
     // Open a higher version (v3) while v2 is open — should not hang or hit onblocked.

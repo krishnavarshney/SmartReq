@@ -551,6 +551,24 @@ const migrateLocalKey = async (database: IDBDatabase, local: Storage | undefined
  * `tabs`, and `meta:vault` before first render and defer `logs`, `bulkData_v1`,
  * and `bulkRequest_v1` until accessed or hydrated after first paint.
  */
+/**
+ * v1's monolithic tab/log blobs still in kv mean the v1->v2 migration never committed:
+ * v2 never writes those keys there, and the migration deletes them in the same
+ * transaction that writes the new records. The upgrade event that normally triggers it
+ * fires only once, so without this a failed migration would strand the user's tabs and
+ * history forever. Run it now and start over; once it commits the keys are gone, so this
+ * can't loop. If it throws, initStorage's localStorage fallback applies as before.
+ */
+const finishV1Migration = async (
+  database: IDBDatabase,
+  factory: IDBFactory,
+  local: Storage | undefined,
+  options: InitStorageOptions
+): Promise<void> => {
+  await migrateV1ToV2(database);
+  return initStorage(factory, local, options);
+};
+
 export const initStorage = async (
   factory: IDBFactory | undefined = globalThis.indexedDB,
   local: Storage | undefined = globalThis.localStorage,
@@ -598,11 +616,14 @@ export const initStorage = async (
       const tx = database.transaction([STORE_KV, STORE_TABS], 'readonly');
       const kvStore = tx.objectStore(STORE_KV);
       const tabsStore = tx.objectStore(STORE_TABS);
-      const [wsValue, rawTabs, vaultValue] = await Promise.all([
+      const [wsValue, rawTabs, vaultValue, v1TabsKey, v1LogsKey] = await Promise.all([
         req(kvStore.get('apiWorkspace_v2')),
         req(tabsStore.getAll()) as Promise<StoredTab[]>,
         req(kvStore.get('meta:vault')),
+        req(kvStore.getKey('apiTabs_v1')),
+        req(kvStore.getKey('apiLogs_v5')),
       ]);
+      if (v1TabsKey !== undefined || v1LogsKey !== undefined) return finishV1Migration(database, factory, local, options);
       metaCache.set('vault', vaultValue);
       if (wsValue !== undefined) {
         cache.set('apiWorkspace_v2', wsValue);
@@ -623,14 +644,17 @@ export const initStorage = async (
       const kvStore = tx.objectStore(STORE_KV);
       const tabsStore = tx.objectStore(STORE_TABS);
       const logsStore = tx.objectStore(STORE_LOGS);
-      const [wsValue, rawTabs, rawLogs, bulkDataValue, bulkRequestValue, vaultValue] = await Promise.all([
+      const [wsValue, rawTabs, rawLogs, bulkDataValue, bulkRequestValue, vaultValue, v1TabsKey, v1LogsKey] = await Promise.all([
         req(kvStore.get('apiWorkspace_v2')),
         req(tabsStore.getAll()) as Promise<StoredTab[]>,
         req(logsStore.getAll()) as Promise<LogEntry[]>,
         req(kvStore.get('bulkData_v1')),
         req(kvStore.get('bulkRequest_v1')),
         req(kvStore.get('meta:vault')),
+        req(kvStore.getKey('apiTabs_v1')),
+        req(kvStore.getKey('apiLogs_v5')),
       ]);
+      if (v1TabsKey !== undefined || v1LogsKey !== undefined) return finishV1Migration(database, factory, local, options);
       metaCache.set('vault', vaultValue);
       if (wsValue !== undefined) {
         cache.set('apiWorkspace_v2', wsValue);
