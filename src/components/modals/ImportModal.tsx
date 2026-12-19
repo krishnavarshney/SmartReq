@@ -9,7 +9,7 @@ import { Badge } from '../ui/Badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { UploadCloud, Link, Import, AlertTriangle, X } from '../icons';
 import { detectImportFormat, ImportFormat, openApiToCollection, parseOpenApiSpec } from '../../utils/openapi';
-import { parsePostmanCollection } from '../../utils/postman';
+import { mergeVariables, parsePostmanCollection, parsePostmanEnvironment, parsePostmanGlobals } from '../../utils/postman';
 import yaml from 'js-yaml';
 import type { ImportResult } from '../../utils/importers/common';
 import { getUniqueNodeName } from '../../utils/collection';
@@ -30,6 +30,8 @@ const FORMAT_LABEL: Record<ImportFormat, string> = {
   curl: 'cURL command',
   openapi: 'OpenAPI / Swagger',
   postman: 'Postman collection',
+  'postman-environment': 'Postman environment',
+  'postman-globals': 'Postman globals',
   insomnia: 'Insomnia export',
   bruno: 'Bruno collection',
   har: 'HAR recording',
@@ -77,17 +79,21 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
 
   const close = () => setIsImportModalOpen(false);
 
+  const resetAndClose = () => {
+    setText('');
+    setFile(null);
+    setBruno(null);
+    setUrl('');
+    close();
+  };
+
   const finishCollection = (collection: Collection, extra = '') => {
     onImport(collection);
     const n = countRequests(collection);
     const contract = collection.openapi ? '. Responses will be checked against its spec' : '';
     addToast(`Imported ${n} request${n === 1 ? '' : 's'} into “${collection.name}”${extra || contract}`, 'success');
     if (!isMobile) revealSidebarPanel('collections');
-    setText('');
-    setFile(null);
-    setBruno(null);
-    setUrl('');
-    close();
+    resetAndClose();
   };
 
   /** Insomnia, Bruno and HAR: a collection plus any environments that came with it. */
@@ -138,15 +144,33 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
     close();
   };
 
-  const importPostman = (json: unknown) => {
-    const { collection } = parsePostmanCollection(json);
-    const count = collection.variables?.length ?? 0;
-    finishCollection(collection, count ? `, with ${count} collection variable${count === 1 ? '' : 's'} (see its Settings)` : '');
+  const importPostmanEnvironment = (json: unknown) => {
+    const env = parsePostmanEnvironment(json);
+    const uniqueName = getUniqueNodeName(workspace.environments, env.name);
+    setWorkspace((ws) => {
+      const name = getUniqueNodeName(ws.environments, env.name);
+      return { ...ws, environments: [...ws.environments, { ...env, name }] };
+    });
+    const n = env.variables.length;
+    addToast(`Imported environment “${uniqueName}” with ${n} variable${n === 1 ? '' : 's'}`, 'success');
+    if (!isMobile) revealSidebarPanel('environment');
+    resetAndClose();
+  };
+
+  const importPostmanGlobals = (json: unknown) => {
+    const globals = parsePostmanGlobals(json);
+    setWorkspace((ws) => ({ ...ws, globals: mergeVariables(ws.globals, globals) }));
+    const n = globals.length;
+    addToast(`Merged ${n} global variable${n === 1 ? '' : 's'} into workspace globals`, 'success');
+    if (!isMobile) revealSidebarPanel('environment');
+    resetAndClose();
   };
 
   const importText = async (content: string, format: ImportFormat, sourceName?: string) => {
     if (format === 'curl') return importCurl(content);
-    if (format === 'postman') return importPostman(JSON.parse(content));
+    if (format === 'postman') return finishImport(parsePostmanCollection(JSON.parse(content)));
+    if (format === 'postman-environment') return importPostmanEnvironment(JSON.parse(content));
+    if (format === 'postman-globals') return importPostmanGlobals(JSON.parse(content));
     if (format === 'insomnia') return finishImport((await import('../../utils/importers/insomnia')).parseInsomnia(parseDoc(content)));
     if (format === 'bruno') return finishImport((await import('../../utils/importers/bruno')).parseBrunoExport(JSON.parse(content)));
     if (format === 'har') return finishImport((await import('../../utils/importers/har')).parseHar(JSON.parse(content), sourceName?.replace(/\.har$/i, '') || 'HAR import'));
@@ -154,7 +178,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
       const collection = await parseOpenApiSpec(content);
       return finishCollection(sourceName && collection.openapi ? { ...collection, openapi: { ...collection.openapi, source: sourceName } } : collection);
     }
-    throw new Error('Could not recognize this content. Paste a cURL command, an OpenAPI / Swagger document, a Postman, Insomnia or Bruno collection, or a HAR file.');
+    throw new Error('Could not recognize this content. Paste a cURL command, an OpenAPI / Swagger document, a Postman collection / environment / globals file, an Insomnia or Bruno collection, or a HAR file.');
   };
 
   const importUrl = async (target: string) => {
@@ -171,8 +195,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
       throw e;
     }
     const format = detectImportFormat(body);
-    if (format === 'postman') return importPostman(JSON.parse(body));
-    if (format === 'insomnia' || format === 'bruno' || format === 'har') return importText(body, format, target.split('/').pop());
+    if (format === 'postman' || format === 'postman-environment' || format === 'postman-globals' || format === 'insomnia' || format === 'bruno' || format === 'har') {
+      return importText(body, format, target.split('/').pop());
+    }
     if (format === 'openapi') {
       // Parse from the URL so relative $refs and server URLs resolve.
       return finishCollection(
@@ -182,7 +207,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ onImport }) => {
         })
       );
     }
-    throw new Error('The URL did not return an OpenAPI / Swagger document or a Postman collection.');
+    throw new Error('The URL did not return an OpenAPI / Swagger document or a Postman collection, environment, or globals file.');
   };
 
   const canImport = tab === 'paste' ? !!text.trim() : tab === 'file' ? !!file || !!bruno : !!url.trim();
