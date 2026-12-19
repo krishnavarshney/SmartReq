@@ -4,6 +4,7 @@ import { KeyValueItem } from '../../types';
 import { useLog } from '../../context/LogContext';
 import { DYNAMIC_VARIABLES, resolveVariable, ResolvedVariable, VariableSource } from '../../utils/interpolation';
 import { History } from '../icons';
+import { Listbox, ListboxOption } from './Listbox';
 
 interface VariablePreviewInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'size' | 'onSubmit'> {
   url: string;
@@ -156,6 +157,8 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
 
   const isOpen = !!menu && suggestions.length > 0;
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const popupOpen = isOpen && !!menuPos;
+  const activeOptionId = popupOpen && active >= 0 && active < suggestions.length ? `${listId}-${active}` : undefined;
 
   // The menu is portalled so it is never clipped by scrolling/overflow-hidden parents.
   useLayoutEffect(() => {
@@ -178,11 +181,6 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
   useEffect(() => {
     setActive(menu?.kind === 'variable' ? 0 : -1);
   }, [menu?.kind, menu?.query]);
-
-  useEffect(() => {
-    if (!isOpen || active < 0) return;
-    listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active, isOpen]);
 
   const updateMenu = (text: string, caret: number) => {
     const open = openVariableQuery(text, caret);
@@ -338,36 +336,37 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           autoCapitalize="off"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={isOpen}
-          aria-controls={isOpen ? listId : undefined}
-          aria-activedescendant={isOpen && active >= 0 ? `${listId}-${active}` : undefined}
+          aria-expanded={popupOpen}
+          aria-controls={popupOpen ? listId : undefined}
+          aria-activedescendant={activeOptionId}
           className={`relative block h-full w-full bg-transparent px-2.5 font-mono text-body text-transparent caret-foreground outline-hidden selection:bg-primary/30 selection:text-transparent placeholder:font-sans placeholder:text-muted-foreground/70 ${inputClassName}`}
           {...props}
         />
       </div>
 
-      {isOpen && menuPos && createPortal(
-        <div
-          ref={listRef}
+      {popupOpen && menuPos && createPortal(
+        <Listbox
           id={listId}
-          role="listbox"
-          style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
-          className="fixed z-[70] max-h-72 overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover animate-fade-in"
+          listRef={listRef}
+          focusMode="activedescendant"
+          externalFocus
+          activeValue={active >= 0 && active < suggestions.length ? String(active) : undefined}
+          header={menu?.kind === 'variable' ? 'Variables' : 'Recent URLs'}
+          headerId={`${listId}-heading`}
+          containerStyle={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
+          containerClassName="fixed z-[70] max-h-72 overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover animate-fade-in"
         >
-          <div className="px-2 pb-1 pt-1.5 text-meta font-medium uppercase tracking-wide text-muted-foreground">
-            {menu?.kind === 'variable' ? 'Variables' : 'Recent URLs'}
-          </div>
           {suggestions.map((s, i) => (
-            <div
+            <ListboxOption
               key={s.type === 'variable' ? `v-${s.name}` : `h-${s.url}`}
               id={`${listId}-${i}`}
+              value={String(i)}
               data-index={i}
-              role="option"
-              aria-selected={i === active}
+              selected={i === active}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setActive(i)}
-              onClick={() => apply(s)}
-              className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body ${i === active ? 'bg-accent text-accent-foreground' : ''}`}
+              onSelect={() => apply(s)}
+              className={`px-2 py-1.5 text-body ${i === active ? 'bg-accent text-accent-foreground' : ''}`}
             >
               {s.type === 'variable' ? (
                 <>
@@ -381,9 +380,9 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{s.url}</span>
                 </>
               )}
-            </div>
+            </ListboxOption>
           ))}
-        </div>,
+        </Listbox>,
         document.body
       )}
 

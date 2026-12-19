@@ -114,22 +114,19 @@ export const EnvironmentsPanel: React.FC = () => {
   };
 
   const rowClass = (selected: boolean) =>
-    `group relative flex h-8 cursor-pointer items-center gap-2 rounded-md pl-2 pr-1 text-body outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+    `group relative flex h-8 items-center gap-2 rounded-md pl-2 pr-1 text-body transition-colors ${
       selected ? 'bg-accent text-foreground' : 'text-foreground/90 hover:bg-accent/60'
     }`;
 
-  const onRowKey = (e: React.KeyboardEvent, id: string) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      setSelectedId(id);
-    }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const rows = Array.from(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[data-env-row]') ?? []);
-      const i = rows.indexOf(e.currentTarget as HTMLElement);
-      rows[e.key === 'ArrowDown' ? Math.min(i + 1, rows.length - 1) : Math.max(i - 1, 0)]?.focus();
-    }
+  const onRowKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    const rows = Array.from(e.currentTarget.closest('ul')?.querySelectorAll<HTMLElement>('[data-env-row]') ?? []);
+    if (rows.length === 0) return;
+    const i = rows.indexOf(e.currentTarget);
+    if (e.key === 'Home') rows[0]?.focus();
+    else if (e.key === 'End') rows[rows.length - 1]?.focus();
+    else rows[e.key === 'ArrowDown' ? Math.min(i + 1, rows.length - 1) : Math.max(i - 1, 0)]?.focus();
   };
 
   return (
@@ -144,111 +141,114 @@ export const EnvironmentsPanel: React.FC = () => {
       </div>
 
       {/* Environment list */}
-      <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-border p-1.5" role="listbox" aria-label="Environments">
-        <div
-          data-env-row
-          role="option"
-          aria-selected={selectedId === GLOBALS}
-          tabIndex={0}
-          onClick={() => setSelectedId(GLOBALS)}
-          onKeyDown={(e) => onRowKey(e, GLOBALS)}
-          className={rowClass(selectedId === GLOBALS)}
-        >
-          <Earth className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">Globals</span>
-          <span className="px-1 text-meta tabular-nums text-muted-foreground">{countVars(globals)}</span>
-        </div>
-
-        {environments.length > 0 && <div className="mx-2 my-1 h-px bg-border" />}
-
-        {environments.map((env) => {
-          const isActive = env.id === activeEnvironmentId;
-          return (
-            <div
-              key={env.id}
+      <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-border p-1.5">
+        <ul aria-label="Environments">
+          <li className={rowClass(selectedId === GLOBALS)}>
+            <button
+              type="button"
               data-env-row
-              role="option"
-              aria-selected={selectedId === env.id}
-              tabIndex={0}
-              onClick={() => setSelectedId(env.id)}
-              onDoubleClick={() => setRenamingId(env.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'F2') setRenamingId(env.id);
-                else onRowKey(e, env.id);
-              }}
-              className={rowClass(selectedId === env.id)}
+              aria-current={selectedId === GLOBALS ? 'true' : undefined}
+              onClick={() => setSelectedId(GLOBALS)}
+              onKeyDown={onRowKey}
+              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <Tooltip content={isActive ? 'Active environment' : 'Set as active'} side="right">
-                <button
-                  type="button"
-                  aria-label={isActive ? `${env.name} is active` : `Set ${env.name} as active`}
-                  aria-pressed={isActive}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveEnvironmentId(isActive ? null : env.id);
-                  }}
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full focus-ring"
-                >
-                  <span
-                    className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors ${
-                      isActive ? 'border-success bg-success' : 'border-muted-foreground/50 group-hover:border-muted-foreground'
-                    }`}
+              <Earth className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">Globals</span>
+              <span className="px-1 text-meta tabular-nums text-muted-foreground">{countVars(globals)}</span>
+            </button>
+          </li>
+
+          {environments.map((env, idx) => {
+            const isActive = env.id === activeEnvironmentId;
+            return (
+              <li
+                key={env.id}
+                className={`${rowClass(selectedId === env.id)} ${
+                  idx === 0 ? 'mt-2 before:pointer-events-none before:absolute before:-top-1 before:left-2 before:right-2 before:h-px before:bg-border' : ''
+                }`}
+              >
+                <Tooltip content={isActive ? 'Active environment' : 'Set as active'} side="right">
+                  <button
+                    type="button"
+                    aria-label={isActive ? `${env.name} is active` : `Set ${env.name} as active`}
+                    aria-pressed={isActive}
+                    onClick={() => setActiveEnvironmentId(isActive ? null : env.id)}
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full focus-ring"
                   >
-                    {isActive && <Check className="h-2.5 w-2.5 text-background" strokeWidth={3} />}
-                  </span>
-                </button>
-              </Tooltip>
-              {renamingId === env.id ? (
-                <NameInput
-                  initial={env.name}
-                  onCommit={(name) => {
-                    updateEnv(env.id, { name });
-                    setRenamingId(null);
-                  }}
-                  onCancel={() => setRenamingId(null)}
-                />
-              ) : (
-                <span className="flex min-w-0 flex-1 items-center gap-1.5" title={env.protected ? `${env.name} (protected)` : env.name}>
-                  <span className="truncate">{env.name}</span>
-                  {env.protected && <ShieldAlert aria-label="Protected" className="h-3.5 w-3.5 shrink-0 text-destructive" />}
-                </span>
-              )}
-              {renamingId !== env.id && (
-                <>
-                  <span className="px-1 text-meta tabular-nums text-muted-foreground group-hover:hidden group-has-[[aria-expanded=true]]:hidden">
-                    {countVars(env.variables)}
-                  </span>
-                  <span className="hidden group-hover:flex has-[[aria-expanded=true]]:flex" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        aria-label={`Actions for ${env.name}`}
-                        tabIndex={-1}
-                        className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground focus-ring aria-expanded:bg-background/60"
-                      >
-                        <MoreHorizontal className="h-3.5 w-3.5" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent className="w-48">
-                        <DropdownMenuItem onClick={() => setActiveEnvironmentId(isActive ? null : env.id)}>
-                          <Check /> {isActive ? 'Deactivate' : 'Set as active'}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setRenamingId(env.id)}>
-                          <Pencil /> Rename
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => duplicateEnv(env)}>
-                          <CopyPlus /> Duplicate
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem destructive onClick={() => setPendingDelete(env)}>
-                          <Trash2 /> Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </span>
-                </>
-              )}
-            </div>
-          );
-        })}
+                    <span
+                      className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors ${
+                        isActive ? 'border-success bg-success' : 'border-muted-foreground/50 group-hover:border-muted-foreground'
+                      }`}
+                    >
+                      {isActive && <Check className="h-2.5 w-2.5 text-background" strokeWidth={3} />}
+                    </span>
+                  </button>
+                </Tooltip>
+                {renamingId === env.id ? (
+                  <NameInput
+                    initial={env.name}
+                    onCommit={(name) => {
+                      updateEnv(env.id, { name });
+                      setRenamingId(null);
+                    }}
+                    onCancel={() => setRenamingId(null)}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      data-env-row
+                      aria-current={selectedId === env.id ? 'true' : undefined}
+                      onClick={() => setSelectedId(env.id)}
+                      onDoubleClick={() => setRenamingId(env.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'F2') {
+                          e.preventDefault();
+                          setRenamingId(env.id);
+                        } else {
+                          onRowKey(e);
+                        }
+                      }}
+                      title={env.protected ? `${env.name} (protected)` : env.name}
+                      className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md text-left outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    >
+                      <span className="truncate">{env.name}</span>
+                      {env.protected && <ShieldAlert aria-label="Protected" className="h-3.5 w-3.5 shrink-0 text-destructive" />}
+                    </button>
+                    <span className="px-1 text-meta tabular-nums text-muted-foreground group-hover:hidden group-focus-within:hidden group-has-[[aria-expanded=true]]:hidden">
+                      {countVars(env.variables)}
+                    </span>
+                    <span className="hidden group-hover:flex group-focus-within:flex has-[[aria-expanded=true]]:flex">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          aria-label={`Actions for ${env.name}`}
+                          className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground focus-ring aria-expanded:bg-background/60"
+                        >
+                          <MoreHorizontal className="h-3.5 w-3.5" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="w-48">
+                          <DropdownMenuItem onClick={() => setActiveEnvironmentId(isActive ? null : env.id)}>
+                            <Check /> {isActive ? 'Deactivate' : 'Set as active'}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setRenamingId(env.id)}>
+                            <Pencil /> Rename
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => duplicateEnv(env)}>
+                            <CopyPlus /> Duplicate
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem destructive onClick={() => setPendingDelete(env)}>
+                            <Trash2 /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </span>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
 
         {isCreating && (
           <div className="flex h-8 items-center gap-2 pl-2 pr-1">

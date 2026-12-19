@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { ChevronDown, X } from '../icons';
-import { Checkbox } from './Checkbox';
+import { Listbox, ListboxOption } from './Listbox';
 
 interface MultiSelectProps {
   options: string[];
@@ -13,6 +13,7 @@ interface MultiSelectProps {
 export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onSelectionChange, placeholder = 'Select…', ...rest }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
   const toggleOption = (option: string) =>
@@ -28,7 +29,17 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
   }, [isOpen]);
 
   return (
-    <div className="relative" ref={containerRef} onKeyDown={(e) => e.key === 'Escape' && isOpen && (e.stopPropagation(), setIsOpen(false))}>
+    <div
+      className="relative"
+      ref={containerRef}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && isOpen) {
+          e.stopPropagation();
+          setIsOpen(false);
+          triggerRef.current?.focus();
+        }
+      }}
+    >
       <div className="flex min-h-8 w-full items-center gap-1 rounded-md border border-input bg-background p-1 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {selected.length > 0 ? (
@@ -45,11 +56,18 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
           )}
         </div>
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setIsOpen(!isOpen)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' && !isOpen) {
+              e.preventDefault();
+              setIsOpen(true);
+            }
+          }}
           aria-haspopup="listbox"
           aria-expanded={isOpen}
-          aria-controls={listId}
+          aria-controls={isOpen ? listId : undefined}
           aria-label={rest['aria-label'] ?? 'Choose options'}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent focus-ring"
         >
@@ -58,18 +76,27 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
       </div>
 
       {isOpen && (
-        <div id={listId} role="listbox" aria-multiselectable="true" className="absolute top-full z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-popover animate-fade-in">
-          {options.length > 0 ? (
-            options.map((option) => (
-              <label key={option} role="option" aria-selected={selected.includes(option)} className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-body hover:bg-accent">
-                <Checkbox checked={selected.includes(option)} onCheckedChange={() => toggleOption(option)} />
-                <span className="font-mono text-xs">{option}</span>
-              </label>
-            ))
-          ) : (
-            <div className="p-2 text-center text-xs text-muted-foreground">No options available.</div>
-          )}
-        </div>
+        <Listbox
+          id={listId}
+          multiple
+          focusMode="roving"
+          aria-label={rest['aria-label'] ?? 'Choose options'}
+          isEmpty={options.length === 0}
+          empty={<div className="p-2 text-center text-xs text-muted-foreground">No options available.</div>}
+          containerClassName="absolute top-full z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-popover animate-fade-in"
+        >
+          {options.map((option) => (
+            <ListboxOption
+              key={option}
+              value={option}
+              selected={selected.includes(option)}
+              onSelect={() => toggleOption(option)}
+              className="h-8 px-2 text-body hover:bg-accent"
+            >
+              <span className="font-mono text-xs">{option}</span>
+            </ListboxOption>
+          ))}
+        </Listbox>
       )}
     </div>
   );
