@@ -57,22 +57,24 @@ export const ProtectedEnvDialog: React.FC = () => {
           protected environments are blocked so this does not happen by accident. Switch environments, or run it this once.
         </p>
       ) : p?.kind === 'send' ? (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body">
-          <dt className="text-muted-foreground">Method</dt>
-          <dd className="font-mono font-semibold">{p.method}</dd>
-          <dt className="text-muted-foreground">Host</dt>
-          <dd className="truncate font-mono" title={p.host}>
-            {p.host}
-          </dd>
-          <dt className="text-muted-foreground">Environment</dt>
-          <dd className="truncate">{p.envName}</dd>
+        <>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body">
+            <dt className="text-muted-foreground">Method</dt>
+            <dd className="font-mono font-semibold">{p.method}</dd>
+            <dt className="text-muted-foreground">Host</dt>
+            <dd className="truncate font-mono" title={p.host}>
+              {p.host}
+            </dd>
+            <dt className="text-muted-foreground">Environment</dt>
+            <dd className="truncate">{p.envName}</dd>
+          </dl>
           {p.skipKey && (
-            <label className="col-span-2 mt-3 flex cursor-pointer items-center gap-2 text-muted-foreground select-none">
+            <label className="mt-4 flex cursor-pointer items-center gap-2 text-body text-muted-foreground select-none">
               <Checkbox checked={dontAsk} onCheckedChange={setDontAsk} aria-label="Don't ask again for this tab" />
               Don't ask again for this tab
             </label>
           )}
-        </dl>
+        </>
       ) : null}
     </Modal>
   );

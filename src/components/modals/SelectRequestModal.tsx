@@ -5,6 +5,7 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { EmptyState } from '../ui/EmptyState';
+import { Listbox, ListboxGroup, ListboxOption } from '../ui/Listbox';
 import { RequestItem, RequestNode } from '../../types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { getMethodClass, getMethodShort, requestLabel } from '../../utils/http-ui';
@@ -104,39 +105,33 @@ export const SelectRequestModal: React.FC<SelectRequestModalProps> = ({ onClose,
               aria-label="Search saved requests"
             />
           </div>
-          <div className="min-h-0 flex-1 overflow-auto p-2" role="listbox" aria-multiselectable="true" aria-label="Saved requests">
-            {groups.length === 0 && <EmptyState compact message={`No requests match "${query}".`} />}
+          <Listbox
+            multiple
+            focusMode="roving"
+            aria-label="Saved requests"
+            isEmpty={groups.length === 0}
+            empty={<EmptyState compact message={`No requests match "${query}".`} />}
+            className="min-h-0 flex-1 overflow-auto p-2"
+            containerClassName="flex min-h-0 flex-1 flex-col"
+          >
             {groups.map(([path, items]) => (
-              <div key={path} className="mb-2 last:mb-0">
-                <div className="truncate px-2 pb-1 pt-1.5 text-meta font-medium uppercase tracking-wide text-muted-foreground">{path}</div>
+              <ListboxGroup key={path} label={path} className="mb-2 last:mb-0">
                 {items.map(({ item }) => {
                   const order = picked.indexOf(item.id);
                   const isPicked = order >= 0;
                   return (
-                    <div
+                    <ListboxOption
                       key={item.id}
-                      role="option"
-                      aria-selected={isPicked}
-                      tabIndex={0}
-                      onClick={() => toggle(item.id)}
-                      onDoubleClick={() => confirm([item.id])}
-                      onKeyDown={(e) => {
-                        if (e.key === ' ' || e.key === 'Enter') {
-                          e.preventDefault();
-                          if (e.key === 'Enter' && picked.length === 0) confirm([item.id]);
-                          else toggle(item.id);
-                        }
+                      value={item.id}
+                      selected={isPicked}
+                      indicator={isPicked ? (picked.length > 1 ? order + 1 : <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />) : null}
+                      onSelect={(_, e) => {
+                        if ('key' in e && e.key === 'Enter' && picked.length === 0) confirm([item.id]);
+                        else toggle(item.id);
                       }}
-                      className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 focus-ring ${isPicked ? 'bg-primary/10' : 'hover:bg-accent'}`}
+                      onDoubleClick={() => confirm([item.id])}
+                      className={`h-9 gap-2.5 px-2 ${isPicked ? 'bg-primary/10' : 'hover:bg-accent'}`}
                     >
-                      <span
-                        aria-hidden
-                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-meta font-semibold tabular-nums ${
-                          isPicked ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background'
-                        }`}
-                      >
-                        {isPicked && (picked.length > 1 ? order + 1 : <Check className="h-3 w-3" strokeWidth={3} />)}
-                      </span>
                       <span className={`w-9 shrink-0 font-mono text-meta font-semibold ${getMethodClass(requestLabel(item.request))}`}>
                         {getMethodShort(requestLabel(item.request))}
                       </span>
@@ -144,12 +139,12 @@ export const SelectRequestModal: React.FC<SelectRequestModalProps> = ({ onClose,
                         <span className="block truncate text-body text-foreground">{item.name}</span>
                       </span>
                       <span className="hidden max-w-[45%] truncate font-mono text-xs text-muted-foreground sm:block">{item.request.url}</span>
-                    </div>
+                    </ListboxOption>
                   );
                 })}
-              </div>
+              </ListboxGroup>
             ))}
-          </div>
+          </Listbox>
         </div>
       )}
     </Modal>

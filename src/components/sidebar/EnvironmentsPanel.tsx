@@ -114,6 +114,17 @@ export const EnvironmentsPanel: React.FC = () => {
     }));
   };
 
+  const onRowKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    const rows = Array.from(e.currentTarget.closest('ul')?.querySelectorAll<HTMLElement>('[data-env-row]') ?? []);
+    if (rows.length === 0) return;
+    const i = rows.indexOf(e.currentTarget);
+    if (e.key === 'Home') rows[0]?.focus();
+    else if (e.key === 'End') rows[rows.length - 1]?.focus();
+    else rows[e.key === 'ArrowDown' ? Math.min(i + 1, rows.length - 1) : Math.max(i - 1, 0)]?.focus();
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border pl-3 pr-1.5">
@@ -131,8 +142,10 @@ export const EnvironmentsPanel: React.FC = () => {
           <li>
             <button
               type="button"
+              data-env-row
               aria-current={selectedId === GLOBALS ? 'true' : undefined}
               onClick={() => setSelectedId(GLOBALS)}
+              onKeyDown={onRowKey}
               className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-body transition-colors focus-ring ${
                 selectedId === GLOBALS ? 'bg-accent text-foreground' : 'text-foreground/90 hover:bg-accent/60'
               }`}
@@ -186,6 +199,7 @@ export const EnvironmentsPanel: React.FC = () => {
                   <>
                     <button
                       type="button"
+                      data-env-row
                       aria-current={isSelected ? 'true' : undefined}
                       onClick={() => setSelectedId(env.id)}
                       onDoubleClick={() => setRenamingId(env.id)}
@@ -193,6 +207,8 @@ export const EnvironmentsPanel: React.FC = () => {
                         if (e.key === 'F2') {
                           e.preventDefault();
                           setRenamingId(env.id);
+                        } else {
+                          onRowKey(e);
                         }
                       }}
                       title={env.protected ? `${env.name} (protected)` : env.name}

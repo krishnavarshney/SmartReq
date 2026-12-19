@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
+import { Listbox, ListboxOption } from '../ui/Listbox';
 import { Collection, RequestNode } from '../../types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useTabs } from '../../context/TabsContext';
@@ -116,40 +117,35 @@ export const SaveRequestModal: React.FC<SaveRequestModalProps> = ({ onClose, onS
               {destinations.length > 6 && (
                 <Input size="sm" icon={<Search />} placeholder="Filter folders" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter folders" />
               )}
-              <div
-                role="listbox"
+              <Listbox
+                focusMode="activedescendant"
                 aria-labelledby={`${id}-dest`}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-                  e.preventDefault();
-                  const idx = visible.findIndex((d) => d.id === parentId);
-                  const next = visible[Math.max(0, Math.min(visible.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)))];
-                  if (next) setParentId(next.id);
-                }}
-                className="max-h-56 overflow-auto rounded-md border border-border p-1 focus-ring"
+                activeValue={visible.some((d) => d.id === parentId) ? (parentId ?? undefined) : undefined}
+                onActiveChange={(val) => setParentId(val)}
+                onSelect={(val) => setParentId(val)}
+                isEmpty={visible.length === 0}
+                empty={<p className="px-2 py-3 text-center text-xs text-muted-foreground">No folders match.</p>}
+                className="max-h-56 overflow-auto rounded-md border border-border p-1"
               >
-                {visible.length === 0 && <p className="px-2 py-3 text-center text-xs text-muted-foreground">No folders match.</p>}
                 {visible.map((d) => (
-                  <div
+                  <ListboxOption
                     key={d.id}
-                    role="option"
-                    aria-selected={d.id === parentId}
-                    onClick={() => setParentId(d.id)}
+                    value={d.id}
+                    selected={d.id === parentId}
                     onDoubleClick={() => {
                       setParentId(d.id);
                       if (name.trim()) onSave(name.trim(), d.id);
                     }}
                     style={{ paddingLeft: 8 + (filter ? 0 : d.depth * 16) }}
-                    className={`flex h-8 cursor-pointer items-center gap-2 rounded-md pr-2 text-body ${
+                    className={`h-8 pr-2 text-body ${
                       d.id === parentId ? 'bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                     }`}
                   >
                     {d.isCollection ? <FolderKanban className="h-3.5 w-3.5 shrink-0" /> : <Folder className="h-3.5 w-3.5 shrink-0" />}
                     <span className="truncate">{filter ? d.path : d.name}</span>
-                  </div>
+                  </ListboxOption>
                 ))}
-              </div>
+              </Listbox>
             </>
           )}
         </div>
