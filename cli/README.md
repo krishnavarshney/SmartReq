@@ -1,8 +1,8 @@
 # SmartReq CLI
 
-Run the collections, flows and data-driven tests you build in SmartReq from a terminal or a CI pipeline, with JUnit and JSON reports.
+Run the collections, flows and data-driven tests you build in [SmartReq](https://smart-req.vercel.app) from a terminal or a CI pipeline, with JUnit and JSON reports.
 
-The CLI reads a workspace **folder**: the one you connect in the app with **Collections › Save to a folder (Git)**. It uses the same request engine as the app, so variables, pre-request scripts, auth, bodies and `pm.test` scripts behave the same.
+Try the browser-based client directly at **[https://smart-req.vercel.app](https://smart-req.vercel.app)** — no install or account needed. The CLI reads a workspace **folder**: the one you connect in the app with **Collections › Save to a folder (Git)**. It uses the same request engine as the app, so variables, pre-request scripts, auth, bodies and `pm.test` scripts behave the same.
 
 ## Install
 
@@ -159,11 +159,12 @@ Literal path segments beat parameters (`/users/me` before `/users/{id}`), and ex
 
 ```sh
 smartreq agent                       # http://127.0.0.1:9119
+smartreq agent --allow-origin https://smart-req.vercel.app
 smartreq agent --port 9200 --allow-origin https://smartreq.example.com
 smartreq agent --insecure            # also accept self-signed certificates
 ```
 
-Browsers block APIs that don't send CORS headers, won't let a page set `Cookie`, `Host`, `Origin` or `User-Agent`, hide `Set-Cookie`, can't skip TLS verification and only report detailed timings when the server allows it. The agent is a small local server that sends requests for the app with Node instead, so none of that applies. It prints a pairing token; paste it in the app under **Settings › Agent**, turn on **Send through the SmartReq agent**, and use **Test connection**.
+Browsers block APIs that don't send CORS headers, won't let a page set `Cookie`, `Host`, `Origin` or `User-Agent`, hide `Set-Cookie`, can't skip TLS verification and only report detailed timings when the server allows it. The agent is a small local server that sends requests for the [SmartReq web app](https://smart-req.vercel.app) with Node instead, so none of that applies. It prints a pairing token; paste it in the app under **Settings › Agent**, turn on **Send through the SmartReq agent**, and use **Test connection**.
 
 What comes back: status, every header (each `Set-Cookie` separately, so the Cookies tab works), the body (text, or base64 for binary) and DNS, connect, TLS, time to first byte and download timings, which the Timeline shows. Each request uses a fresh connection, so the connection phases are always measured. Redirects are followed like `fetch` does (303 becomes GET, credentials are dropped across origins) unless the request turns redirects off, in which case you get the real 3xx response.
 
