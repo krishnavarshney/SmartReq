@@ -312,6 +312,34 @@ describe('normalized IndexedDB v2 storage', () => {
     upgraded.close();
   });
 
+  it('does not clobber localStorage when pending writes flush after onversionchange / deleteDatabase', async () => {
+    await initStorage(idb, local, { deferNonCritical: true });
+    // Schedule a debounced write (mirrors first-load WorkspaceContext initialization).
+    write('apiWorkspace_v2', { id: 'empty', name: 'Empty', collections: [], globals: [], environments: [], activeEnvironmentId: null, flows: [] });
+
+    // Delete the database while the debounced write is pending (triggers onversionchange).
+    await new Promise<void>((resolve, reject) => {
+      const del = idb.deleteDatabase(DB_NAME);
+      del.onsuccess = () => resolve();
+      del.onerror = () => reject(del.error);
+    });
+
+    // Seed replacement workspace into localStorage and simulate pagehide flush before reload.
+    const seededWs = makeWorkspace([makeSingleLog(501, 'req-1', 64)]);
+    local.setItem('apiWorkspace_v2', JSON.stringify(seededWs));
+    await flush();
+
+    // Even a subsequent write/flush while db is closed must not overwrite localStorage.
+    write('apiWorkspace_v2', { id: 'stale', name: 'Stale', collections: [], globals: [], environments: [], activeEnvironmentId: null, flows: [] });
+    await flush();
+    expect(JSON.parse(local.getItem('apiWorkspace_v2')!)).toEqual(seededWs);
+
+    // Reloading migrates the seeded workspace from localStorage intact.
+    await initStorage(idb, local, { deferNonCritical: true });
+    const reloaded = read<Workspace>('apiWorkspace_v2');
+    expect(reloaded?.collections[0]?.children[0]?.id).toBe('req-1');
+  });
+
   it('deduplicates response bodies and garbage-collects unreferenced responses only after last reference drops', async () => {
     await initStorage(idb, local, { deferNonCritical: true });
 

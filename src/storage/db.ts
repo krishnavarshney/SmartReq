@@ -112,7 +112,13 @@ const openDb = (factory: IDBFactory): Promise<{ database: IDBDatabase; upgradedF
       const database = open.result;
       database.onversionchange = () => {
         database.close();
-        if (db === database) db = null;
+        if (db === database) {
+          db = null;
+          pending.forEach((t) => clearTimeout(t));
+          pending.clear();
+          pendingTabs.forEach((entry) => clearTimeout(entry.timer));
+          pendingTabs.clear();
+        }
       };
       resolve({ database, upgradedFromV1 });
     };
@@ -708,7 +714,8 @@ export const getTabOrder = (tabId: string): number | undefined => tabOrderMap.ge
 const persistTabRecord = async (tab: Tab, order: number) => {
   pendingTabs.delete(tab.id);
   try {
-    if (backend === 'indexeddb' && db) {
+    if (backend === 'indexeddb') {
+      if (!db) return;
       const extracted: ResponseRecord[] = [];
       const stored = dehydrateTab(tab, order, extracted);
       const stores = extracted.length ? [STORE_TABS, STORE_RESPONSES] : [STORE_TABS];
@@ -758,7 +765,8 @@ export const deleteTab = (tabId: string) => {
   else cache.delete('apiTabs_v1');
 
   const droppedResponseId = removed?.latestResponse?.responseId;
-  if (backend === 'indexeddb' && db) {
+  if (backend === 'indexeddb') {
+    if (!db) return;
     const database = db;
     void track(
       (async () => {
@@ -803,7 +811,8 @@ export const deleteTabs = (tabIds: string[]) => {
   if (tabsCache.length > 0) cache.set('apiTabs_v1', tabsCache);
   else cache.delete('apiTabs_v1');
 
-  if (backend === 'indexeddb' && db) {
+  if (backend === 'indexeddb') {
+    if (!db) return;
     const database = db;
     void track(
       (async () => {
@@ -875,7 +884,7 @@ export const addLogRecord = (log: LogEntry, limit = DEFAULT_HISTORY_LIMIT): Prom
   logsCache = kept;
   cache.set('apiLogs_v5', logsCache);
 
-  if (backend !== 'indexeddb' || !db) {
+  if (backend !== 'indexeddb') {
     try {
       globalThis.localStorage?.setItem('apiLogs_v5', JSON.stringify(logsCache));
       onWriteResult('apiLogs_v5', true);
@@ -884,6 +893,7 @@ export const addLogRecord = (log: LogEntry, limit = DEFAULT_HISTORY_LIMIT): Prom
     }
     return Promise.resolve();
   }
+  if (!db) return Promise.resolve();
 
   const database = db;
   return track(
@@ -952,7 +962,7 @@ export const deleteLogRecord = (logId: number): Promise<void> => {
   if (logsCache.length > 0) cache.set('apiLogs_v5', logsCache);
   else cache.delete('apiLogs_v5');
 
-  if (backend !== 'indexeddb' || !db) {
+  if (backend !== 'indexeddb') {
     try {
       globalThis.localStorage?.setItem('apiLogs_v5', JSON.stringify(logsCache));
       onWriteResult('apiLogs_v5', true);
@@ -961,6 +971,7 @@ export const deleteLogRecord = (logId: number): Promise<void> => {
     }
     return Promise.resolve();
   }
+  if (!db) return Promise.resolve();
 
   const database = db;
   return track(
@@ -991,7 +1002,7 @@ export const clearLogRecords = (): Promise<void> => {
   logsLoaded = true;
   cache.delete('apiLogs_v5');
 
-  if (backend !== 'indexeddb' || !db) {
+  if (backend !== 'indexeddb') {
     try {
       globalThis.localStorage?.setItem('apiLogs_v5', '[]');
       onWriteResult('apiLogs_v5', true);
@@ -1000,6 +1011,7 @@ export const clearLogRecords = (): Promise<void> => {
     }
     return Promise.resolve();
   }
+  if (!db) return Promise.resolve();
 
   const database = db;
   return track(
@@ -1025,7 +1037,8 @@ const persist = async (key: LargeKey) => {
   pending.delete(key);
   const value = cache.get(key);
   try {
-    if (backend === 'indexeddb' && db) {
+    if (backend === 'indexeddb') {
+      if (!db) return;
       if (key === 'apiTabs_v1') {
         const tabs = Array.isArray(value) ? (value as Tab[]) : [];
         const extracted: ResponseRecord[] = [];
@@ -1167,7 +1180,8 @@ export const writeMeta = async (key: string, value: unknown) => {
 export const stashCorrupt = async (key: string, value: unknown) => {
   const name = `corrupt:${key}:${new Date().toISOString()}`;
   try {
-    if (backend === 'indexeddb' && db) {
+    if (backend === 'indexeddb') {
+      if (!db) return name;
       const tx = db.transaction(STORE_KV, 'readwrite');
       await req(tx.objectStore(STORE_KV).put(value, name));
       await txDone(tx);
