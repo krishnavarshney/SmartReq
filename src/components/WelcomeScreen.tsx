@@ -1,22 +1,23 @@
+import { FolderGit2 } from 'lucide-react';
 import { FilePlus, FolderPlus, Import, ChevronRight } from './icons';
 import { Play } from './ui/icons';
 import React from 'react';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from './shadcn/item';
-import { v4 as uuidv4 } from 'uuid';
 import { Logo } from './Logo';
 import { Kbd } from './ui/Tooltip';
 import { MODES, MOD_KEY } from './Header';
 import { useApp } from '../context/AppContext';
-import { useTabs } from '../context/TabsContext';
-import { createDefaultRequest } from '../utils/collection';
+import { useFolderSync } from '../context/FolderSyncContext';
+import { isFolderSyncSupported } from '../storage/folderSync';
 
 interface WelcomeScreenProps {
   onCreateRequest: () => void;
   onCreateCollection: () => void;
   onImport: () => void;
+  onTryExample: () => void;
 }
 
-const EXAMPLE_URL = 'https://jsonplaceholder.typicode.com/users/1';
+export const EXAMPLE_URL = 'https://jsonplaceholder.typicode.com/users/1';
 
 /** One start action, as a shadcn Item rendered as a button. */
 const ActionRow: React.FC<{
@@ -25,10 +26,15 @@ const ActionRow: React.FC<{
   description: string;
   hint?: React.ReactNode;
   primary?: boolean;
+  disabled?: boolean;
   onClick: () => void;
-}> = ({ icon, title, description, hint, primary, onClick }) => (
-  <Item asChild size="sm" className="group w-full gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-accent focus-ring">
-    <button type="button" onClick={onClick}>
+}> = ({ icon, title, description, hint, primary, disabled, onClick }) => (
+  <Item
+    asChild
+    size="sm"
+    className={`group w-full gap-3 rounded-lg px-3 py-2 text-left focus-ring ${disabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-accent'}`}
+  >
+    <button type="button" onClick={onClick} disabled={disabled}>
       <ItemMedia
         variant="icon"
         className={primary ? 'border-primary/30 bg-primary/10 text-primary' : 'bg-muted/60 text-muted-foreground group-hover:text-foreground'}
@@ -41,27 +47,16 @@ const ActionRow: React.FC<{
       </ItemContent>
       <ItemActions>
         {hint && <span className="hidden shrink-0 items-center gap-1 sm:flex">{hint}</span>}
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-muted-foreground" />
+        {!disabled && <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-muted-foreground" />}
       </ItemActions>
     </button>
   </Item>
 );
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, onCreateCollection, onImport }) => {
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, onCreateCollection, onImport, onTryExample }) => {
   const { setMode, setIsCommandPaletteOpen } = useApp();
-  const { setTabs, setActiveTabId } = useTabs();
-
-  const openExample = () => {
-    const tab = {
-      id: uuidv4(),
-      name: 'Example: get a user',
-      request: { ...createDefaultRequest(), method: 'GET' as const, url: EXAMPLE_URL },
-      isDirty: false,
-    };
-    setTabs((prev) => [...prev, tab]);
-    setActiveTabId(tab.id);
-    setMode('single');
-  };
+  const { connect } = useFolderSync();
+  const folderSyncSupported = isFolderSyncSupported();
 
   const shortcuts = [
     { keys: [MOD_KEY, 'K'], label: 'Command palette' },
@@ -72,7 +67,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-[560px] flex-col justify-center px-4 py-8 sm:py-12">
+      <div className="mx-auto flex min-h-full w-full max-w-[560px] flex-col justify-center px-4 py-6 sm:py-8">
         <div className="flex items-center gap-3">
           <Logo className="h-9 w-9" />
           <div className="min-w-0">
@@ -81,12 +76,11 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
           </div>
         </div>
 
-        <section aria-labelledby="welcome-start" className="mt-6 rounded-xl border border-border bg-card p-1.5">
+        <section aria-labelledby="welcome-start" className="mt-5 rounded-xl border border-border bg-card p-1.5">
           <h2 id="welcome-start" className="sr-only">
             Get started
           </h2>
           <ActionRow
-            primary
             icon={<FilePlus />}
             title="New request"
             description="Compose a request and send it"
@@ -100,21 +94,33 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
             onClick={onCreateRequest}
           />
           <ActionRow
-            icon={<Import />}
-            title="Import"
-            description="OpenAPI / Swagger, Postman collection or a cURL command"
-            onClick={onImport}
-          />
-          <ActionRow icon={<FolderPlus />} title="New collection" description="Group and save related requests" onClick={onCreateCollection} />
-          <ActionRow
+            primary
             icon={<Play />}
             title="Try an example"
-            description={`GET ${EXAMPLE_URL.replace('https://', '')}`}
-            onClick={openExample}
+            description={`Send GET ${EXAMPLE_URL.replace('https://', '')} right away`}
+            hint={<span className="text-meta text-muted-foreground">Auto-sends</span>}
+            onClick={onTryExample}
           />
+          <ActionRow
+            icon={<Import />}
+            title="Import"
+            description="OpenAPI / Swagger, Postman, Insomnia, Bruno, HAR or cURL"
+            onClick={onImport}
+          />
+          <ActionRow
+            icon={<FolderGit2 />}
+            title="Sync a Git folder"
+            description={folderSyncSupported ? 'Keep collections in a local repository folder' : 'Needs Chrome, Edge, or another Chromium browser'}
+            hint={!folderSyncSupported ? <span className="text-meta text-muted-foreground">Chromium only</span> : undefined}
+            disabled={!folderSyncSupported}
+            onClick={() => {
+              if (folderSyncSupported) void connect();
+            }}
+          />
+          <ActionRow icon={<FolderPlus />} title="New collection" description="Group and save related requests" onClick={onCreateCollection} />
         </section>
 
-        <section aria-labelledby="welcome-modes" className="mt-6">
+        <section aria-labelledby="welcome-modes" className="mt-5">
           <h2 id="welcome-modes" className="mb-2 text-meta font-medium uppercase tracking-wide text-muted-foreground">
             Modes
           </h2>
@@ -133,7 +139,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onCreateRequest, o
           </div>
         </section>
 
-        <section aria-labelledby="welcome-keys" className="mt-6 hidden sm:block">
+        <section aria-labelledby="welcome-keys" className="mt-5 hidden sm:block">
           <h2 id="welcome-keys" className="mb-2 text-meta font-medium uppercase tracking-wide text-muted-foreground">
             Keyboard
           </h2>

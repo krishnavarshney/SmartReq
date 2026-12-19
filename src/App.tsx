@@ -4,7 +4,7 @@ import { HISTORY_LIMIT } from './context/LogContext';
 import { PwaUpdater } from './components/PwaUpdater';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { v4 as uuidv4 } from 'uuid';
-import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe } from './components/icons';
+import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe, Info } from './components/icons';
 import { Monitor } from 'lucide-react';
 import { Moon, Sun, PanelLeft } from './components/ui/icons';
 import {
@@ -31,13 +31,13 @@ import { connectRealtime, disconnectRealtime, getRealtimeSession, pruneRealtime 
 import { SaveRequestModal } from './components/modals/SaveRequestModal';
 import { useUrlSync } from './hooks/useUrlSync';
 import { useOpenSharedLink } from './hooks/useShareLink';
-import { WelcomeScreen } from './components/WelcomeScreen';
+import { EXAMPLE_URL, WelcomeScreen } from './components/WelcomeScreen';
 import { runTestScript } from './utils/scripting';
 import { checkContract, contractTestResult } from './utils/contract';
 import { SingleRequestView } from './components/request/SingleRequestView';
 import { AppMode, useApp } from './context/AppContext';
 import { useWorkspace } from './context/WorkspaceContext';
-import { useTabs } from './context/TabsContext';
+import { getBodyError, useTabs } from './context/TabsContext';
 import { useLog } from './context/LogContext';
 import { useBulk } from './context/BulkContext';
 import { useTheme } from './context/ThemeContext';
@@ -80,7 +80,6 @@ const AppContent: React.FC = () => {
     isImportModalOpen,
     setIsImportModalOpen,
     setIsOnboardingOpen,
-    hasOnboarded,
     isCommandPaletteOpen,
     setIsCommandPaletteOpen,
     isMobile,
@@ -88,7 +87,7 @@ const AppContent: React.FC = () => {
   const { setTheme } = useTheme();
   const { workspace, setWorkspace, globals, handleCreateCollection, handleImportCollection, addNode, updateNode, findNode, activeEnvironmentId } =
     useWorkspace();
-  const { tabs, setTabs, openTab, updateTab, activeTab, activeRequest, saveRequestState, setSaveRequestState, setActiveTabId, isBodyInvalid } =
+  const { tabs, setTabs, openTab, updateTab, activeTab, activeRequest, saveRequestState, setSaveRequestState, setActiveTabId } =
     useTabs();
   const { setLogs } = useLog();
   const { bulkData, setBulkData, bulkResults, setBulkResults, bulkRunState, setBulkRunState, bulkSettings, setBulkSettings, bulkRequest, setBulkRequest } =
@@ -116,13 +115,6 @@ const AppContent: React.FC = () => {
   useUrlSync(activeRequest, handleRequestUpdate);
   // `#share=` links open in a new tab (never sent automatically).
   useOpenSharedLink();
-
-  // First-run onboarding
-  useEffect(() => {
-    if (hasOnboarded) return;
-    const timer = setTimeout(() => setIsOnboardingOpen(true), 600);
-    return () => clearTimeout(timer);
-  }, [hasOnboarded, setIsOnboardingOpen]);
 
   // Read at send time (contract specs) without re-creating executeRequest on every edit.
   const workspaceRef = useRef(workspace);
@@ -213,70 +205,94 @@ const AppContent: React.FC = () => {
   const sendControllerRef = useRef<AbortController | null>(null);
   const handleCancelRequest = useCallback(() => sendControllerRef.current?.abort(), []);
 
-  const handleSingleSend = useCallback(async () => {
-    if (!activeRequest || !activeTab || isLoading) return;
-    if (!activeRequest.url.trim()) {
-      addToast('Enter a URL before sending.', 'info');
-      return;
-    }
-    // A request using {{vault.*}} while the vault is locked: ask for the passphrase instead of sending.
-    if (!ensureVaultFor(scoped(activeRequest, activeTab.originalRequestId))) return;
-    const protocol = activeRequest.protocol;
-    if (protocol === 'ws' || protocol === 'sse') {
-      // Connect / Disconnect toggle for streaming requests.
-      const live = getRealtimeSession(activeTab.id);
-      if (live && live.protocol === protocol && live.status !== 'closed') disconnectRealtime(activeTab.id);
-      else {
-        const { request, variables } = scoped(activeRequest, activeTab.originalRequestId);
-        connectRealtime(activeTab.id, protocol, buildFinalRequest(request, {}, variables));
+  const sendTabRequest = useCallback(
+    async (tab: Tab) => {
+      const requestToSend = tab.request;
+      if (isLoading) return;
+      if (!requestToSend.url.trim()) {
+        addToast('Enter a URL before sending.', 'info');
+        return;
       }
-      return;
-    }
-    if (isBodyInvalid) {
-      addToast('Request body is invalid JSON. Fix it before sending.', 'error');
-      return;
-    }
-    const tabId = activeTab.id;
-    const originalRequestId = activeTab.originalRequestId;
-    if (!(await confirmProtectedSend(activeRequest, originalRequestId, {}, tabId))) return;
-    setIsLoading(true);
-    const controller = new AbortController();
-    sendControllerRef.current = controller;
-    try {
-      const { request, response } = await executeRequest(activeRequest, {}, controller.signal, originalRequestId);
-      const newLog: SingleRequestLog = {
-        id: Date.now(),
-        mode: 'single',
-        requestId: originalRequestId,
-        originalRequest: activeRequest,
-        request,
-        response,
-        timestamp: new Date().toISOString(),
-      };
-      setLogs((prev) => [newLog, ...prev.slice(0, HISTORY_LIMIT - 1)]);
-      if (originalRequestId) {
-        updateNode(originalRequestId, (node) =>
-          node.type === 'request' ? { ...node, responses: [newLog, ...(node.responses || []).slice(0, 19)] } : node
-        );
-      }
-      // Name untitled tabs after the URL on first send, not on every keystroke
-      // (typing "http://l" used to rename the tab "l" permanently).
-      const updates: Partial<Tab> = { latestResponse: response };
-      if (activeTab.name === 'New Request' && !originalRequestId) {
-        try {
-          const url = new URL(request.url);
-          const name = url.pathname.split('/').filter(Boolean).pop() || url.hostname.replace(/^www\./, '');
-          if (name) updates.name = name;
-        } catch {
-          /* leave the default name */
+      // A request using {{vault.*}} while the vault is locked: ask for the passphrase instead of sending.
+      if (!ensureVaultFor(scoped(requestToSend, tab.originalRequestId))) return;
+      const protocol = requestToSend.protocol;
+      if (protocol === 'ws' || protocol === 'sse') {
+        // Connect / Disconnect toggle for streaming requests.
+        const live = getRealtimeSession(tab.id);
+        if (live && live.protocol === protocol && live.status !== 'closed') disconnectRealtime(tab.id);
+        else {
+          const { request, variables } = scoped(requestToSend, tab.originalRequestId);
+          connectRealtime(tab.id, protocol, buildFinalRequest(request, {}, variables));
         }
+        return;
       }
-      updateTab(tabId, updates);
-    } finally {
-      if (sendControllerRef.current === controller) sendControllerRef.current = null;
-      setIsLoading(false);
-    }
-  }, [activeRequest, activeTab, isLoading, isBodyInvalid, executeRequest, setLogs, updateNode, updateTab, addToast, scoped, confirmProtectedSend]);
+      if (getBodyError(requestToSend.body) !== null) {
+        addToast('Request body is invalid JSON. Fix it before sending.', 'error');
+        return;
+      }
+      const tabId = tab.id;
+      const originalRequestId = tab.originalRequestId;
+      if (!(await confirmProtectedSend(requestToSend, originalRequestId, {}, tabId))) return;
+      setIsLoading(true);
+      const controller = new AbortController();
+      sendControllerRef.current = controller;
+      try {
+        const { request, response } = await executeRequest(requestToSend, {}, controller.signal, originalRequestId);
+        const newLog: SingleRequestLog = {
+          id: Date.now(),
+          mode: 'single',
+          requestId: originalRequestId,
+          originalRequest: requestToSend,
+          request,
+          response,
+          timestamp: new Date().toISOString(),
+        };
+        setLogs((prev) => [newLog, ...prev.slice(0, HISTORY_LIMIT - 1)]);
+        if (originalRequestId) {
+          updateNode(originalRequestId, (node) =>
+            node.type === 'request' ? { ...node, responses: [newLog, ...(node.responses || []).slice(0, 19)] } : node
+          );
+        }
+        // Name untitled tabs after the URL on first send, not on every keystroke
+        // (typing "http://l" used to rename the tab "l" permanently).
+        const updates: Partial<Tab> = { latestResponse: response };
+        if (tab.name === 'New Request' && !originalRequestId) {
+          try {
+            const url = new URL(request.url);
+            const name = url.pathname.split('/').filter(Boolean).pop() || url.hostname.replace(/^www\./, '');
+            if (name) updates.name = name;
+          } catch {
+            /* leave the default name */
+          }
+        }
+        updateTab(tabId, updates);
+      } catch (e) {
+        addToast(e instanceof Error && e.message ? e.message : 'Request failed to send.', 'error');
+      } finally {
+        if (sendControllerRef.current === controller) sendControllerRef.current = null;
+        setIsLoading(false);
+      }
+    },
+    [isLoading, executeRequest, setLogs, updateNode, updateTab, addToast, scoped, confirmProtectedSend]
+  );
+
+  const handleSingleSend = useCallback(async () => {
+    if (!activeTab) return;
+    await sendTabRequest(activeTab);
+  }, [activeTab, sendTabRequest]);
+
+  const handleTryExample = useCallback(() => {
+    const tab: Tab = {
+      id: uuidv4(),
+      name: 'Example: get a user',
+      request: { ...createDefaultRequest(), method: 'GET', url: EXAMPLE_URL },
+      isDirty: false,
+    };
+    setTabs((prev) => [...prev, tab]);
+    setActiveTabId(tab.id);
+    setMode('single');
+    void sendTabRequest(tab);
+  }, [setTabs, setActiveTabId, setMode, sendTabRequest]);
 
   const bulkRunner = useBulkRunner(executeRequest);
   const { start: startBulk } = bulkRunner;
@@ -488,7 +504,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
     const items: CommandItem[] = [
       { id: 'new-request', title: 'New request', group: 'Actions', icon: <FilePlus />, action: handleNewRequest },
       { id: 'new-collection', title: 'New collection', group: 'Actions', icon: <FolderPlus />, action: handleCreateCollection },
-      { id: 'import', title: 'Import collection…', group: 'Actions', icon: <Import />, keywords: 'openapi swagger postman curl', action: () => setIsImportModalOpen(true) },
+      { id: 'import', title: 'Import collection…', group: 'Actions', icon: <Import />, keywords: 'openapi swagger postman insomnia bruno har curl', action: () => setIsImportModalOpen(true) },
       ...MODES.map((m) => ({
         id: `mode-${m.value}`,
         title: `Go to ${m.label}`,
@@ -510,6 +526,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       { id: 'theme-dark', title: 'Theme: Dark', group: 'View', icon: <Moon />, action: () => setTheme('dark') },
       { id: 'theme-system', title: 'Theme: System', group: 'View', icon: <Monitor />, action: () => setTheme('system') },
       { id: 'settings', title: 'Open settings', group: 'App', icon: <Settings />, action: () => setIsSettingsOpen(true) },
+      { id: 'tour', title: 'Open quick tour', group: 'App', icon: <Info />, keywords: 'onboarding walkthrough help', action: () => setIsOnboardingOpen(true) },
     ];
     workspace.collections.forEach((c) => {
       collectRequests(c.children, [c.name]).forEach(({ item, path }) => {
@@ -539,6 +556,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
     setLayout,
     setTheme,
     setIsSettingsOpen,
+    setIsOnboardingOpen,
     workspace.collections,
     openTab,
   ]);
@@ -573,6 +591,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
                   onCreateRequest={handleNewRequest}
                   onCreateCollection={handleCreateCollection}
                   onImport={() => setIsImportModalOpen(true)}
+                  onTryExample={handleTryExample}
                 />
               ) : (
                 <SingleRequestView
