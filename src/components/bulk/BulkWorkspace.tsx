@@ -3,6 +3,7 @@ import { ApiRequest, BulkResult, BulkRunState, BulkSettings, KeyValueItem } from
 import { RequestComposer } from '../request/RequestComposer';
 import { RequestPanel } from '../request/RequestPanel';
 import { SegmentedControl } from '../ui/SegmentedControl';
+import { SplitHandle } from '../ui/SplitHandle';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { DataInputPanel, StepBadge } from './DataInputPanel';
@@ -42,78 +43,6 @@ interface SplitLayout {
 const DEFAULT_LAYOUT: SplitLayout = { top: 0.48, left: 0.4, maximized: false };
 const MIN_PANE_PX = 200;
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
-
-/**
- * Accessible drag handle between two panes. Pointer drag or arrow keys move it;
- * `onMove` receives the pointer position as a fraction of the container.
- */
-const SplitHandle: React.FC<{
-  orientation: 'horizontal' | 'vertical';
-  container: React.RefObject<HTMLDivElement | null>;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (fraction: number) => void;
-  label: string;
-}> = ({ orientation, container, value, min, max, onChange, label }) => {
-  const [dragging, setDragging] = useState(false);
-  const vertical = orientation === 'vertical'; // vertical line: splits left/right
-
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = container.current;
-    if (!el) return;
-    e.preventDefault();
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    setDragging(true);
-    const rect = el.getBoundingClientRect();
-    const move = (ev: PointerEvent) => {
-      const f = vertical ? (ev.clientX - rect.left) / rect.width : (ev.clientY - rect.top) / rect.height;
-      onChange(clamp(f, min, max));
-    };
-    const up = () => {
-      setDragging(false);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    };
-    document.body.style.cursor = vertical ? 'col-resize' : 'row-resize';
-    document.body.style.userSelect = 'none';
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const dec = vertical ? 'ArrowLeft' : 'ArrowUp';
-    const inc = vertical ? 'ArrowRight' : 'ArrowDown';
-    if (e.key === dec || e.key === inc) {
-      e.preventDefault();
-      onChange(clamp(value + (e.key === inc ? 0.03 : -0.03), min, max));
-    }
-  };
-
-  return (
-    <div
-      role="separator"
-      aria-orientation={vertical ? 'vertical' : 'horizontal'}
-      aria-label={label}
-      aria-valuenow={Math.round(value * 100)}
-      aria-valuemin={Math.round(min * 100)}
-      aria-valuemax={Math.round(max * 100)}
-      tabIndex={0}
-      onPointerDown={onPointerDown}
-      onKeyDown={onKeyDown}
-      onDoubleClick={() => onChange(vertical ? DEFAULT_LAYOUT.left : DEFAULT_LAYOUT.top)}
-      className={`group relative flex shrink-0 touch-none items-center justify-center outline-hidden ${vertical ? 'w-3 cursor-col-resize' : 'h-3 cursor-row-resize'}`}
-    >
-      <span
-        className={`rounded-full transition-colors duration-150 ${vertical ? 'h-10 w-1' : 'h-1 w-10'} ${
-          dragging ? 'bg-primary' : 'bg-border group-hover:bg-muted-foreground/50 group-focus-visible:bg-primary'
-        }`}
-      />
-    </div>
-  );
-};
 
 const MobileTabLabel: React.FC<{ text: string; meta?: React.ReactNode; warn?: boolean; active?: boolean }> = ({ text, meta, warn, active }) => (
   <span className="flex items-center gap-1.5">
@@ -267,6 +196,7 @@ export const BulkWorkspace: React.FC<BulkWorkspaceProps> = (props) => {
               value={leftFraction}
               min={0.25}
               max={0.7}
+              defaultValue={DEFAULT_LAYOUT.left}
               onChange={(left) => updateLayout({ left })}
               label="Resize data and request panels"
             />
@@ -278,6 +208,7 @@ export const BulkWorkspace: React.FC<BulkWorkspaceProps> = (props) => {
             value={topFraction}
             min={minTop}
             max={maxTop}
+            defaultValue={DEFAULT_LAYOUT.top}
             onChange={(top) => updateLayout({ top })}
             label="Resize setup and results panels"
           />

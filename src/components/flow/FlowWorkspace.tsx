@@ -1,8 +1,7 @@
 import { PanelRightOpen, Ellipsis, Pencil, Play, Plus, Trash2 } from '../ui/icons';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
 import { v4 as uuidv4 } from 'uuid';
-import { Resizable } from 're-resizable';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { CopyPlus, Eraser, ListOrdered, Square, Workflow, Variable } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -18,6 +17,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/DropdownMenu';
+import { SplitHandle } from '../ui/SplitHandle';
 import { SelectRequestModal } from '../modals/SelectRequestModal';
 import { FlowBuilder, StepView } from './FlowBuilder';
 import { AvailableVariable, FlowNodePanel, InspectorTab } from './FlowNodePanel';
@@ -100,6 +100,10 @@ const FlowActions: React.FC<FlowActionsProps> = ({ flow, onRename, onDuplicate, 
   </DropdownMenu>
 );
 
+const DEFAULT_INSPECTOR_WIDTH = 480;
+const MIN_INSPECTOR_WIDTH = 380;
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+
 const RenameInput: React.FC<{ initial: string; onCommit: (name: string) => void; onCancel: () => void; className?: string }> = ({
   initial,
   onCommit,
@@ -107,6 +111,13 @@ const RenameInput: React.FC<{ initial: string; onCommit: (name: string) => void;
   className = '',
 }) => {
   const [value, setValue] = useState(initial);
+  const done = useRef(false);
+  const commit = () => {
+    if (done.current) return;
+    done.current = true;
+    if (value.trim()) onCommit(value.trim());
+    else onCancel();
+  };
   return (
     <input
       autoFocus
@@ -114,11 +125,15 @@ const RenameInput: React.FC<{ initial: string; onCommit: (name: string) => void;
       value={value}
       onFocus={(e) => e.target.select()}
       onChange={(e) => setValue(e.target.value)}
-      onBlur={() => (value.trim() ? onCommit(value.trim()) : onCancel())}
+      onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+        }
         if (e.key === 'Escape') {
           e.stopPropagation();
+          done.current = true;
           onCancel();
         }
       }}
@@ -140,12 +155,27 @@ export const FlowWorkspace: React.FC = () => {
   const [activeFlowId, setActiveFlowId] = useState<string | null>(flows[0]?.id ?? null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [inspectorWidth, setInspectorWidth] = usePersistentState('flowInspectorWidth_v1', 480);
+  const [inspectorWidth, setInspectorWidth] = usePersistentState('flowInspectorWidth_v1', DEFAULT_INSPECTOR_WIDTH);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('request');
   const [view, setView] = useState<'steps' | 'sequence'>('steps');
   const [isPickerOpen, setIsPickerOpen] = useState(false);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; source: 'list' | 'header' } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Flow | null>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const headerTitleButtonRef = useRef<HTMLButtonElement>(null);
+  const [workspaceWidth, setWorkspaceWidth] = useState(0);
+
+  useEffect(() => {
+    const el = workspaceRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWorkspaceWidth(el.clientWidth));
+    ro.observe(el);
+    setWorkspaceWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+
+  const maxInspectorWidth = workspaceWidth ? Math.max(MIN_INSPECTOR_WIDTH, Math.floor(workspaceWidth * 0.6)) : 720;
+  const clampedInspectorWidth = clamp(inspectorWidth, MIN_INSPECTOR_WIDTH, maxInspectorWidth);
 
   const activeFlow = flows.find((f) => f.id === activeFlowId) ?? flows[0];
 
@@ -210,7 +240,7 @@ export const FlowWorkspace: React.FC = () => {
     setWorkspace((ws) => ({ ...ws, flows: [...(ws.flows || []), flow] }));
     setActiveFlowId(flow.id);
     setSelectedNodeId(null);
-    setRenamingId(flow.id);
+    setRenaming({ id: flow.id, source: isMobile ? 'header' : 'list' });
   };
 
   const duplicateFlow = (flow: Flow) => {
@@ -233,9 +263,15 @@ export const FlowWorkspace: React.FC = () => {
     setSelectedNodeId(null);
   };
 
-  const renameFlow = (flowId: string, name: string) => {
+  const renameFlow = (flowId: string, name: string, restoreHeaderFocus = false) => {
     handleUpdateFlow(flowId, { name });
-    setRenamingId(null);
+    setRenaming(null);
+    if (restoreHeaderFocus) requestAnimationFrame(() => headerTitleButtonRef.current?.focus());
+  };
+
+  const cancelRename = (restoreHeaderFocus = false) => {
+    setRenaming(null);
+    if (restoreHeaderFocus) requestAnimationFrame(() => headerTitleButtonRef.current?.focus());
   };
 
   const selectStep = (nodeId: string, tab?: InspectorTab) => {
@@ -368,9 +404,9 @@ export const FlowWorkspace: React.FC = () => {
               const active = flow.id === activeFlow?.id;
               return (
                 <li key={flow.id} className="group relative">
-                  {renamingId === flow.id ? (
+                  {renaming?.id === flow.id && renaming.source === 'list' ? (
                     <div className="flex h-8 items-center px-1">
-                      <RenameInput initial={flow.name} onCommit={(n) => renameFlow(flow.id, n)} onCancel={() => setRenamingId(null)} className="w-full" />
+                      <RenameInput initial={flow.name} onCommit={(n) => renameFlow(flow.id, n)} onCancel={() => cancelRename()} className="w-full" />
                     </div>
                   ) : (
                     <>
@@ -380,7 +416,7 @@ export const FlowWorkspace: React.FC = () => {
                           setActiveFlowId(flow.id);
                           setSelectedNodeId(null);
                         }}
-                        onDoubleClick={() => setRenamingId(flow.id)}
+                        onDoubleClick={() => setRenaming({ id: flow.id, source: 'list' })}
                         aria-current={active ? 'true' : undefined}
                         className={`flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-9 text-left text-body focus-ring ${
                           active ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
@@ -394,7 +430,7 @@ export const FlowWorkspace: React.FC = () => {
                       <div className="absolute right-0.5 top-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                         <FlowActions
                           flow={flow}
-                          onRename={() => setRenamingId(flow.id)}
+                          onRename={() => setRenaming({ id: flow.id, source: 'list' })}
                           onDuplicate={() => duplicateFlow(flow)}
                           onDelete={() => setConfirmDelete(flow)}
                           triggerClassName="!h-7 !w-7"
@@ -470,8 +506,8 @@ export const FlowWorkspace: React.FC = () => {
       <div className="flex h-full min-h-0 flex-col">
         {/* Title row */}
         <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-card px-2 sm:px-3">
-          {isMobile && renamingId === activeFlow.id ? (
-            <RenameInput initial={activeFlow.name} onCommit={(n) => renameFlow(activeFlow.id, n)} onCancel={() => setRenamingId(null)} className="w-full max-w-[220px]" />
+          {isMobile && renaming?.id === activeFlow.id ? (
+            <RenameInput initial={activeFlow.name} onCommit={(n) => renameFlow(activeFlow.id, n)} onCancel={() => cancelRename()} className="w-full max-w-[220px]" />
           ) : isMobile ? (
             <>
               <div className="min-w-0 flex-1">
@@ -498,9 +534,22 @@ export const FlowWorkspace: React.FC = () => {
                 <Plus className="h-4 w-4" />
               </IconButton>
             </>
+          ) : renaming?.id === activeFlow.id && renaming.source === 'header' ? (
+            <RenameInput
+              initial={activeFlow.name}
+              onCommit={(n) => renameFlow(activeFlow.id, n, true)}
+              onCancel={() => cancelRename(true)}
+              className="w-full max-w-[260px]"
+            />
           ) : (
             <h2 className="min-w-0 truncate text-body font-semibold text-foreground">
-              <button type="button" onDoubleClick={() => setRenamingId(activeFlow.id)} className="max-w-full truncate rounded px-1 focus-ring" title="Double-click to rename">
+              <button
+                ref={headerTitleButtonRef}
+                type="button"
+                onClick={() => setRenaming({ id: activeFlow.id, source: 'header' })}
+                className="max-w-full truncate rounded px-1 hover:bg-accent focus-ring"
+                title="Click to rename"
+              >
                 {activeFlow.name}
               </button>
             </h2>
@@ -513,7 +562,7 @@ export const FlowWorkspace: React.FC = () => {
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <FlowActions
               flow={activeFlow}
-              onRename={() => setRenamingId(activeFlow.id)}
+              onRename={() => setRenaming({ id: activeFlow.id, source: 'header' })}
               onDuplicate={() => duplicateFlow(activeFlow)}
               onDelete={() => setConfirmDelete(activeFlow)}
               onClearResults={activeRun && !isRunning ? () => clear(activeFlow.id) : undefined}
@@ -616,7 +665,7 @@ export const FlowWorkspace: React.FC = () => {
   const showOverlayInspector = !wide && !!inspector;
 
   return (
-    <div className="flex h-full min-h-0">
+    <div ref={workspaceRef} className="flex h-full min-h-0">
       {!isMobile && flowList}
       <div className="relative flex min-w-0 flex-1 flex-col">
         {center}
@@ -637,20 +686,24 @@ export const FlowWorkspace: React.FC = () => {
         )}
       </div>
       {showDockedInspector && (
-        <Resizable
-          as="aside"
-          aria-label="Step inspector"
-          size={{ width: inspectorWidth, height: '100%' }}
-          onResizeStop={(_e, _dir, ref) => setInspectorWidth(ref.offsetWidth)}
-          minWidth={380}
-          maxWidth="60%"
-          enable={{ left: true }}
-          handleStyles={{ left: { width: 8, left: -4, zIndex: 20 } }}
-          handleClasses={{ left: 'transition-colors hover:bg-primary/40 active:bg-primary/60' }}
-          className="flex shrink-0 flex-col border-l border-border"
-        >
-          {inspector}
-        </Resizable>
+        <>
+          <SplitHandle
+            orientation="vertical"
+            container={workspaceRef}
+            value={clampedInspectorWidth}
+            min={MIN_INSPECTOR_WIDTH}
+            max={maxInspectorWidth}
+            defaultValue={DEFAULT_INSPECTOR_WIDTH}
+            step={40}
+            unit="px"
+            reverse
+            onChange={setInspectorWidth}
+            label="Resize step inspector"
+          />
+          <aside aria-label="Step inspector" style={{ width: clampedInspectorWidth }} className="flex shrink-0 flex-col border-l border-border">
+            {inspector}
+          </aside>
+        </>
       )}
 
       {isPickerOpen && <SelectRequestModal onClose={() => setIsPickerOpen(false)} onSelect={(i) => addSavedSteps([i])} onSelectMany={addSavedSteps} />}
