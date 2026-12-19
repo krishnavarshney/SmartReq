@@ -107,6 +107,63 @@ describe('sandboxed script isolation', () => {
     expect(out.error).toBeUndefined();
     expect(out.variables.greeting).toMatch(/^hi ada \d+$/);
   });
+
+  it('isolates state between consecutive executions on pooled workers', async () => {
+    // Attempt to pollute prototypes and global state in one run.
+    const first = await runPreRequestScript(
+      `
+      Object.prototype.__smartreqPolluted = 'yes';
+      try { ({}).constructor.constructor('this.__smartreqGlobal = "leaked"')(); } catch (_e) {}
+      pm.variables.set('run', '1');
+      `,
+      { method: 'GET', url: 'http://example.test', headers: [], variables: {} }
+    );
+    expect(first.error).toBeUndefined();
+    expect(first.variables.run).toBe('1');
+
+    // Subsequent runs across the pool must not observe any pollution from the earlier script.
+    const checks = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        runTestScript(
+          `
+          pm.test('fresh realm', () => {
+            pm.expect(({}).__smartreqPolluted).to.be.undefined;
+            let leaked;
+            try { leaked = ({}).constructor.constructor('return this.__smartreqGlobal')(); } catch (_e) {}
+            pm.expect(leaked).to.be.undefined;
+          });
+          `,
+          sampleResponse(),
+          {}
+        )
+      )
+    );
+    for (const res of checks) {
+      expect(res).toEqual([{ name: 'fresh realm', passed: true }]);
+    }
+  });
+
+  it('recovers cleanly after a worker timeout and serves subsequent concurrent scripts', async () => {
+    const timedOut = await runPreRequestScript(
+      'while (true) {}',
+      { method: 'GET', url: 'http://example.test', headers: [], variables: {} },
+      { timeoutMs: 150 }
+    );
+    expect(timedOut.error).toMatch(/timed out/i);
+
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        runPreRequestScript(
+          `pm.variables.set('idx', String(${i} * 2));`,
+          { method: 'GET', url: 'http://example.test', headers: [], variables: {} }
+        )
+      )
+    );
+    results.forEach((r, i) => {
+      expect(r.error).toBeUndefined();
+      expect(r.variables.idx).toBe(String(i * 2));
+    });
+  });
 });
 
 describe('confirmProtectedSend does not run preRequestScript before confirmation', () => {

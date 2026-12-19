@@ -5,6 +5,7 @@
  * closed-loop tools that wait for each response before sending the next request).
  */
 import type { ApiResponse, KeyValueItem } from '../../src/types';
+import { warmupScriptSandbox } from '../../src/utils/scriptSandbox';
 import { UsageError } from './errors';
 import { sendOne, judge } from './run';
 import type { SelectedRequest } from './select';
@@ -141,6 +142,10 @@ export interface LoadOptions {
 export const runLoad = async (selected: SelectedRequest[], opts: LoadOptions): Promise<LoadStats> => {
   if (!selected.length) throw new UsageError('Nothing to load test.');
   if (!(opts.rate > 0)) throw new UsageError('--rate must be more than 0 requests per second.');
+  const runScripts = opts.runScripts !== false;
+  if (runScripts && selected.some((s) => s.item.request.preRequestScript?.trim() || (opts.runTests && s.item.request.testScript?.trim()))) {
+    await warmupScriptSandbox();
+  }
   const now = opts.now ?? (() => performance.now());
   const started = now();
   const total = Math.floor(arrivalsBy(opts.durationMs, opts.rate, Math.min(opts.rampMs, opts.durationMs)));
