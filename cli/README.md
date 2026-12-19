@@ -158,8 +158,7 @@ Literal path segments beat parameters (`/users/me` before `/users/{id}`), and ex
 ## Agent: send the app's requests from your computer
 
 ```sh
-smartreq agent                       # http://127.0.0.1:9119
-smartreq agent --allow-origin https://smart-req.vercel.app
+smartreq agent                       # http://127.0.0.1:9119, accepts the hosted app
 smartreq agent --port 9200 --allow-origin https://smartreq.example.com
 smartreq agent --insecure            # also accept self-signed certificates
 ```
@@ -186,7 +185,7 @@ A local server that sends arbitrary requests is a confused deputy: any website y
 
 - **Loopback only.** It listens on `127.0.0.1`, never on other interfaces; `--host` is refused.
 - **Host check.** The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`. That defeats DNS rebinding, where an attacker's domain is re-pointed at 127.0.0.1.
-- **Origin allow list.** Only the SmartReq app origins (`http://localhost:5173`, `:4173`, `:5175`, and the same on `127.0.0.1`) plus `--allow-origin` values are accepted. Other origins and `Origin: null` get a 403 with no CORS headers, so the browser won't even let the page read the refusal. Calls without an `Origin` are refused too, since browsers always send one on these calls; `--allow-no-origin` lets local tools in, still with the token.
+- **Origin allow list.** Only the SmartReq app origins (the hosted app at `https://smart-req.vercel.app`, plus `http://localhost:5173`, `:4173`, `:5175` and the same on `127.0.0.1`) and `--allow-origin` values are accepted. Vercel preview deployments are not on the list; pass one with `--allow-origin` if you need it. Other origins and `Origin: null` get a 403 with no CORS headers, so the browser won't even let the page read the refusal. Calls without an `Origin` are refused too, since browsers always send one on these calls; `--allow-no-origin` lets local tools in, still with the token.
 - **Pairing token.** 32 random bytes (base64url), required in `X-SmartReq-Agent-Token` on everything except CORS preflights, compared in constant time. A wrong or missing token gets a 401.
 - **Strict CORS.** Preflights are answered only for allowed origins, including Chrome's Private Network Access preflight (`Access-Control-Allow-Private-Network: true`).
 - **Limits.** Bodies are capped (`--max-body`), requests time out (the request's timeout, at most 10 minutes), only `http:` and `https:` targets are sent, and redirects to any other scheme (`file:`, `data:` and so on) are not followed.

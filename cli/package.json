@@ -1,6 +1,6 @@
 {
   "name": "smartreq",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Run SmartReq collections, flows and data-driven API tests from a terminal or CI, with JUnit output.",
   "keywords": [
     "api",
