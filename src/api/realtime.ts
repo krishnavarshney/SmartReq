@@ -43,15 +43,22 @@ export interface RealtimeSession {
 
 interface Entry {
   session: RealtimeSession;
+  pending: RealtimeMessage[];
   close: () => void;
   send?: (text: string) => void;
 }
 
+type PendingMessage = Omit<RealtimeMessage, 'id' | 'at' | 'bytes'> & { bytes?: number };
+
 export const MAX_MESSAGES = 2000;
+const FLUSH_FALLBACK_MS = 16;
 
 const entries = new Map<string, Entry>();
+const dirty = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 let nextId = 1;
+let rafId: ReturnType<typeof requestAnimationFrame> | null = null;
+let timerId: ReturnType<typeof setTimeout> | null = null;
 
 const emit = () => listeners.forEach((l) => l());
 
@@ -62,24 +69,88 @@ export const subscribeRealtime = (listener: () => void) => {
 
 export const getRealtimeSession = (tabId: string | undefined): RealtimeSession | undefined => (tabId ? entries.get(tabId)?.session : undefined);
 
-const byteSize = (s: string) => new TextEncoder().encode(s).length;
+const textEncoder = new TextEncoder();
+const byteSize = (s: string) => textEncoder.encode(s).length;
 
-const update = (tabId: string, entry: Entry, patch: Partial<RealtimeSession>, message?: Omit<RealtimeMessage, 'id' | 'at' | 'bytes'> & { bytes?: number }) => {
-  if (entries.get(tabId) !== entry) return; // a newer connection replaced this one
-  const s = entry.session;
-  let messages = s.messages;
-  let dropped = s.dropped;
-  let { received, sent } = s;
-  if (message) {
-    messages = [...messages, { ...message, id: nextId++, at: Date.now(), bytes: message.bytes ?? byteSize(message.text) }];
-    if (messages.length > MAX_MESSAGES) {
-      dropped += messages.length - MAX_MESSAGES;
-      messages = messages.slice(-MAX_MESSAGES);
-    }
-    if (message.dir === 'in') received++;
-    if (message.dir === 'out') sent++;
+const cancelScheduledFlush = () => {
+  if (rafId !== null) {
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+    rafId = null;
   }
-  entry.session = { ...s, ...patch, messages, dropped, received, sent };
+  if (timerId !== null) {
+    clearTimeout(timerId);
+    timerId = null;
+  }
+};
+
+const flushEntry = (tabId: string, entry: Entry): boolean => {
+  if (dirty.get(tabId) === entry) {
+    dirty.delete(tabId);
+    if (dirty.size === 0) cancelScheduledFlush();
+  }
+  const pending = entry.pending;
+  if (pending.length === 0) return false;
+  entry.pending = [];
+  if (entries.get(tabId) !== entry) return false; // a newer connection replaced this one
+
+  const s = entry.session;
+  let { received, sent, dropped } = s;
+  for (let i = 0; i < pending.length; i++) {
+    const dir = pending[i].dir;
+    if (dir === 'in') received++;
+    else if (dir === 'out') sent++;
+  }
+  const total = s.messages.length + pending.length;
+  let messages: RealtimeMessage[];
+  if (total > MAX_MESSAGES) {
+    const excess = total - MAX_MESSAGES;
+    dropped += excess;
+    messages = pending.length >= MAX_MESSAGES ? pending.slice(-MAX_MESSAGES) : s.messages.slice(excess).concat(pending);
+  } else {
+    messages = s.messages.concat(pending);
+  }
+  entry.session = { ...s, messages, dropped, received, sent };
+  return true;
+};
+
+const flushDirty = () => {
+  cancelScheduledFlush();
+  if (dirty.size === 0) return;
+  const batch = Array.from(dirty.entries());
+  dirty.clear();
+  let changed = false;
+  for (const [tabId, entry] of batch) {
+    if (flushEntry(tabId, entry)) changed = true;
+  }
+  if (changed) emit();
+};
+
+const scheduleFlush = () => {
+  if (rafId !== null || timerId !== null) return;
+  if (typeof requestAnimationFrame === 'function') {
+    rafId = requestAnimationFrame(flushDirty);
+  }
+  timerId = setTimeout(flushDirty, FLUSH_FALLBACK_MS);
+};
+
+const enqueueMessage = (tabId: string, entry: Entry, message: PendingMessage) => {
+  if (entries.get(tabId) !== entry) return; // a newer connection replaced this one
+  entry.pending.push({ ...message, id: nextId++, at: Date.now(), bytes: message.bytes ?? byteSize(message.text) });
+};
+
+const scheduleEntryFlush = (tabId: string, entry: Entry) => {
+  if (entries.get(tabId) !== entry || entry.pending.length === 0) return;
+  dirty.set(tabId, entry);
+  scheduleFlush();
+};
+
+const update = (tabId: string, entry: Entry, patch: Partial<RealtimeSession>, message?: PendingMessage) => {
+  if (entries.get(tabId) !== entry) return; // a newer connection replaced this one
+  if (message) enqueueMessage(tabId, entry, message);
+  flushEntry(tabId, entry);
+  if (Object.keys(patch).length > 0) {
+    entry.session = { ...entry.session, ...patch };
+  }
   emit();
 };
 
@@ -141,8 +212,13 @@ const connectWebSocket = (tabId: string, entry: Entry, req: FinalApiRequest) => 
     update(tabId, entry, { status: 'open', openedAt: Date.now(), url }, { dir: 'system', text: `Connected to ${url}${ws.protocol ? ` (subprotocol ${ws.protocol})` : ''}` });
   };
   ws.onmessage = (e) => {
-    if (typeof e.data === 'string') update(tabId, entry, {}, { dir: 'in', text: e.data });
-    else if (e.data instanceof ArrayBuffer) update(tabId, entry, {}, { dir: 'in', event: 'binary', text: hexPreview(e.data), bytes: e.data.byteLength });
+    if (typeof e.data === 'string') {
+      enqueueMessage(tabId, entry, { dir: 'in', text: e.data });
+      scheduleEntryFlush(tabId, entry);
+    } else if (e.data instanceof ArrayBuffer) {
+      enqueueMessage(tabId, entry, { dir: 'in', event: 'binary', text: hexPreview(e.data), bytes: e.data.byteLength });
+      scheduleEntryFlush(tabId, entry);
+    }
   };
   ws.onclose = (e) => {
     const why = CLOSE_CODES[e.code] ?? 'closed';
@@ -204,11 +280,18 @@ const connectSse = (tabId: string, entry: Entry, req: FinalApiRequest) => {
         if (done) break;
         const text = decoder.decode(value, { stream: true });
         if (!isEventStream) {
-          if (text) update(tabId, entry, {}, { dir: 'in', text, bytes: value.byteLength });
+          if (text) {
+            enqueueMessage(tabId, entry, { dir: 'in', text, bytes: value.byteLength });
+            scheduleEntryFlush(tabId, entry);
+          }
           continue;
         }
-        for (const ev of parser.push(text)) {
-          update(tabId, entry, {}, { dir: 'in', text: ev.data, event: ev.event !== 'message' ? ev.event : undefined, eventId: ev.id || undefined });
+        const events = parser.push(text);
+        if (events.length) {
+          for (const ev of events) {
+            enqueueMessage(tabId, entry, { dir: 'in', text: ev.data, event: ev.event !== 'message' ? ev.event : undefined, eventId: ev.id || undefined });
+          }
+          scheduleEntryFlush(tabId, entry);
         }
       }
       parser.end();
@@ -230,7 +313,10 @@ const connectSse = (tabId: string, entry: Entry, req: FinalApiRequest) => {
 /** Open a connection for a tab, replacing (and closing) any earlier one. Keeps the old log. */
 export const connectRealtime = (tabId: string, protocol: Exclude<RequestProtocol, 'http'>, req: FinalApiRequest) => {
   const previous = entries.get(tabId);
-  previous?.close();
+  if (previous) {
+    flushEntry(tabId, previous);
+    previous.close();
+  }
   const entry: Entry = {
     session: {
       protocol,
@@ -241,6 +327,7 @@ export const connectRealtime = (tabId: string, protocol: Exclude<RequestProtocol
       received: 0,
       sent: 0,
     },
+    pending: [],
     close: () => {},
   };
   entries.set(tabId, entry);
@@ -265,6 +352,7 @@ export const sendRealtime = (tabId: string, text: string) => entries.get(tabId)?
 export const clearRealtimeLog = (tabId: string) => {
   const entry = entries.get(tabId);
   if (!entry) return;
+  flushEntry(tabId, entry);
   entry.session = { ...entry.session, messages: [], dropped: 0, received: 0, sent: 0 };
   emit();
 };
@@ -273,8 +361,9 @@ export const clearRealtimeLog = (tabId: string) => {
 export const pruneRealtime = (liveTabIds: Set<string>) => {
   for (const [id, entry] of entries) {
     if (!liveTabIds.has(id)) {
-      entry.close();
+      flushEntry(id, entry);
       entries.delete(id);
+      entry.close();
     }
   }
 };

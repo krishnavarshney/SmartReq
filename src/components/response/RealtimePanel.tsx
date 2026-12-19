@@ -30,7 +30,7 @@ const elapsed = (ms: number) => {
   return `${h ? `${h}:` : ''}${String(m).padStart(h ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
 };
 
-const prettyJson = (text: string): string | null => {
+export const prettyJson = (text: string): string | null => {
   const t = text.trim();
   if (!t.startsWith('{') && !t.startsWith('[')) return null;
   try {
@@ -56,11 +56,19 @@ const DIR_ICON = {
   system: <Info className="h-3.5 w-3.5 text-muted-foreground" aria-label="Connection event" />,
 };
 
-const MessageRow: React.FC<{ m: RealtimeMessage; onCopy: (t: string) => void }> = ({ m, onCopy }) => {
+export const MessageRow = React.memo<{ m: RealtimeMessage; onCopy: (t: string) => void }>(({ m, onCopy }) => {
   const [open, setOpen] = useState(false);
-  const pretty = useMemo(() => (open && m.dir !== 'system' ? prettyJson(m.text) : null), [open, m]);
+  const { expandable, prettyIfShort } = useMemo(() => {
+    if (m.dir === 'system') return { expandable: false, prettyIfShort: null };
+    if (m.text.length > 160 || m.text.includes('\n')) return { expandable: true, prettyIfShort: null };
+    const formatted = prettyJson(m.text);
+    return { expandable: !!formatted, prettyIfShort: formatted };
+  }, [m.text, m.dir]);
+  const pretty = useMemo(
+    () => (open && m.dir !== 'system' ? (prettyIfShort ?? prettyJson(m.text)) : null),
+    [open, m.text, m.dir, prettyIfShort]
+  );
   const icon = m.level === 'error' ? <AlertTriangle className="h-3.5 w-3.5 text-destructive" aria-label="Error" /> : m.level === 'warning' ? <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-label="Warning" /> : DIR_ICON[m.dir];
-  const expandable = m.dir !== 'system' && (m.text.length > 160 || m.text.includes('\n') || !!prettyJson(m.text));
   return (
     <li
       className={`group grid grid-cols-[auto_1rem_1fr_auto] items-start gap-x-2.5 border-b border-border/60 px-3 py-1.5 text-xs ${m.dir === 'system' ? 'bg-muted/30' : ''}`}
@@ -94,7 +102,8 @@ const MessageRow: React.FC<{ m: RealtimeMessage; onCopy: (t: string) => void }> 
       </span>
     </li>
   );
-};
+});
+MessageRow.displayName = 'MessageRow';
 
 /** Live message log for WebSocket and SSE requests, with a composer for WebSocket. */
 export const RealtimePanel: React.FC<RealtimePanelProps> = ({ protocol, session, onSend, onClear, onCopy }) => {

@@ -243,6 +243,17 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
     [addToast]
   );
 
+  const handleRealtimeSend = useCallback(
+    (text: string) => {
+      if (tabId) sendRealtime(tabId, text);
+    },
+    [tabId]
+  );
+
+  const handleRealtimeClear = useCallback(() => {
+    if (tabId) clearRealtimeLog(tabId);
+  }, [tabId]);
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <RequestTabs onNewTab={handleNewRequest} />
@@ -309,8 +320,8 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   <RealtimePanel
                     protocol={protocol}
                     session={session?.protocol === protocol ? session : undefined}
-                    onSend={(text) => sendRealtime(tabId, text)}
-                    onClear={() => clearRealtimeLog(tabId)}
+                    onSend={handleRealtimeSend}
+                    onClear={handleRealtimeClear}
                     onCopy={copyText}
                   />
                 ) : (
