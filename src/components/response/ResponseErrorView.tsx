@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Ban } from 'lucide-react';
 import { WifiOff, Clock } from '../ui/icons';
-import { ExternalLink, Copy } from '../icons';
+import { Check, ExternalLink, Copy } from '../icons';
 import { ApiResponse, FinalApiRequest } from '../../types';
 import { Button } from '../ui/Button';
 import { getMethodClass } from '../../utils/http-ui';
@@ -9,7 +9,7 @@ import { formatDuration } from '../../utils/formatters';
 import { useToast } from '../../context/ToastContext';
 import { useApp } from '../../context/AppContext';
 import { useAgentSettings } from '../../hooks/useAgentSettings';
-import { AGENT_COMMAND } from '../../agent/protocol';
+import { agentCommandForOrigin } from '../../agent/protocol';
 
 interface ResponseErrorViewProps {
     response: ApiResponse;
@@ -38,8 +38,17 @@ const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 /** Shown when the request never produced an HTTP response (status 0). */
 export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, request }) => {
     const { addToast } = useToast();
-    const { setIsSettingsOpen } = useApp();
+    const { openSettings } = useApp();
     const agent = useAgentSettings();
+    const [copiedCmd, setCopiedCmd] = useState(false);
+    const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const agentCommand = agentCommandForOrigin(window.location.origin);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimer.current) clearTimeout(copyTimer.current);
+        };
+    }, []);
     const viaAgent = response.via === 'agent';
     const message = getMessage(response.body);
     const statusText = (response.statusText || '').toLowerCase();
@@ -129,6 +138,18 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
         );
     };
 
+    const copyAgentCommand = () => {
+        navigator.clipboard.writeText(agentCommand).then(
+            () => {
+                setCopiedCmd(true);
+                if (copyTimer.current) clearTimeout(copyTimer.current);
+                copyTimer.current = setTimeout(() => setCopiedCmd(false), 1500);
+                addToast('Agent command copied.', 'success');
+            },
+            () => addToast('Could not copy to the clipboard.', 'error')
+        );
+    };
+
     return (
         <div className="h-full min-h-0 overflow-auto">
             <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 py-8 sm:py-10 animate-fade-in">
@@ -169,12 +190,23 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
                 )}
 
                 {agentTip && (
-                    <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-body leading-relaxed text-muted-foreground" data-testid="agent-tip">
-                        <span className="font-medium text-foreground">Blocked by CORS?</span> Run <Code>{AGENT_COMMAND}</Code> in a terminal and turn it on in{' '}
-                        <button type="button" className="rounded text-primary hover:underline focus-ring" onClick={() => setIsSettingsOpen(true)}>
-                            Settings › Agent
-                        </button>
-                        . Requests then go from your computer instead of the browser, so CORS, forbidden headers and self-signed certificates stop being a problem.
+                    <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-body leading-relaxed text-muted-foreground" data-testid="agent-tip">
+                        <div>
+                            <span className="font-medium text-foreground">Blocked by CORS?</span> Start the local agent in a terminal and turn it on in{' '}
+                            <button type="button" className="rounded text-primary hover:underline focus-ring" onClick={() => openSettings('agent')}>
+                                Settings › Agent
+                            </button>
+                            . Requests then go from your computer instead of the browser, so CORS, forbidden headers and self-signed certificates stop being a problem.
+                        </div>
+                        <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-1.5">
+                            <code className="min-w-0 truncate font-mono text-xs text-foreground" title={agentCommand}>
+                                {agentCommand}
+                            </code>
+                            <Button size="xs" variant="secondary" className="shrink-0" onClick={copyAgentCommand}>
+                                {copiedCmd ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+                                {copiedCmd ? 'Copied' : 'Copy'}
+                            </Button>
+                        </div>
                     </div>
                 )}
 

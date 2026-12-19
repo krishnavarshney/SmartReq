@@ -108,5 +108,30 @@ export const agentTimingPhases = (t: AgentTimings): Record<string, number> => {
   return phases;
 };
 
+/** Origins the local agent accepts by default: dev/preview ports plus the hosted app. */
+export const AGENT_DEFAULT_ALLOWED_ORIGINS: readonly string[] = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+  'http://localhost:5175',
+  'http://127.0.0.1:5175',
+  'https://smart-req.vercel.app',
+];
+
 /** The one-line command the app suggests. */
 export const AGENT_COMMAND = 'npx smartreq agent';
+
+/** Build the agent command for the current page origin, appending --allow-origin only when needed. */
+export const agentCommandForOrigin = (origin?: string): string => {
+  const trimmed = origin?.trim();
+  if (!trimmed || trimmed === 'null') return AGENT_COMMAND;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return AGENT_COMMAND;
+    if (AGENT_DEFAULT_ALLOWED_ORIGINS.includes(u.origin)) return AGENT_COMMAND;
+    return `${AGENT_COMMAND} --allow-origin ${u.origin}`;
+  } catch {
+    return AGENT_COMMAND;
+  }
+};

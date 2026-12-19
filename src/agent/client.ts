@@ -5,6 +5,7 @@
 import type { ApiResponse, FinalApiRequest } from '../types';
 import { DEFAULT_TIMEOUT_MS, base64Utf8, errorResponse, normalizeUrl, parseSetCookie, precheckRequest, realApiCall, toHeaderRecord, type ApiCallOptions } from '../api';
 import {
+  AGENT_COMMAND,
   AGENT_DEFAULT_URL,
   AGENT_INFO_PATH,
   AGENT_MAX_TIMEOUT_MS,
@@ -18,6 +19,22 @@ import {
   type AgentResponseError,
   type AgentResponseOk,
 } from './protocol';
+
+const currentPageOrigin = (): string | undefined => {
+  if (typeof window === 'undefined') return undefined;
+  const origin = window.location?.origin?.trim();
+  if (!origin || origin === 'null') return undefined;
+  try {
+    const u = new URL(origin);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Exact restart command with --allow-origin for the current page origin when available. */
+export const agentRestartCommand = (origin = currentPageOrigin()): string =>
+  origin ? `${AGENT_COMMAND} --allow-origin ${origin}` : AGENT_COMMAND;
 
 // ---------------------------------------------------------------------------
 // Settings. The token is stored like the Gemini key: only in this browser's localStorage.
@@ -145,7 +162,7 @@ export const fromAgentError = (env: Pick<AgentResponseError, 'error'>, startTime
       return r('Agent Error', 'The agent rejected the pairing token', 'Copy the token the agent printed into Settings › Agent. A restarted agent prints a new token.');
     case 'forbidden_origin':
     case 'forbidden_host':
-      return r('Agent Error', 'The agent refused this app', `Start it with --allow-origin ${window.location.origin}`);
+      return r('Agent Error', 'The agent refused this app', `Restart it with ${agentRestartCommand()} to allow this origin.`);
     case 'response_too_large':
       return r('Agent Error', 'Response too large', 'Start the agent with a larger --max-body if you need it.');
     case 'request_too_large':
@@ -250,9 +267,10 @@ export const pingAgent = async (url: string, token: string, timeoutMs = 3000): P
     fallbackWarned = false;
     return { state: 'connected', info };
   } catch {
+    const restartCmd = agentRestartCommand();
     return {
       state: 'unreachable',
-      message: `Nothing answered at ${url}, or the agent refused this page. Check that it is running and allows ${window.location.origin}.`,
+      message: `Nothing answered at ${url}, or the agent refused this page origin. Restart it with ${restartCmd} to allow this origin.`,
     };
   } finally {
     clearTimeout(timer);

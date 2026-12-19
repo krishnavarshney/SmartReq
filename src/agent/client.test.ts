@@ -1,7 +1,14 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
-import { fromAgentError, fromAgentResponse, toAgentRequest } from './client';
-import { AGENT_MAX_TIMEOUT_MS, agentTimingPhases, type AgentResponseOk } from './protocol';
+import { describe, expect, it, vi } from 'vitest';
+import { agentRestartCommand, fromAgentError, fromAgentResponse, pingAgent, toAgentRequest } from './client';
+import {
+  AGENT_COMMAND,
+  AGENT_DEFAULT_ALLOWED_ORIGINS,
+  AGENT_MAX_TIMEOUT_MS,
+  agentCommandForOrigin,
+  agentTimingPhases,
+  type AgentResponseOk,
+} from './protocol';
 import { layoutPhases } from '../components/response/utils';
 import type { FinalApiRequest } from '../types';
 
@@ -87,5 +94,48 @@ describe('agent envelope mapping', () => {
       message: 'Could not reach x (ENOTFOUND).',
     });
     expect(fromAgentError({ error: { code: 'response_too_large', message: 'big' } }, Date.now()).body).toMatchObject({ error: 'Response too large' });
+  });
+});
+
+describe('agent command generation', () => {
+  it('omits --allow-origin for default allowed origins including the hosted app', () => {
+    expect(AGENT_DEFAULT_ALLOWED_ORIGINS).toContain('https://smart-req.vercel.app');
+    expect(agentCommandForOrigin('http://localhost:5173')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('http://127.0.0.1:4173')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('https://smart-req.vercel.app')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('https://smart-req.vercel.app/')).toBe(AGENT_COMMAND);
+  });
+
+  it('appends --allow-origin for non-default http(s) origins', () => {
+    expect(agentCommandForOrigin('https://custom.smartreq.app')).toBe('npx smartreq agent --allow-origin https://custom.smartreq.app');
+    expect(agentCommandForOrigin('http://localhost:8080/')).toBe('npx smartreq agent --allow-origin http://localhost:8080');
+  });
+
+  it('falls back to the base command for missing, opaque, or non-http origins', () => {
+    expect(agentCommandForOrigin()).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('null')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('file://')).toBe(AGENT_COMMAND);
+    expect(agentCommandForOrigin('not-a-url')).toBe(AGENT_COMMAND);
+  });
+
+  it('includes --allow-origin in pingAgent unreachable messages when window origin is available', async () => {
+    expect(agentRestartCommand('https://custom.smartreq.app')).toBe('npx smartreq agent --allow-origin https://custom.smartreq.app');
+    expect(agentRestartCommand(undefined)).toBe(AGENT_COMMAND);
+
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const prevFetch = globalThis.fetch;
+    (globalThis as { window?: unknown }).window = { location: { origin: 'https://custom.smartreq.app' } };
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch')) as typeof fetch;
+    try {
+      const status = await pingAgent('http://127.0.0.1:9119', 'tok');
+      expect(status.state).toBe('unreachable');
+      if (status.state === 'unreachable') {
+        expect(status.message).toContain('npx smartreq agent --allow-origin https://custom.smartreq.app');
+      }
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+      globalThis.fetch = prevFetch;
+    }
   });
 });

@@ -72,13 +72,27 @@ describe('caller checks', () => {
     expect(checkCaller(ok, 'POST', o)).toEqual({ ok: true, corsOrigin: ORIGIN });
   });
 
+  it('accepts the hosted app origin https://smart-req.vercel.app by default', () => {
+    const hosted = 'https://smart-req.vercel.app';
+    expect(DEFAULT_ALLOWED_ORIGINS).toContain(hosted);
+    expect(checkCaller({ ...ok, origin: hosted }, 'POST', o)).toEqual({ ok: true, corsOrigin: hosted });
+    const { [AGENT_TOKEN_HEADER.toLowerCase()]: _t, ...noToken } = ok;
+    void _t;
+    expect(checkCaller({ ...noToken, origin: hosted }, 'OPTIONS', o)).toEqual({ ok: true, corsOrigin: hosted });
+  });
+
   it('rejects a rebinding Host before anything else', () => {
     const v = checkCaller({ ...ok, host: 'attacker.example:9119' }, 'POST', o);
     expect(v).toMatchObject({ ok: false, status: 403, code: 'forbidden_host' });
   });
 
   it('rejects other origins, null and missing origins', () => {
-    expect(checkCaller({ ...ok, origin: 'https://evil.example' }, 'POST', o)).toMatchObject({ ok: false, status: 403, code: 'forbidden_origin' });
+    const evil = checkCaller({ ...ok, origin: 'https://evil.example' }, 'POST', o);
+    expect(evil).toMatchObject({ ok: false, status: 403, code: 'forbidden_origin' });
+    expect(evil.corsOrigin).toBeUndefined();
+    const spoofed = checkCaller({ ...ok, origin: 'https://smart-req.vercel.app.evil.example' }, 'POST', o);
+    expect(spoofed).toMatchObject({ ok: false, status: 403, code: 'forbidden_origin' });
+    expect(spoofed.corsOrigin).toBeUndefined();
     expect(checkCaller({ ...ok, origin: 'null' }, 'POST', o)).toMatchObject({ ok: false, status: 403 });
     const { origin: _omit, ...noOrigin } = ok;
     void _omit;

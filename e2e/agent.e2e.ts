@@ -51,6 +51,18 @@ test.describe('SmartReq agent', () => {
     await expect(tip).toContainText('smartreq agent');
   });
 
+  test('clicking Settings › Agent from a CORS error opens the Agent tab directly', async ({ page }) => {
+    await newRequest(page, `${MOCK}/no-cors`);
+    await page.keyboard.press('Control+Enter');
+    const tip = page.getByTestId('agent-tip');
+    await expect(tip).toBeVisible();
+    await tip.getByRole('button', { name: /Settings › Agent/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByTestId('agent-setup-command')).toContainText('npx smartreq agent');
+  });
+
   test('the same request succeeds through the agent, with cookies and timings', async ({ page, errors }) => {
     const dialog = await pairAgent(page);
     await dialog.getByRole('button', { name: 'Test connection' }).click();
