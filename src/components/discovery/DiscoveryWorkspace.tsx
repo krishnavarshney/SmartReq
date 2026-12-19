@@ -238,7 +238,7 @@ const LogView: React.FC<{ log: DiscoveryLogEntry[] }> = ({ log }) => {
     <ol className="h-full overflow-auto p-3 font-mono text-xs leading-5" aria-label="Discovery log">
       {log.map((l, i) => (
         <li key={i} className="flex gap-3">
-          <span className="shrink-0 tabular-nums text-muted-foreground/70">{new Date(l.time).toLocaleTimeString([], { hour12: false })}</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">{new Date(l.time).toLocaleTimeString([], { hour12: false })}</span>
           <span className={`w-6 shrink-0 uppercase ${LEVEL_CLASS[l.level]}`}>{l.level === 'info' ? '' : l.level}</span>
           <span className="min-w-0 break-words text-foreground">{l.message}</span>
         </li>

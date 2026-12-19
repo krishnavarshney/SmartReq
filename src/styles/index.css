@@ -152,7 +152,7 @@
     --token-boolean: hsl(270 75% 74%);
     --token-null: hsl(240 5% 58%);
     --token-punctuation: hsl(240 5% 55%);
-    --token-comment: hsl(240 5% 48%);
+    --token-comment: hsl(240 5% 56%);
     --token-keyword: hsl(330 75% 72%);
     --token-builtin: hsl(190 70% 62%);
 
@@ -215,7 +215,7 @@
     --token-boolean: hsl(270 55% 45%);
     --token-null: hsl(240 5% 45%);
     --token-punctuation: hsl(240 5% 45%);
-    --token-comment: hsl(240 5% 52%);
+    --token-comment: hsl(240 5% 44%);
     --token-keyword: hsl(330 65% 42%);
     --token-builtin: hsl(190 70% 32%);
 
@@ -342,7 +342,7 @@ mark.active-match {
 
 /* Legacy input class, kept for components that still use it. */
 .themed-input {
-  @apply bg-background border border-input rounded-md text-body text-foreground placeholder:text-muted-foreground transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring/40 focus:border-ring;
+  @apply bg-background border border-input rounded-md text-body text-foreground placeholder:text-muted-foreground transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring focus:border-ring;
 }
 
 /* Scrollbars */

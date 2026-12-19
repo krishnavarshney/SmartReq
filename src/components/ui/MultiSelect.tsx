@@ -29,7 +29,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
 
   return (
     <div className="relative" ref={containerRef} onKeyDown={(e) => e.key === 'Escape' && isOpen && (e.stopPropagation(), setIsOpen(false))}>
-      <div className="flex min-h-8 w-full items-center gap-1 rounded-md border border-input bg-background p-1 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
+      <div className="flex min-h-8 w-full items-center gap-1 rounded-md border border-input bg-background p-1 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {selected.length > 0 ? (
             selected.map((sel) => (
@@ -41,7 +41,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, selected, onS
               </span>
             ))
           ) : (
-            <span className="px-1.5 text-body text-muted-foreground/70">{placeholder}</span>
+            <span className="px-1.5 text-body text-muted-foreground">{placeholder}</span>
           )}
         </div>
         <button

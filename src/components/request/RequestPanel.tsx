@@ -109,9 +109,9 @@ export const RequestPanel: React.FC<RequestPanelProps> = ({
           data-protected={protectedEnv ? '' : undefined}
           title={protectedEnv ? `Protected environment: ${protectedEnv.name}` : undefined}
           className={cn(
-            'flex h-9 min-w-0 flex-1 items-stretch rounded-md border border-input bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25',
+            'flex h-9 min-w-0 flex-1 items-stretch rounded-md border border-input bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring',
             protectedEnv &&
-              'border-destructive/50 border-l-[3px] border-l-destructive ring-1 ring-destructive/20 focus-within:border-destructive/70 focus-within:border-l-destructive focus-within:ring-destructive/25'
+              'border-destructive/50 border-l-[3px] border-l-destructive ring-1 ring-destructive/20 focus-within:border-destructive focus-within:border-l-destructive focus-within:ring-destructive'
           )}
         >
           <Select value={pickerValue} onValueChange={onPick}>

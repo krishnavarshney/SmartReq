@@ -81,7 +81,7 @@ const PhaseTable: React.FC<{ phases: TimingPhase[] }> = ({ phases }) => {
                 />
               )}
             </div>
-            <span className={`text-right font-mono text-xs tabular-nums ${p.duration > 0 ? 'text-foreground' : 'text-muted-foreground/60'}`}>
+            <span className={`text-right font-mono text-xs tabular-nums ${p.duration > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
               {formatMs(p.duration)}
             </span>
           </li>
@@ -120,7 +120,7 @@ const RecentRuns: React.FC<{ runs: TimelineRun[]; currentId?: number }> = ({ run
             Slowest <span className="font-mono tabular-nums text-foreground">{formatDuration(max)}</span>
           </span>
           {current && Math.abs(vsMedian) >= 0.2 && (
-            <span className={vsMedian > 0 ? 'text-warning' : 'text-success'}>
+            <span className={vsMedian > 0 ? 'text-warning-text' : 'text-success-text'}>
               This send was {Math.round(Math.abs(vsMedian) * 100)}% {vsMedian > 0 ? 'slower' : 'faster'} than the median
             </span>
           )}

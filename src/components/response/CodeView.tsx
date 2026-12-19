@@ -131,7 +131,7 @@ const Row = memo(({ line, index, isCollapsed, matches, active, wrap, foldable, g
     <div data-line={index} className={`group/row flex ${isCursor ? 'bg-accent/60' : 'hover:bg-accent/40'}`}>
       <span
         aria-hidden="true"
-        className="sticky left-0 z-[1] shrink-0 select-none bg-card pl-3 pr-2 text-right tabular-nums text-muted-foreground/50 group-hover/row:text-muted-foreground"
+        className="sticky left-0 z-[1] shrink-0 select-none bg-card pl-3 pr-2 text-right tabular-nums text-muted-foreground group-hover/row:text-foreground"
         style={{ width: `calc(${gutterCh}ch + 1.25rem)` }}
       >
         {index + 1}
@@ -145,7 +145,7 @@ const Row = memo(({ line, index, isCollapsed, matches, active, wrap, foldable, g
               aria-label={isCollapsed ? 'Expand' : 'Collapse'}
               aria-expanded={!isCollapsed}
               onClick={() => onToggle(index)}
-              className="relative flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground/70 before:absolute before:-inset-[3px] touch:before:-inset-x-3 touch:before:-inset-y-[5px] hover:bg-accent hover:text-foreground"
+              className="relative flex h-3.5 w-3.5 items-center justify-center rounded-sm text-muted-foreground before:absolute before:-inset-[3px] touch:before:-inset-x-3 touch:before:-inset-y-[5px] hover:bg-accent hover:text-foreground"
             >
               <ChevronRight className={`h-3 w-3 transition-transform duration-100 ${isCollapsed ? '' : 'rotate-90'}`} />
             </button>
@@ -532,7 +532,7 @@ export const CodeView: React.FC<CodeViewProps> = ({
       onPointerCancel={actionable ? cancelPress : undefined}
       onClick={actionable ? onClick : undefined}
       onKeyDown={actionable ? onKeyDown : undefined}
-      className={`relative h-full min-h-0 overflow-auto py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50 ${actionable ? 'touch:select-none' : ''} ${className}`}
+      className={`relative h-full min-h-0 overflow-auto py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${actionable ? 'touch:select-none' : ''} ${className}`}
     >
       {actionable && (
         <span id={hintId} className="sr-only">
