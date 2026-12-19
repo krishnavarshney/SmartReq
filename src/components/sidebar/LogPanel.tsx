@@ -13,7 +13,9 @@ import { MoreHorizontal } from '../ui/icons';
 import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '../ui/ContextMenu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/DropdownMenu';
+import { ActionRow, ActionRowActions } from '../ui/ActionRow';
 import { useLog } from '../../context/LogContext';
+import { hydrateResponse } from '../../storage/db';
 import { getMethodClass, getMethodShort, getStatusTone } from '../../utils/http-ui';
 
 interface LogPanelProps {
@@ -130,7 +132,7 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
   return (
     <ContextMenu>
       <ContextMenuTrigger>
-        <div className="group relative h-[50px] shrink-0">
+        <ActionRow className="h-[50px] shrink-0">
           <button
             type="button"
             onClick={onOpen}
@@ -147,7 +149,7 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{path}</span>
-                <span className="shrink-0 group-hover:invisible group-has-[[aria-expanded=true]]:invisible">{right}</span>
+                <span className="shrink-0 group-hover:invisible group-focus-within:invisible group-has-[[aria-expanded=true]]:invisible">{right}</span>
               </span>
               <span className="mt-0.5 flex items-center gap-1.5 text-meta text-muted-foreground">
                 {meta}
@@ -155,10 +157,10 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
               </span>
             </span>
           </button>
-          <span className="absolute right-1.5 top-1 hidden group-hover:flex has-[[aria-expanded=true]]:flex">
+          <ActionRowActions className="absolute right-1.5 top-1">
             <DropdownMenu>
               <DropdownMenuTrigger
-                tabIndex={-1}
+                tabIndex={0}
                 aria-label="History item actions"
                 className="flex h-6 w-6 items-center justify-center rounded bg-accent text-muted-foreground hover:text-foreground focus-ring"
               >
@@ -166,8 +168,8 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-52">{menu(DropdownMenuItem, DropdownMenuSeparator)}</DropdownMenuContent>
             </DropdownMenu>
-          </span>
-        </div>
+          </ActionRowActions>
+        </ActionRow>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-52">{menu(ContextMenuItem, ContextMenuSeparator)}</ContextMenuContent>
     </ContextMenu>
@@ -175,11 +177,15 @@ const LogRow: React.FC<{ log: LogEntry; now: number; onOpen: () => void; onCopyU
 };
 
 export const LogPanel: React.FC<LogPanelProps> = ({ onLogClick }) => {
-  const { logs, deleteLog, clearLogs } = useLog();
+  const { logs, deleteLog, clearLogs, ensureLogsLoaded } = useLog();
   const [filter, setFilter] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const { addToast } = useToast();
+
+  useEffect(() => {
+    ensureLogsLoaded();
+  }, [ensureLogsLoaded]);
 
   // Keep relative times fresh.
   useEffect(() => {
@@ -286,8 +292,11 @@ export const LogPanel: React.FC<LogPanelProps> = ({ onLogClick }) => {
                     onCopyBody={
                       row.log.mode === 'single'
                         ? () => {
-                            const body = row.log.mode === 'single' ? row.log.response.body : '';
-                            copy(typeof body === 'string' ? body : JSON.stringify(body, null, 2), 'Response body');
+                            if (row.log.mode !== 'single') return;
+                            void hydrateResponse(row.log.response).then((resp) => {
+                              const body = resp.body;
+                              copy(typeof body === 'string' ? body : JSON.stringify(body, null, 2), 'Response body');
+                            });
                           }
                         : undefined
                     }

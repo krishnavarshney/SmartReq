@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KeyValueItem } from '../../types';
+import { useApp } from '../../context/AppContext';
 import { useLog } from '../../context/LogContext';
 import { DYNAMIC_VARIABLES, resolveVariable, ResolvedVariable, VariableSource } from '../../utils/interpolation';
-import { History } from '../icons';
+import { Globe, History } from '../icons';
+import { Listbox, ListboxOption } from './Listbox';
 
 interface VariablePreviewInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'size' | 'onSubmit'> {
   url: string;
@@ -103,13 +105,36 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const mirrorRef = useRef<HTMLSpanElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const hideTooltipTimerRef = useRef<number | null>(null);
   const pendingCaret = useRef<number | null>(null);
   const listId = useId();
-  const { urlHistory } = useLog();
+  const { revealSidebarPanel } = useApp();
+  const { urlHistory, ensureLogsLoaded } = useLog();
 
   const [menu, setMenu] = useState<{ kind: 'variable' | 'history'; query: string; start: number } | null>(null);
+  useEffect(() => {
+    if (menu?.kind === 'history' && showHistory) ensureLogsLoaded();
+  }, [menu?.kind, showHistory, ensureLogsLoaded]);
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState<{ variable: ResolvedVariable; rect: DOMRect } | null>(null);
+
+  const cancelHideTooltip = useCallback(() => {
+    if (hideTooltipTimerRef.current !== null) {
+      window.clearTimeout(hideTooltipTimerRef.current);
+      hideTooltipTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHideTooltip = useCallback(() => {
+    cancelHideTooltip();
+    hideTooltipTimerRef.current = window.setTimeout(() => {
+      hideTooltipTimerRef.current = null;
+      setHovered(null);
+    }, 180);
+  }, [cancelHideTooltip]);
+
+  useEffect(() => () => cancelHideTooltip(), [cancelHideTooltip]);
 
   const segments = useMemo(() => segmentize(url, globals, dataVariables), [url, globals, dataVariables]);
 
@@ -156,6 +181,8 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
 
   const isOpen = !!menu && suggestions.length > 0;
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const popupOpen = isOpen && !!menuPos;
+  const activeOptionId = popupOpen && active >= 0 && active < suggestions.length ? `${listId}-${active}` : undefined;
 
   // The menu is portalled so it is never clipped by scrolling/overflow-hidden parents.
   useLayoutEffect(() => {
@@ -178,11 +205,6 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
   useEffect(() => {
     setActive(menu?.kind === 'variable' ? 0 : -1);
   }, [menu?.kind, menu?.query]);
-
-  useEffect(() => {
-    if (!isOpen || active < 0) return;
-    listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active, isOpen]);
 
   const updateMenu = (text: string, caret: number) => {
     const open = openVariableQuery(text, caret);
@@ -281,12 +303,16 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
       if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top - 4 && e.clientY <= rect.bottom + 4) {
         const seg = segments[Number(el.dataset.varIndex)];
         if (seg?.variable) {
+          cancelHideTooltip();
           if (hovered?.variable.name !== seg.variable.name || hovered.rect.left !== rect.left) setHovered({ variable: seg.variable, rect });
           return;
         }
       }
     }
-    if (hovered) setHovered(null);
+    if (hovered) {
+      if (hovered.variable.source === 'unresolved') scheduleHideTooltip();
+      else setHovered(null);
+    }
   };
 
   return (
@@ -321,7 +347,10 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           onScroll={syncScroll}
           onSelect={syncScroll}
           onMouseMove={handleMouseMove}
-          onMouseLeave={() => setHovered(null)}
+          onMouseLeave={() => {
+            if (hovered?.variable.source === 'unresolved') scheduleHideTooltip();
+            else setHovered(null);
+          }}
           onFocus={(e) => {
             onFocus?.(e);
             syncScroll();
@@ -329,7 +358,10 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           onBlur={(e) => {
             onBlur?.(e);
             setMenu(null);
-            setHovered(null);
+            if (!tooltipRef.current?.contains(e.relatedTarget as Node | null)) {
+              cancelHideTooltip();
+              setHovered(null);
+            }
           }}
           placeholder={placeholder}
           spellCheck={false}
@@ -338,36 +370,37 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
           autoCapitalize="off"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={isOpen}
-          aria-controls={isOpen ? listId : undefined}
-          aria-activedescendant={isOpen && active >= 0 ? `${listId}-${active}` : undefined}
-          className={`relative block h-full w-full bg-transparent px-2.5 font-mono text-body text-transparent caret-foreground outline-hidden selection:bg-primary/30 selection:text-transparent placeholder:font-sans placeholder:text-muted-foreground/70 ${inputClassName}`}
+          aria-expanded={popupOpen}
+          aria-controls={popupOpen ? listId : undefined}
+          aria-activedescendant={activeOptionId}
+          className={`relative block h-full w-full bg-transparent px-2.5 font-mono text-body text-transparent caret-foreground outline-hidden selection:bg-primary/30 selection:text-transparent placeholder:font-sans placeholder:text-muted-foreground ${inputClassName}`}
           {...props}
         />
       </div>
 
-      {isOpen && menuPos && createPortal(
-        <div
-          ref={listRef}
+      {popupOpen && menuPos && createPortal(
+        <Listbox
           id={listId}
-          role="listbox"
-          style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
-          className="fixed z-[70] max-h-72 overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover animate-fade-in"
+          listRef={listRef}
+          focusMode="activedescendant"
+          externalFocus
+          activeValue={active >= 0 && active < suggestions.length ? String(active) : undefined}
+          header={menu?.kind === 'variable' ? 'Variables' : 'Recent URLs'}
+          headerId={`${listId}-heading`}
+          containerStyle={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
+          containerClassName="fixed z-[70] max-h-72 overflow-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover animate-fade-in"
         >
-          <div className="px-2 pb-1 pt-1.5 text-meta font-medium uppercase tracking-wide text-muted-foreground">
-            {menu?.kind === 'variable' ? 'Variables' : 'Recent URLs'}
-          </div>
           {suggestions.map((s, i) => (
-            <div
+            <ListboxOption
               key={s.type === 'variable' ? `v-${s.name}` : `h-${s.url}`}
               id={`${listId}-${i}`}
+              value={String(i)}
               data-index={i}
-              role="option"
-              aria-selected={i === active}
+              selected={i === active}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setActive(i)}
-              onClick={() => apply(s)}
-              className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body ${i === active ? 'bg-accent text-accent-foreground' : ''}`}
+              onSelect={() => apply(s)}
+              className={`px-2 py-1.5 text-body ${i === active ? 'bg-accent text-accent-foreground' : ''}`}
             >
               {s.type === 'variable' ? (
                 <>
@@ -381,18 +414,21 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{s.url}</span>
                 </>
               )}
-            </div>
+            </ListboxOption>
           ))}
-        </div>,
+        </Listbox>,
         document.body
       )}
 
       {hovered &&
         createPortal(
           <div
+            ref={tooltipRef}
             role="tooltip"
-            style={{ top: hovered.rect.bottom + 8, left: Math.max(8, Math.min(hovered.rect.left, window.innerWidth - 328)) }}
-            className="pointer-events-none fixed z-[9999] w-max max-w-[320px] rounded-md border border-border bg-popover px-2.5 py-2 text-xs text-popover-foreground shadow-popover animate-fade-in"
+            style={{ top: hovered.rect.bottom + 6, left: Math.max(8, Math.min(hovered.rect.left, window.innerWidth - 328)) }}
+            onMouseEnter={hovered.variable.source === 'unresolved' ? cancelHideTooltip : undefined}
+            onMouseLeave={hovered.variable.source === 'unresolved' ? scheduleHideTooltip : undefined}
+            className={`${hovered.variable.source === 'unresolved' ? 'pointer-events-auto' : 'pointer-events-none'} fixed z-[9999] w-max max-w-[320px] rounded-md border border-border bg-popover px-2.5 py-2 text-xs text-popover-foreground shadow-popover animate-fade-in`}
           >
             <div className="flex items-center gap-2">
               <span className="font-mono font-medium">{hovered.variable.name}</span>
@@ -400,13 +436,30 @@ export const VariablePreviewInput: React.FC<VariablePreviewInputProps> = ({
                 {VARIABLE_SOURCE_LABEL[hovered.variable.source]}
               </span>
             </div>
-            <div className="mt-1 break-all font-mono text-muted-foreground">
+            <div className={`mt-1 text-muted-foreground ${hovered.variable.source === 'unresolved' ? 'break-words' : 'break-all font-mono'}`}>
               {hovered.variable.source === 'unresolved'
                 ? 'Not set in the active environment or globals.'
                 : hovered.variable.value === ''
                   ? '(empty)'
                   : hovered.variable.value}
             </div>
+            {hovered.variable.source === 'unresolved' && (
+              <div className="mt-2 border-t border-border pt-1.5">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    cancelHideTooltip();
+                    setHovered(null);
+                    revealSidebarPanel('environment');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-xs font-medium text-primary hover:bg-accent focus-ring"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  Open Environments
+                </button>
+              </div>
+            )}
           </div>,
           document.body
         )}

@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { setApiKey } from '../../utils/apiKey';
 import { useApiKey } from '../../hooks/useApiKey';
 import { useTheme } from '../../context/ThemeContext';
-import { useApp, Layout } from '../../context/AppContext';
+import { useApp, Layout, SettingsSection } from '../../context/AppContext';
 import { useWorkspace, isWorkspaceLike } from '../../context/WorkspaceContext';
 import { useLog } from '../../context/LogContext';
 import { useToast } from '../../context/ToastContext';
@@ -65,13 +65,12 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onClearCache }) => {
   const { theme, setTheme } = useTheme();
-  const { layout, setLayout, isMobile } = useApp();
+  const { layout, setLayout, isMobile, settingsSection, setSettingsSection } = useApp();
   const { workspace, setWorkspace } = useWorkspace();
   const { logs, clearLogs } = useLog();
   const { addToast } = useToast();
   const savedKey = useApiKey();
 
-  const [section, setSection] = useState('general');
   const [keyDraft, setKeyDraft] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [confirm, setConfirm] = useState<null | 'clear-all' | 'clear-history' | 'remove-key'>(null);
@@ -144,7 +143,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
     addToast('Workspace imported', 'success');
   };
 
-  const nav = [
+  const nav: { value: SettingsSection; label: string; icon: React.ReactNode }[] = [
     { value: 'general', label: 'General', icon: <Palette /> },
     { value: 'agent', label: 'Agent', icon: <Plug /> },
     { value: 'ai', label: 'AI', icon: <KeyRound /> },
@@ -156,7 +155,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
   return (
     <>
       <Modal show={show} onClose={onClose} size="3xl" title="Settings" flush>
-        <Tabs value={section} onValueChange={setSection} orientation={isMobile ? 'horizontal' : 'vertical'} variant="pills" className="flex h-full min-h-0 flex-col sm:min-h-[440px] sm:flex-row">
+        <Tabs value={settingsSection} onValueChange={(v) => setSettingsSection(v as SettingsSection)} orientation={isMobile ? 'horizontal' : 'vertical'} variant="pills" className="flex h-full min-h-0 flex-col sm:min-h-[440px] sm:flex-row">
           <div className="shrink-0 border-b border-border p-2 sm:w-48 sm:border-b-0 sm:border-r">
             <TabsList aria-label="Settings sections" className="no-scrollbar overflow-x-auto">
               {nav.map((n) => (
@@ -195,7 +194,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
             </TabsContent>
 
             <TabsContent value="agent" className="">
-              <AgentSettingsPanel Section={Section} active={show && section === 'agent'} />
+              <AgentSettingsPanel Section={Section} active={show && settingsSection === 'agent'} />
             </TabsContent>
 
             <TabsContent value="ai" className="">

@@ -135,14 +135,14 @@ export const GraphqlQueryEditor: React.FC<GraphqlQueryEditorProps> = ({ value, o
             </>
           ) : entry?.status === 'error' ? (
             <>
-              <AlertTriangle className="h-3 w-3 shrink-0 text-destructive" aria-hidden="true" />
-              <span className="truncate text-destructive" title={entry.error}>
+              <AlertTriangle className="h-3 w-3 shrink-0 text-destructive-text" aria-hidden="true" />
+              <span className="truncate text-destructive-text" title={entry.error}>
                 {entry.error}
               </span>
             </>
           ) : summary ? (
             <>
-              <CheckCircle2 className="h-3 w-3 shrink-0 text-success" aria-hidden="true" />
+              <CheckCircle2 className="h-3 w-3 shrink-0 text-success-text" aria-hidden="true" />
               <span className="truncate" title={`${entry?.source ? `From ${entry.source}${entry.at ? `, ${new Date(entry.at).toLocaleString()}` : ''}. ` : ''}Suggestions appear as you type, or press Ctrl+Space.`}>
                 Schema: {summary.types} types, {summary.queries} queries
                 {summary.mutations ? `, ${summary.mutations} mutations` : ''}
@@ -205,7 +205,7 @@ export const GraphqlQueryEditor: React.FC<GraphqlQueryEditorProps> = ({ value, o
         />
       </div>
       {problems.length > 0 && (
-        <div className="shrink-0 border-t border-destructive/30 bg-destructive/5 px-3 py-1.5 text-xs text-destructive" role="alert">
+        <div className="shrink-0 border-t border-destructive/30 bg-destructive/5 px-3 py-1.5 text-xs text-destructive-text" role="alert">
           {problems[0].line ? <span className="mr-1.5 font-mono">{`${problems[0].line}:${problems[0].column}`}</span> : null}
           {problems[0].message}
           {problems.length > 1 && <span className="text-muted-foreground"> (+{problems.length - 1} more)</span>}

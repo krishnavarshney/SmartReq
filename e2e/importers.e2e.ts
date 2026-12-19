@@ -59,3 +59,135 @@ test('a Bruno collection folder can be picked', async ({ page, errors }) => {
   await expect(page.getByRole('treeitem', { name: /Create refund/ })).toBeVisible();
   void errors;
 });
+
+test('a multi-file Postman bundle opens pre-import review and imports scripts, auth, examples, environments, and globals', async ({ page, errors }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'postman-bundle-'));
+  const colPath = join(dir, 'shop.postman_collection.json');
+  const envStagingPath = join(dir, 'staging.postman_environment.json');
+  const envProdPath = join(dir, 'prod.postman_environment.json');
+  const globalsPath = join(dir, 'workspace.postman_globals.json');
+
+  writeFileSync(
+    colPath,
+    JSON.stringify({
+      info: { name: 'Postman Shop', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      auth: {
+        type: 'oauth2',
+        oauth2: [
+          { key: 'grant_type', value: 'client_credentials' },
+          { key: 'accessToken', value: '{{oauthToken}}' },
+          { key: 'accessTokenUrl', value: 'https://idp.shop.dev/token' },
+          { key: 'clientId', value: 'shop-client' },
+        ],
+      },
+      event: [{ listen: 'prerequest', script: { exec: ['pm.variables.set("trace", "1");'] } }],
+      item: [
+        {
+          name: 'Create Order',
+          event: [{ listen: 'test', script: { exec: ['pm.sendRequest("https://audit.dev/ping");', 'pm.test("ok", () => {});'] } }],
+          request: {
+            method: 'POST',
+            url: '{{baseUrl}}/orders?tenant={{tenantId}}&missing={{unmappedVar}}',
+            body: {
+              mode: 'formdata',
+              formdata: [
+                { key: 'note', value: 'priority', type: 'text' },
+                { key: 'receipt', src: '/tmp/receipt.pdf', type: 'file' },
+              ],
+            },
+          },
+          response: [
+            {
+              name: '201 Created',
+              status: 'Created',
+              code: 201,
+              header: [{ key: 'Content-Type', value: 'application/json' }],
+              body: '{"id":"ord_1"}',
+            },
+          ],
+        },
+        {
+          name: 'Legacy Auth Endpoint',
+          request: {
+            method: 'GET',
+            url: '{{baseUrl}}/legacy',
+            auth: { type: 'awsv4', awsv4: [{ key: 'accessKey', value: 'AKIA' }] },
+          },
+        },
+      ],
+    })
+  );
+
+  writeFileSync(
+    envStagingPath,
+    JSON.stringify({
+      name: 'Staging',
+      _postman_variable_scope: 'environment',
+      values: [
+        { key: 'baseUrl', value: 'https://staging.shop.dev', enabled: true },
+        { key: 'oauthToken', value: 'stg-token', enabled: true },
+      ],
+    })
+  );
+
+  writeFileSync(
+    envProdPath,
+    JSON.stringify({
+      name: 'Production',
+      _postman_variable_scope: 'environment',
+      values: [
+        { key: 'baseUrl', value: 'https://shop.dev', enabled: true },
+        { key: 'oauthToken', value: 'prod-token', enabled: true },
+      ],
+    })
+  );
+
+  writeFileSync(
+    globalsPath,
+    JSON.stringify({
+      name: 'Globals',
+      _postman_variable_scope: 'globals',
+      values: [{ key: 'tenantId', value: 'acme-new', enabled: true }],
+    })
+  );
+
+  await seed(page, {
+    storage: {
+      apiWorkspace_v2: {
+        id: 'ws-e2e',
+        name: 'My Workspace',
+        collections: [],
+        globals: [{ id: 1, key: 'tenantId', value: 'acme-existing', enabled: true }],
+        environments: [],
+        activeEnvironmentId: null,
+        flows: [],
+      },
+    },
+  });
+  await openApp(page);
+  const dialog = await openImport(page);
+  await dialog.getByRole('tab', { name: 'File' }).click();
+  await dialog.getByLabel('Import files').setInputFiles([colPath, envStagingPath, envProdPath, globalsPath]);
+
+  const review = dialog.getByTestId('postman-review-step');
+  await expect(review).toBeVisible();
+  await expect(review.getByText('Classified files (4)')).toBeVisible();
+  await expect(review.getByText('{{unmappedVar}}', { exact: true })).toBeVisible();
+  await expect(review.getByText('Unsupported script APIs')).toBeVisible();
+  await expect(review.getByText('Skipped file uploads')).toBeVisible();
+  await expect(review.getByText('Auth & JWT compatibility')).toBeVisible();
+  await expect(review.getByText('Inherited script copies')).toBeVisible();
+  await expect(review.getByText(/1 imported key already exists/)).toBeVisible();
+
+  // Switch conflict policy to Overwrite and confirm import
+  await review.getByRole('radio', { name: 'Overwrite' }).click();
+  await dialog.getByRole('button', { name: 'Confirm import' }).click();
+
+  await expect(page.getByText(/Imported 2 requests into “Postman Shop”, 2 environments \(“Staging” active\), 1 global/)).toBeVisible();
+  await page.getByRole('treeitem', { name: /Postman Shop/ }).click();
+  await page.keyboard.press('ArrowRight');
+  await page.getByRole('treeitem', { name: /Create Order/ }).click();
+  await page.getByRole('tab', { name: /Scripts/ }).click();
+  await expect(page.getByRole('textbox', { name: 'Pre-request script' })).toHaveValue(/Inherited from collection "Postman Shop"/);
+  void errors;
+});

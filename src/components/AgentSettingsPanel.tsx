@@ -1,5 +1,6 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { AlertTriangle, Check, Copy } from './icons';
 import { Field, FieldDescription, FieldLabel } from './shadcn/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from './shadcn/input-group';
 import { Button } from './ui/Button';
@@ -8,8 +9,8 @@ import { Input } from './ui/Input';
 import { Switch } from './ui/Switch';
 import { useToast } from '../context/ToastContext';
 import { useAgentSettings } from '../hooks/useAgentSettings';
-import { pingAgent, setAgentSettings, type AgentStatus } from '../agent/client';
-import { AGENT_COMMAND, AGENT_DEFAULT_URL } from '../agent/protocol';
+import { agentRestartCommand, pingAgent, setAgentSettings, type AgentStatus } from '../agent/client';
+import { AGENT_DEFAULT_URL, agentCommandForOrigin } from '../agent/protocol';
 
 type SectionComponent = React.FC<{ title: string; description?: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }>;
 
@@ -32,6 +33,18 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
   const [showToken, setShowToken] = useState(false);
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  const [copiedTarget, setCopiedTarget] = useState<'setup' | 'recovery' | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+  const setupCommand = agentCommandForOrigin(origin);
+  const restartCommand = agentRestartCommand();
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -54,6 +67,18 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
       setChecking(false);
     }
   }
+
+  const copyCommand = (cmd: string, target: 'setup' | 'recovery') => {
+    navigator.clipboard.writeText(cmd).then(
+      () => {
+        setCopiedTarget(target);
+        if (copyTimer.current) clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopiedTarget(null), 1500);
+        addToast('Agent command copied', 'success');
+      },
+      () => addToast('Could not copy to the clipboard', 'error')
+    );
+  };
 
   const save = () => {
     setAgentSettings({ url, token });
@@ -79,9 +104,24 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
       aside={<StatusBadge enabled={saved.enabled} status={status} checking={checking} />}
     >
       <div className="flex flex-col gap-4">
-        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-          Start it in a terminal: <code className="rounded bg-muted px-1 font-mono text-foreground">{AGENT_COMMAND}</code>. It listens on 127.0.0.1 only and
-          prints a pairing token. Paste the token below. Only this app's origin and that token are accepted.
+        <div className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/40 p-3">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Start it in a terminal. It listens on 127.0.0.1 only and prints a pairing token. Paste the token below.
+          </p>
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-1.5">
+            <code className="min-w-0 truncate font-mono text-xs text-foreground" title={setupCommand} data-testid="agent-setup-command">
+              {setupCommand}
+            </code>
+            <Button
+              size="xs"
+              variant="secondary"
+              className="shrink-0"
+              onClick={() => copyCommand(setupCommand, 'setup')}
+            >
+              {copiedTarget === 'setup' ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedTarget === 'setup' ? 'Copied' : 'Copy'}
+            </Button>
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-3">
@@ -138,14 +178,36 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
           </div>
         </form>
 
-        {status && (
-          <p role="status" className={`text-xs ${status.state === 'connected' ? 'text-success' : 'text-destructive-text'}`}>
-            {status.state === 'connected'
-              ? `Connected to agent ${status.info.version}.${status.info.insecure ? ' TLS verification is off on this agent.' : ''}`
-              : status.state === 'unauthorized'
-                ? 'The agent is running, but the token is wrong. Copy it again from the agent output.'
-                : status.message}
+        {status && status.state === 'connected' && (
+          <p role="status" className="text-xs text-success">
+            {`Connected to agent ${status.info.version}.${status.info.insecure ? ' TLS verification is off on this agent.' : ''}`}
           </p>
+        )}
+
+        {status && status.state === 'unauthorized' && (
+          <p role="status" className="text-xs text-destructive-text">
+            The agent is running, but the token is wrong. Copy it again from the agent output.
+          </p>
+        )}
+
+        {status && status.state === 'unreachable' && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning-bg px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
+            data-testid="agent-recovery-notice"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning-text" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <span>{status.message}</span>{' '}
+              <button
+                type="button"
+                className="rounded font-medium text-warning-text hover:underline focus-ring"
+                onClick={() => copyCommand(restartCommand, 'recovery')}
+              >
+                {copiedTarget === 'recovery' ? 'Copied' : 'Copy command'}
+              </button>
+            </div>
+          </div>
         )}
 
         <p className="text-xs leading-relaxed text-muted-foreground">

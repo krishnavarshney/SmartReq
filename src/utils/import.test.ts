@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { detectImportFormat, openApiToCollection, parseOpenApiSpec } from './openapi';
+import {
+  detectImportFormat,
+  exampleFromSchema,
+  MAX_EXAMPLE_ARRAY_ITEMS,
+  MAX_EXAMPLE_NODES,
+  MAX_EXAMPLE_STRING_LENGTH,
+  openApiToCollection,
+  parseOpenApiSpec,
+} from './openapi';
 import { parsePostmanCollection } from './postman';
 
 const spec = {
@@ -29,6 +37,8 @@ describe('detectImportFormat', () => {
     expect(detectImportFormat(JSON.stringify(spec))).toBe('openapi');
     expect(detectImportFormat('openapi: 3.0.0\ninfo:\n  title: x')).toBe('openapi');
     expect(detectImportFormat(JSON.stringify({ info: { name: 'x' }, item: [] }))).toBe('postman');
+    expect(detectImportFormat(JSON.stringify({ name: 'Prod', _postman_variable_scope: 'environment', values: [] }))).toBe('postman-environment');
+    expect(detectImportFormat(JSON.stringify({ name: 'Globals', _postman_variable_scope: 'globals', values: [] }))).toBe('postman-globals');
     expect(detectImportFormat('hello')).toBe('unknown');
   });
 });
@@ -59,6 +69,90 @@ describe('openApiToCollection', () => {
     const c = await parseOpenApiSpec(yaml);
     expect(c.name).toBe('Yaml API');
     expect(c.children[0].type === 'request' && c.children[0].request.url).toBe('https://y.dev/a');
+  });
+
+  it('bounds generated request body examples for huge minLength and minItems', () => {
+    const hugeSpec = {
+      openapi: '3.0.0',
+      info: { title: 'Huge', version: '1' },
+      paths: {
+        '/huge': {
+          post: {
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      text: { type: 'string', minLength: 2_000_000 },
+                      items: { type: 'array', minItems: 200_000, items: { type: 'string' } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    const c = openApiToCollection(hugeSpec);
+    const req = c.children[0];
+    if (req.type !== 'request') throw new Error('expected request');
+    const body = JSON.parse(req.request.body.jsonBody ?? '');
+    expect(body.text.length).toBe(MAX_EXAMPLE_STRING_LENGTH);
+    expect(body.items.length).toBe(MAX_EXAMPLE_ARRAY_ITEMS);
+  });
+});
+
+describe('exampleFromSchema bounds', () => {
+  const countNodes = (v: unknown): number => {
+    if (Array.isArray(v)) return 1 + v.reduce((sum, item) => sum + countNodes(item), 0);
+    if (v && typeof v === 'object') return 1 + Object.values(v).reduce((sum, val) => sum + countNodes(val), 0);
+    return 1;
+  };
+
+  it('clamps huge minLength and minItems while preserving normal bounds', () => {
+    expect(exampleFromSchema({}, { type: 'string', minLength: 2_000_000 }).length).toBe(MAX_EXAMPLE_STRING_LENGTH);
+    expect(exampleFromSchema({}, { type: 'array', minItems: 200_000, items: { type: 'string' } }).length).toBe(MAX_EXAMPLE_ARRAY_ITEMS);
+    expect(exampleFromSchema({}, { type: 'string', minLength: 10 })).toBe('stringxxxx');
+    expect(exampleFromSchema({}, { type: 'string', maxLength: 3 })).toBe('str');
+    expect(exampleFromSchema({}, { type: 'array', minItems: 3, items: { type: 'integer' } })).toEqual([0, 0, 0]);
+  });
+
+  it('enforces total node budget across nested minItems arrays and wide objects', () => {
+    const nested = {
+      type: 'array',
+      minItems: 50,
+      items: {
+        type: 'array',
+        minItems: 50,
+        items: {
+          type: 'array',
+          minItems: 50,
+          items: { type: 'string' },
+        },
+      },
+    };
+    const value = exampleFromSchema({}, nested);
+    expect(countNodes(value)).toBeLessThanOrEqual(MAX_EXAMPLE_NODES);
+    expect(JSON.stringify(value).length).toBeLessThan(10_000);
+
+    const wideProps: Record<string, { type: string }> = {};
+    for (let i = 0; i < 500; i++) wideProps[`p${i}`] = { type: 'string' };
+    const wideObj = exampleFromSchema({}, { type: 'object', properties: wideProps });
+    expect(Object.keys(wideObj).length).toBeLessThanOrEqual(MAX_EXAMPLE_NODES);
+  });
+
+  it('handles non-finite and negative length/item bounds safely', () => {
+    expect(exampleFromSchema({}, { type: 'string', minLength: Infinity })).toBe('string');
+    expect(exampleFromSchema({}, { type: 'string', minLength: NaN })).toBe('string');
+    expect(exampleFromSchema({}, { type: 'string', minLength: -10 })).toBe('string');
+    expect(exampleFromSchema({}, { type: 'string', maxLength: -5 })).toBe('');
+    expect(exampleFromSchema({}, { type: 'string', maxLength: Infinity })).toBe('string');
+    expect(exampleFromSchema({}, { type: 'array', minItems: Infinity, items: { type: 'string' } })).toEqual(['string']);
+    expect(exampleFromSchema({}, { type: 'array', minItems: NaN, items: { type: 'string' } })).toEqual(['string']);
+    expect(exampleFromSchema({}, { type: 'array', minItems: -5, items: { type: 'string' } })).toEqual(['string']);
+    expect(exampleFromSchema({}, { type: 'array', maxItems: -1, items: { type: 'string' } })).toEqual([]);
   });
 });
 

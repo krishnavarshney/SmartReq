@@ -21,7 +21,7 @@ const SIZES: Record<InputSize, string> = {
 /** Shared field look for non-shadcn inputs (textareas, custom editors). */
 export const inputBaseClass =
   'w-full rounded-md border bg-transparent dark:bg-input/30 text-foreground placeholder:text-muted-foreground ' +
-  'transition-[border-color,box-shadow] duration-150 outline-hidden focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 ' +
+  'transition-[border-color,box-shadow] duration-150 outline-hidden focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring ' +
   'disabled:cursor-not-allowed disabled:opacity-50';
 
 /** shadcn Input at the app's density; with `icon`, a shadcn Input Group. */

@@ -138,6 +138,8 @@ export interface ApiResponse {
   cookies?: ResponseCookie[];
   /** Sent through the local SmartReq agent instead of the browser's fetch. */
   via?: 'agent';
+  /** Reference to the deduplicated response body in IndexedDB's `responses` store. */
+  responseId?: string;
 }
 
 interface BaseLog {

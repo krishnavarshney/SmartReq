@@ -6,7 +6,6 @@ import {
   CommandInput,
   CommandItem as ShadCommandItem,
   CommandList,
-  CommandSeparator,
   CommandShortcut,
 } from '../shadcn/command';
 import { Kbd } from './Tooltip';
@@ -69,27 +68,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, i
       className="top-[12vh] translate-y-0 rounded-xl bg-popover data-[state=closed]:animate-none data-[state=open]:animate-none sm:max-w-xl"
     >
       <CommandInput value={query} onValueChange={setQuery} placeholder="Search requests and commands…" className="text-body" />
-      <CommandList className="max-h-[min(440px,60vh)]">
+      <CommandList className="max-h-[min(440px,60vh)] [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:border-t [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:border-border [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-1!">
         <CommandEmpty className="py-8 text-center text-body text-muted-foreground">No results for “{query.trim()}”</CommandEmpty>
-        {groups.map(([group, groupItems], gi) => (
-          <React.Fragment key={group}>
-            {gi > 0 && <CommandSeparator />}
-            <CommandGroup heading={group}>
-              {groupItems.map((item) => (
-                <ShadCommandItem
-                  key={item.id}
-                  value={`${item.title} ${item.id}`}
-                  keywords={item.keywords ? [item.keywords, group] : [group]}
-                  onSelect={() => run(item)}
-                  className="h-8 py-0! text-body touch:h-10 [&_svg]:size-4! [&_svg]:text-muted-foreground"
-                >
-                  {item.icon}
-                  <span className="truncate">{item.title}</span>
-                  {item.shortcut && <CommandShortcut>{item.shortcut}</CommandShortcut>}
-                </ShadCommandItem>
-              ))}
-            </CommandGroup>
-          </React.Fragment>
+        {groups.map(([group, groupItems]) => (
+          <CommandGroup key={group} heading={group}>
+            {groupItems.map((item) => (
+              <ShadCommandItem
+                key={item.id}
+                value={`${item.title} ${item.id}`}
+                keywords={item.keywords ? [item.keywords, group] : [group]}
+                onSelect={() => run(item)}
+                className="h-8 py-0! text-body touch:h-10 [&_svg]:size-4! [&_svg]:text-muted-foreground"
+              >
+                {item.icon}
+                <span className="truncate">{item.title}</span>
+                {item.shortcut && <CommandShortcut>{item.shortcut}</CommandShortcut>}
+              </ShadCommandItem>
+            ))}
+          </CommandGroup>
         ))}
       </CommandList>
       <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-meta text-muted-foreground">

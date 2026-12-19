@@ -93,7 +93,7 @@ export const SequenceDiagram: React.FC<SequenceDiagramProps> = ({ steps, run, se
                   onClick={() => onSelectStep(step.node.id)}
                   aria-label={label}
                   aria-current={selected ? 'true' : undefined}
-                  className={`absolute inset-x-0 block text-left focus-ring ${selected ? 'bg-primary/[0.06]' : 'hover:bg-accent/50'} ${muted ? 'opacity-55' : ''}`}
+                  className={`absolute inset-x-0 block text-left focus-ring ${selected ? 'bg-primary/[0.06]' : 'hover:bg-accent/50'}`}
                   style={{ top: 8 + index * ROW, height: ROW }}
                 >
                   {/* Request arrow */}
@@ -101,12 +101,12 @@ export const SequenceDiagram: React.FC<SequenceDiagramProps> = ({ steps, run, se
                     <span className="flex items-center justify-center gap-1.5 px-2 font-mono text-meta leading-4">
                       <span className="tabular-nums text-muted-foreground">{index + 1}.</span>
                       <span className={`font-semibold ${getMethodClass(method)}`}>{method}</span>
-                      <span className="truncate text-foreground">{displayPath(url) || '/'}</span>
+                      <span className={`truncate ${muted ? 'text-muted-foreground' : 'text-foreground'}`}>{displayPath(url) || '/'}</span>
                     </span>
-                    <span className={`relative mt-1 block border-t ${muted ? 'border-dashed border-muted-foreground/60' : 'border-foreground/70'}`}>
+                    <span className={`relative mt-1 block border-t ${muted ? 'border-dashed border-muted-foreground' : 'border-foreground/70'}`}>
                       <span
                         aria-hidden
-                        className={`absolute -right-px -top-[4.5px] h-0 w-0 border-y-[4px] border-l-[7px] border-y-transparent ${muted ? 'border-l-muted-foreground/60' : 'border-l-foreground/70'}`}
+                        className={`absolute -right-px -top-[4.5px] h-0 w-0 border-y-[4px] border-l-[7px] border-y-transparent ${muted ? 'border-l-muted-foreground' : 'border-l-foreground/70'}`}
                       />
                     </span>
                   </span>
@@ -121,13 +121,13 @@ export const SequenceDiagram: React.FC<SequenceDiagramProps> = ({ steps, run, se
                       <>
                         <span
                           className={`relative block border-t border-dashed ${
-                            ran ? (res!.status ? 'border-foreground/50' : 'border-destructive/70') : 'border-muted-foreground/40'
+                            ran ? (res!.status ? 'border-foreground/50' : 'border-destructive/70') : 'border-muted-foreground'
                           }`}
                         >
                           <span
                             aria-hidden
                             className={`absolute -left-px -top-[4.5px] h-0 w-0 border-y-[4px] border-r-[7px] border-y-transparent ${
-                              ran ? (res!.status ? 'border-r-foreground/50' : 'border-r-destructive/70') : 'border-r-muted-foreground/40'
+                              ran ? (res!.status ? 'border-r-foreground/50' : 'border-r-destructive/70') : 'border-r-muted-foreground'
                             }`}
                           />
                         </span>

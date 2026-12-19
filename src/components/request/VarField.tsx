@@ -15,7 +15,7 @@ interface VarFieldProps {
 /** A form-sized text field with `{{variable}}` highlighting and autocomplete. */
 export const VarField: React.FC<VarFieldProps> = ({ value, onChange, variables, placeholder, id, className = '', ...rest }) => (
   <div
-    className={`h-8 w-full min-w-0 rounded-md border border-input bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${className}`}
+    className={`h-8 w-full min-w-0 rounded-md border border-input bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring ${className}`}
   >
     <VariablePreviewInput
       id={id}

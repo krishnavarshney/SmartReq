@@ -16,6 +16,7 @@
  */
 import type { ApiRequest, AuthDetails, AuthType, BodyDetails, BodyType, GrantType, HttpMethod, KeyValueItem, RequestProtocol, RequestSettings } from '../types';
 import { parseQueryString, serializeQuery, splitUrl } from './http-data';
+import { isDynamicVariable } from './interpolation';
 
 export const SHARE_VERSION = 1;
 export const SHARE_PREFIX = '#share=';
@@ -35,8 +36,14 @@ export interface SharedRequest {
 export interface EncodeResult {
   /** The fragment payload, without `#share=`. */
   payload: string;
-  /** Human labels of the values that were removed, e.g. "Bearer token", "Header Cookie". */
+  /** Human labels of all values and scripts removed, e.g. "Bearer token", "Pre-request script". */
   removed: string[];
+  /** Human labels of secret values removed, e.g. "Bearer token", "Header Cookie". */
+  removedSecrets: string[];
+  /** Human labels of scripts removed, e.g. "Pre-request script", "Test script". */
+  removedScripts: string[];
+  /** Non-dynamic `{{variable}}` names referenced by the shared request. */
+  variables: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -94,18 +101,21 @@ const scrubUrl = (url: string): { url: string; password: boolean; query: boolean
  * A copy of `request` that is safe to put in a link, plus a list of what was removed.
  * Scripts are left out: they may hold secrets, and a link should never carry code.
  */
-export const stripSecrets = (request: ApiRequest): { request: ApiRequest; removed: string[] } => {
-  const removed: string[] = [];
+export const stripSecrets = (
+  request: ApiRequest
+): { request: ApiRequest; removed: string[]; removedSecrets: string[]; removedScripts: string[] } => {
+  const removedSecrets: string[] = [];
+  const removedScripts: string[] = [];
   const auth = request.auth ?? { type: 'none' };
   const safeAuth: AuthDetails = { type: auth.type };
   if (auth.type === 'bearer' || auth.type === 'jwt') {
-    safeAuth.token = scrub(auth.token, auth.type === 'jwt' ? 'JWT' : 'Bearer token', removed);
+    safeAuth.token = scrub(auth.token, auth.type === 'jwt' ? 'JWT' : 'Bearer token', removedSecrets);
   } else if (auth.type === 'basic') {
     safeAuth.basicUser = auth.basicUser;
-    safeAuth.basicPass = scrub(auth.basicPass, 'Basic auth password', removed);
+    safeAuth.basicPass = scrub(auth.basicPass, 'Basic auth password', removedSecrets);
   } else if (auth.type === 'apiKey') {
     safeAuth.apiKeyKey = auth.apiKeyKey;
-    safeAuth.apiKeyValue = scrub(auth.apiKeyValue, 'API key', removed);
+    safeAuth.apiKeyValue = scrub(auth.apiKeyValue, 'API key', removedSecrets);
     safeAuth.apiKeyAddTo = auth.apiKeyAddTo;
   } else if (auth.type === 'oauth2' && auth.oauth2) {
     const o = auth.oauth2;
@@ -117,39 +127,112 @@ export const stripSecrets = (request: ApiRequest): { request: ApiRequest; remove
       clientId: o.clientId,
       scope: o.scope,
       username: o.username,
-      accessToken: scrub(o.accessToken, 'OAuth 2.0 access token', removed),
-      clientSecret: scrub(o.clientSecret, 'OAuth 2.0 client secret', removed),
-      password: scrub(o.password, 'OAuth 2.0 password', removed),
+      accessToken: scrub(o.accessToken, 'OAuth 2.0 access token', removedSecrets),
+      clientSecret: scrub(o.clientSecret, 'OAuth 2.0 client secret', removedSecrets),
+      password: scrub(o.password, 'OAuth 2.0 password', removedSecrets),
     };
   }
 
   // The URL first, so its query and the params list (kept in sync by the editor) stay aligned.
   const cleanUrl = scrubUrl(request.url ?? '');
   const url = cleanUrl.url;
-  if (cleanUrl.password) removed.push('Password in URL');
-  const before = removed.length;
-  const queryParams = scrubRows(request.queryParams, 'Query', removed) ?? [];
+  if (cleanUrl.password) removedSecrets.push('Password in URL');
+  const before = removedSecrets.length;
+  const queryParams = scrubRows(request.queryParams, 'Query', removedSecrets) ?? [];
   // A secret in the URL's query is normally also a params row; count it once.
-  if (cleanUrl.query && removed.length === before) removed.push('Query value');
+  if (cleanUrl.query && removedSecrets.length === before) removedSecrets.push('Query value');
 
   const body = request.body ?? { type: 'none' };
   const safeBody: BodyDetails = {
     ...body,
-    formData: scrubRows(body.formData, 'Form field', removed),
-    urlEncoded: scrubRows(body.urlEncoded, 'Form field', removed),
+    formData: scrubRows(body.formData, 'Form field', removedSecrets),
+    urlEncoded: scrubRows(body.urlEncoded, 'Form field', removedSecrets),
   };
 
   const safe: ApiRequest = {
     ...request,
     url,
     queryParams,
-    headers: scrubRows(request.headers, 'Header', removed) ?? [],
+    headers: scrubRows(request.headers, 'Header', removedSecrets) ?? [],
     auth: safeAuth,
     body: safeBody,
   };
+  if (request.preRequestScript?.trim()) removedScripts.push('Pre-request script');
+  if (request.testScript?.trim()) removedScripts.push('Test script');
   delete safe.preRequestScript;
   delete safe.testScript;
-  return { request: safe, removed };
+  const removed = [...removedSecrets, ...removedScripts];
+  return { request: safe, removed, removedSecrets, removedScripts };
+};
+
+/**
+ * Collect unique non-dynamic `{{variable}}` names referenced by `request`
+ * (URL, enabled params/headers/path vars, auth fields, and body).
+ */
+export const extractRequestVariables = (request: ApiRequest): string[] => {
+  const seen = new Set<string>();
+  const vars: string[] = [];
+
+  const scan = (text: string | undefined) => {
+    if (!text || !text.includes('{{')) return;
+    for (const match of text.matchAll(/\{\{([^{}]+)\}\}/g)) {
+      const name = match[1].trim();
+      if (!name || isDynamicVariable(name)) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      vars.push(name);
+    }
+  };
+
+  const scanRows = (rows: KeyValueItem[] | undefined) => {
+    for (const row of rows ?? []) {
+      if (!row.enabled) continue;
+      scan(row.key);
+      scan(row.value);
+    }
+  };
+
+  scan(request.url);
+  scanRows(request.queryParams);
+  scanRows(request.headers);
+  scanRows(request.pathVariables);
+
+  const auth = request.auth;
+  if (auth) {
+    if (auth.type === 'bearer' || auth.type === 'jwt') scan(auth.token);
+    else if (auth.type === 'basic') {
+      scan(auth.basicUser);
+      scan(auth.basicPass);
+    } else if (auth.type === 'apiKey') {
+      scan(auth.apiKeyKey);
+      scan(auth.apiKeyValue);
+    } else if (auth.type === 'oauth2' && auth.oauth2) {
+      const o = auth.oauth2;
+      scan(o.accessTokenUrl);
+      scan(o.authUrl);
+      scan(o.callbackUrl);
+      scan(o.clientId);
+      scan(o.clientSecret);
+      scan(o.scope);
+      scan(o.username);
+      scan(o.password);
+      scan(o.accessToken);
+    }
+  }
+
+  const body = request.body;
+  if (body) {
+    if (body.type === 'json') scan(body.jsonBody);
+    else if (body.type === 'raw') scan(body.rawBody);
+    else if (body.type === 'graphql') {
+      scan(body.graphqlQuery);
+      scan(body.graphqlVariables);
+    } else if (body.type === 'form-data') scanRows(body.formData);
+    else if (body.type === 'x-www-form-urlencoded') scanRows(body.urlEncoded);
+  }
+
+  return vars;
 };
 
 // ---------------------------------------------------------------------------
@@ -236,22 +319,23 @@ const toWire = (request: ApiRequest) => {
   };
 };
 
-/** Encode a request for a share link. Secrets are removed first; `removed` says which. */
+/** Encode a request for a share link. Secrets and scripts are removed first; `removed` says which. */
 export const encodeShareLink = async (request: ApiRequest, name: string): Promise<EncodeResult> => {
-  const { request: safe, removed } = stripSecrets(request);
+  const { request: safe, removed, removedSecrets, removedScripts } = stripSecrets(request);
+  const variables = extractRequestVariables(safe);
   const json = JSON.stringify({ v: SHARE_VERSION, n: name, r: toWire(safe) });
   const bytes = new TextEncoder().encode(json);
   if (bytes.length > MAX_SHARE_BYTES) throw new ShareLinkError('This request is too large to share as a link.');
   if (hasCompression()) {
     try {
       const packed = await pipe(bytes, new CompressionStream('deflate-raw'), MAX_SHARE_BYTES * 2);
-      return { payload: `z.${toBase64Url(packed)}`, removed };
+      return { payload: `z.${toBase64Url(packed)}`, removed, removedSecrets, removedScripts, variables };
     } catch (e) {
       if (e instanceof ShareLinkError) throw e;
       // 'deflate-raw' unsupported in this browser: fall through to plain JSON.
     }
   }
-  return { payload: `j.${toBase64Url(bytes)}`, removed };
+  return { payload: `j.${toBase64Url(bytes)}`, removed, removedSecrets, removedScripts, variables };
 };
 
 /** Full link for the current page, e.g. `https://app.example/#share=z.abc`. */

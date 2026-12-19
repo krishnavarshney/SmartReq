@@ -143,7 +143,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
         aria-label={`${item.key || 'New'} value`}
         onChange={(e) => onChange(e.target.value)}
         spellCheck={false}
-        className={`${className} bg-transparent px-2 font-mono text-xs text-foreground outline-hidden placeholder:font-sans placeholder:text-muted-foreground/60`}
+        className={`${className} bg-transparent px-2 font-mono text-xs text-foreground outline-hidden placeholder:font-sans placeholder:text-muted-foreground`}
       />
     );
 
@@ -339,7 +339,7 @@ export const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
                 onChange={(e) => set({ key: e.target.value })}
                 list={keyList}
                 spellCheck={false}
-                className={`h-full w-full bg-transparent px-2 font-mono text-xs outline-hidden placeholder:font-sans placeholder:text-muted-foreground/60 ${
+                className={`h-full w-full bg-transparent px-2 font-mono text-xs outline-hidden placeholder:font-sans placeholder:text-muted-foreground ${
                   warning ? 'text-warning-text' : 'text-foreground'
                 }`}
               />

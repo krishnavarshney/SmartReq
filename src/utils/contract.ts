@@ -16,7 +16,14 @@ export interface ContractIssue {
   /** JSONPath-style location in the body, e.g. `$.items[2].price`. Empty for non-body issues. */
   path: string;
   message: string;
+  /**
+   * 'warning' marks something that couldn't be checked (e.g. a `pattern` too complex to
+   * run safely). Warnings are reported but never fail the contract.
+   */
+  severity?: 'warning';
 }
+
+const isError = (i: ContractIssue) => i.severity !== 'warning';
 
 export interface ContractResult {
   /** e.g. `GET /users/{id}`, or null when the spec has no matching operation. */
@@ -131,6 +138,269 @@ export const findOperation = (spec: any, method: string, url: string): { templat
 /* Schema validation                                                   */
 /* ------------------------------------------------------------------ */
 
+export const MAX_PATTERN_LENGTH = 512;
+export const MAX_PATTERN_INPUT_LENGTH = 10_000;
+const MAX_PATTERN_CACHE_SIZE = 256;
+const MAX_QUANTIFIER_BOUND = 1000;
+const MAX_CONSECUTIVE_VARIABLE_QUANTIFIERS = 3;
+const MAX_TOTAL_VARIABLE_QUANTIFIERS = 25;
+
+interface GroupSummary {
+  safe: boolean;
+  hasVariableQuantifier: boolean;
+  hasUnboundedQuantifier: boolean;
+  hasRepeatingQuantifier: boolean;
+  hasAlternation: boolean;
+  hasLookaround: boolean;
+}
+
+/**
+ * Static linear-time ReDoS safety check for untrusted OpenAPI `pattern` strings.
+ * Rejects patterns with nested/catastrophic quantifiers, quantified alternations or
+ * lookarounds, backreferences, adjacent unbounded quantifiers, or excessive bounds.
+ */
+export const isSafePattern = (pattern: string): boolean => {
+  if (pattern.length > MAX_PATTERN_LENGTH) return false;
+  let pos = 0;
+  let totalVariableQuantifiers = 0;
+
+  const parseQuantifier = (): { min: number; max: number } | null => {
+    const ch = pattern[pos];
+    let q: { min: number; max: number } | null = null;
+    if (ch === '*') {
+      pos++;
+      q = { min: 0, max: Infinity };
+    } else if (ch === '+') {
+      pos++;
+      q = { min: 1, max: Infinity };
+    } else if (ch === '?') {
+      pos++;
+      q = { min: 0, max: 1 };
+    } else if (ch === '{') {
+      const m = pattern.slice(pos).match(/^\{(\d+)(?:,(\d*))?\}/);
+      if (!m) return null;
+      const min = Number(m[1]);
+      const max = m[2] === undefined ? min : m[2] === '' ? Infinity : Number(m[2]);
+      if (min > MAX_QUANTIFIER_BOUND || (Number.isFinite(max) && max > MAX_QUANTIFIER_BOUND) || max < min) {
+        return { min: -1, max: -1 }; // signal invalid/excessive bound
+      }
+      pos += m[0].length;
+      q = { min, max };
+    }
+    if (q && pattern[pos] === '?') pos++; // lazy modifier
+    return q;
+  };
+
+  const skipEscape = (): boolean => {
+    // `pos` points right after `\`
+    if (pos >= pattern.length) return false;
+    const ch = pattern[pos++];
+    // Backreferences (\1..\9, \k<name>) can trigger exponential backtracking.
+    if ((ch >= '1' && ch <= '9') || ch === 'k') return false;
+    if ((ch === 'p' || ch === 'P' || ch === 'u') && pattern[pos] === '{') {
+      const end = pattern.indexOf('}', pos + 1);
+      if (end === -1) return false;
+      pos = end + 1;
+    }
+    return true;
+  };
+
+  const skipCharClass = (): boolean => {
+    // `pos` points right after `[`
+    while (pos < pattern.length) {
+      const ch = pattern[pos++];
+      if (ch === '\\') {
+        if (pos >= pattern.length) return false;
+        pos++;
+      } else if (ch === ']') {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const parseSequence = (inGroup: boolean): GroupSummary => {
+    const summary: GroupSummary = {
+      safe: true,
+      hasVariableQuantifier: false,
+      hasUnboundedQuantifier: false,
+      hasRepeatingQuantifier: false,
+      hasAlternation: false,
+      hasLookaround: false,
+    };
+    let prevUnbounded = false;
+    let consecutiveVariable = 0;
+
+    while (pos < pattern.length) {
+      const ch = pattern[pos];
+      if (ch === ')') {
+        if (!inGroup) summary.safe = false;
+        return summary;
+      }
+      if (ch === '|') {
+        summary.hasAlternation = true;
+        prevUnbounded = false;
+        consecutiveVariable = 0;
+        pos++;
+        continue;
+      }
+      // Standalone quantifier without an atom is invalid.
+      if (ch === '*' || ch === '+' || ch === '?') {
+        summary.safe = false;
+        return summary;
+      }
+
+      let atomGroup: GroupSummary | null = null;
+      if (ch === '\\') {
+        pos++;
+        if (!skipEscape()) {
+          summary.safe = false;
+          return summary;
+        }
+      } else if (ch === '[') {
+        pos++;
+        if (!skipCharClass()) {
+          summary.safe = false;
+          return summary;
+        }
+      } else if (ch === '(') {
+        pos++;
+        let isLookaround = false;
+        if (pattern[pos] === '?') {
+          pos++;
+          if (pattern[pos] === '=' || pattern[pos] === '!') {
+            isLookaround = true;
+            pos++;
+          } else if (pattern[pos] === '<' && (pattern[pos + 1] === '=' || pattern[pos + 1] === '!')) {
+            isLookaround = true;
+            pos += 2;
+          } else if (pattern[pos] === '<') {
+            const end = pattern.indexOf('>', pos + 1);
+            if (end === -1) {
+              summary.safe = false;
+              return summary;
+            }
+            pos = end + 1;
+          } else if (pattern[pos] === ':') {
+            pos++;
+          } else {
+            // Modifier group e.g. (?i:...)
+            const colon = pattern.indexOf(':', pos);
+            if (colon === -1) {
+              summary.safe = false;
+              return summary;
+            }
+            pos = colon + 1;
+          }
+        }
+        atomGroup = parseSequence(true);
+        if (!atomGroup.safe || pattern[pos] !== ')') {
+          summary.safe = false;
+          return summary;
+        }
+        pos++;
+        if (isLookaround) atomGroup.hasLookaround = true;
+      } else if (ch === '^' || ch === '$') {
+        prevUnbounded = false;
+        consecutiveVariable = 0;
+        pos++;
+        continue;
+      } else {
+        pos++;
+      }
+
+      const q = parseQuantifier();
+      if (q && q.min === -1) {
+        summary.safe = false;
+        return summary;
+      }
+
+      if (q) {
+        const isVariable = q.min !== q.max;
+        const isUnbounded = !Number.isFinite(q.max);
+        const isRepeating = q.max > 1;
+
+        if (isVariable) {
+          totalVariableQuantifiers++;
+          consecutiveVariable++;
+          if (totalVariableQuantifiers > MAX_TOTAL_VARIABLE_QUANTIFIERS || consecutiveVariable > MAX_CONSECUTIVE_VARIABLE_QUANTIFIERS) {
+            summary.safe = false;
+            return summary;
+          }
+        } else {
+          consecutiveVariable = 0;
+        }
+
+        if (isUnbounded) {
+          if (prevUnbounded) {
+            summary.safe = false;
+            return summary;
+          }
+          prevUnbounded = true;
+        } else {
+          prevUnbounded = false;
+        }
+
+        if (atomGroup) {
+          // Reject nested quantifiers, quantified alternations, and quantified lookarounds.
+          if (isUnbounded && (atomGroup.hasVariableQuantifier || atomGroup.hasRepeatingQuantifier || atomGroup.hasAlternation || atomGroup.hasLookaround)) {
+            summary.safe = false;
+            return summary;
+          }
+          if (isRepeating && (atomGroup.hasUnboundedQuantifier || atomGroup.hasLookaround)) {
+            summary.safe = false;
+            return summary;
+          }
+          if (q.max > 4 && (atomGroup.hasVariableQuantifier || atomGroup.hasAlternation)) {
+            summary.safe = false;
+            return summary;
+          }
+        }
+
+        if (isVariable) summary.hasVariableQuantifier = true;
+        if (isUnbounded) summary.hasUnboundedQuantifier = true;
+        if (isRepeating) summary.hasRepeatingQuantifier = true;
+      } else {
+        prevUnbounded = false;
+        consecutiveVariable = 0;
+      }
+
+      if (atomGroup) {
+        if (atomGroup.hasVariableQuantifier) summary.hasVariableQuantifier = true;
+        if (atomGroup.hasUnboundedQuantifier) summary.hasUnboundedQuantifier = true;
+        if (atomGroup.hasRepeatingQuantifier) summary.hasRepeatingQuantifier = true;
+        if (atomGroup.hasAlternation) summary.hasAlternation = true;
+        if (atomGroup.hasLookaround) summary.hasLookaround = true;
+      }
+    }
+
+    if (inGroup) summary.safe = false; // unclosed group
+    return summary;
+  };
+
+  return parseSequence(false).safe;
+};
+
+const patternCache = new Map<string, RegExp | null>();
+
+const compileSafePattern = (pattern: string): RegExp | null => {
+  if (patternCache.has(pattern)) return patternCache.get(pattern) ?? null;
+  let compiled: RegExp | null = null;
+  if (isSafePattern(pattern)) {
+    try {
+      compiled = new RegExp(pattern, 'u');
+    } catch {
+      compiled = null;
+    }
+  }
+  if (patternCache.size >= MAX_PATTERN_CACHE_SIZE) {
+    const oldest = patternCache.keys().next().value;
+    if (oldest !== undefined) patternCache.delete(oldest);
+  }
+  patternCache.set(pattern, compiled);
+  return compiled;
+};
+
 const FORMATS: Record<string, RegExp> = {
   'date-time': /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2})?$/,
   date: /^\d{4}-\d{2}-\d{2}$/,
@@ -159,15 +429,26 @@ export const validateSchema = (root: any, schemaIn: any, value: unknown, path = 
   }
   if (!schema || typeof schema !== 'object') return issues;
   const add = (message: string, at = path) => issues.length < MAX_ISSUES && issues.push({ path: at, message });
+  // One warning per distinct message: an array of 500 items sharing a skipped pattern is one note, not 500.
+  const warn = (message: string, at = path) => {
+    if (issues.length < MAX_ISSUES && !issues.some((i) => i.severity === 'warning' && i.message === message)) {
+      issues.push({ path: at, message, severity: 'warning' });
+    }
+  };
 
   if (Array.isArray(schema.allOf)) schema.allOf.forEach((s: any) => validateSchema(root, s, value, path, issues, depth + 1));
   const alternatives = schema.oneOf ?? schema.anyOf;
   if (Array.isArray(alternatives) && alternatives.length) {
-    const results = alternatives.map((s: any) => validateSchema(root, s, value, path, [], depth + 1));
-    if (!results.some((r: ContractIssue[]) => r.length === 0)) {
+    const results: ContractIssue[][] = alternatives.map((s: any) => validateSchema(root, s, value, path, [], depth + 1));
+    const errorCount = (r: ContractIssue[]) => r.filter(isError).length;
+    const passing = results.find((r) => errorCount(r) === 0);
+    if (passing) {
+      passing.forEach((i) => warn(i.message, i.path));
+    } else {
       // Report the branch that came closest, which is usually the intended one.
-      const best = results.reduce((a: ContractIssue[], b: ContractIssue[]) => (b.length < a.length ? b : a));
-      if (best.length) best.forEach((i: ContractIssue) => add(i.message, i.path));
+      const best = results.reduce((a, b) => (errorCount(b) < errorCount(a) ? b : a));
+      const bestErrors = best.filter(isError);
+      if (bestErrors.length) bestErrors.forEach((i) => add(i.message, i.path));
       else add(`doesn't match any of the ${alternatives.length} allowed shapes`);
     }
   }
@@ -194,10 +475,12 @@ export const validateSchema = (root: any, schemaIn: any, value: unknown, path = 
     if (typeof schema.minLength === 'number' && value.length < schema.minLength) add(`should be at least ${schema.minLength} characters`);
     if (typeof schema.maxLength === 'number' && value.length > schema.maxLength) add(`should be at most ${schema.maxLength} characters`);
     if (typeof schema.pattern === 'string') {
-      try {
-        if (!new RegExp(schema.pattern, 'u').test(value)) add(`should match ${schema.pattern}`);
-      } catch {
-        /* pattern this engine can't compile: skip */
+      if (value.length > MAX_PATTERN_INPUT_LENGTH) {
+        warn(`pattern ${schema.pattern} not checked (value is over ${MAX_PATTERN_INPUT_LENGTH} characters)`);
+      } else {
+        const re = compileSafePattern(schema.pattern);
+        if (!re) warn(`pattern ${schema.pattern} not checked (too complex to run safely)`);
+        else if (!re.test(value)) add(`should match ${schema.pattern}`);
       }
     }
     const fmt = FORMATS[schema.format];
@@ -308,8 +591,14 @@ export const checkContract = (spec: any, method: string, url: string, response: 
 export const contractTestResult = (result: ContractResult): TestResult | null => {
   if (!result.matched) return null;
   const name = `Matches the OpenAPI contract (${result.operation}${result.responseKey ? ` → ${result.responseKey}` : ''})`;
-  if (!result.issues.length) return { name, passed: true };
-  const shown = result.issues.slice(0, 5).map((i) => (i.path ? `${i.path} ${i.message}` : i.message));
-  const more = result.issues.length > 5 ? ` (+${result.issues.length - 5} more)` : '';
+  const errors = result.issues.filter(isError);
+  const warnings = result.issues.length - errors.length;
+  if (!errors.length) {
+    // Say so when part of the contract was skipped, so a green check doesn't overclaim.
+    const note = warnings ? ` (${warnings} ${warnings === 1 ? 'pattern' : 'patterns'} not checked)` : '';
+    return { name: `${name}${note}`, passed: true };
+  }
+  const shown = errors.slice(0, 5).map((i) => (i.path ? `${i.path} ${i.message}` : i.message));
+  const more = errors.length > 5 ? ` (+${errors.length - 5} more)` : '';
   return { name, passed: false, error: `${shown.join('; ')}${more}` };
 };

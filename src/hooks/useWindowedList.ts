@@ -83,15 +83,21 @@ export const useWindowedList = (heights: number[], { threshold = 150, overscan =
   }, [enabled, measure, heights.length]);
 
   const scrollToIndex = useCallback(
-    (index: number) => {
+    (index: number, align: 'nearest' | 'center' = 'nearest') => {
       const list = listRef.current;
       const scroller = scrollParentOf(list);
       if (!list || !scroller || index < 0 || index >= heights.length) return;
       const listTop = list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
       const itemTop = listTop + offsets[index];
       const itemBottom = itemTop + heights[index];
-      if (itemTop < scroller.scrollTop) scroller.scrollTop = itemTop;
-      else if (itemBottom > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = itemBottom - scroller.clientHeight;
+      if (align === 'center') {
+        const target = itemTop - (scroller.clientHeight - heights[index]) / 2;
+        scroller.scrollTop = Math.max(0, target);
+      } else if (itemTop < scroller.scrollTop) {
+        scroller.scrollTop = itemTop;
+      } else if (itemBottom > scroller.scrollTop + scroller.clientHeight) {
+        scroller.scrollTop = itemBottom - scroller.clientHeight;
+      }
       measure();
     },
     [heights, offsets, measure]
