@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { checkContract, contractTestResult, findOperation, validateSchema } from './contract';
+import {
+  checkContract,
+  contractTestResult,
+  findOperation,
+  isSafePattern,
+  MAX_PATTERN_INPUT_LENGTH,
+  MAX_PATTERN_LENGTH,
+  validateSchema,
+} from './contract';
 
 const spec = {
   openapi: '3.0.3',
@@ -130,5 +138,55 @@ describe('validateSchema', () => {
     const root = { components: { schemas: { Node: { type: 'object', properties: { child: { $ref: '#/components/schemas/Node' } } } } } };
     const value = { child: { child: { child: { child: 'oops' } } } };
     expect(validateSchema(root, { $ref: '#/components/schemas/Node' }, value)[0].path).toBe('$.child.child.child.child');
+  });
+
+  it('enforces safe patterns and rejects unsafe ReDoS patterns without hanging', () => {
+    expect(validateSchema({}, { type: 'string', pattern: '^[a-z]+$' }, 'abc')).toEqual([]);
+    expect(validateSchema({}, { type: 'string', pattern: '^[a-z]+$' }, '123')[0].message).toBe('should match ^[a-z]+$');
+    expect(validateSchema({}, { type: 'string', pattern: '^(\\d{1,3}\\.){3}\\d{1,3}$' }, '127.0.0.1')).toEqual([]);
+    expect(validateSchema({}, { type: 'string', pattern: '^(active|inactive)$' }, 'pending')[0].message).toBe('should match ^(active|inactive)$');
+
+    // Repeated array-item validation reuses the cached RegExp.
+    const arrIssues = validateSchema({}, { type: 'array', items: { type: 'string', pattern: '^[a-z]+$' } }, ['ok', 'BAD', 'fine']);
+    expect(arrIssues).toEqual([{ path: '$[1]', message: 'should match ^[a-z]+$' }]);
+
+    const unsafePatterns = ['^(a+)+$', '^([a-z]+)*$', '^(a|aa)+$', '^(a+)\\1+$', '^a+a+$', 'a'.repeat(MAX_PATTERN_LENGTH + 1)];
+    const adversarialInput = `${'a'.repeat(28)}!`;
+    for (const pattern of unsafePatterns) {
+      expect(isSafePattern(pattern)).toBe(false);
+      const start = performance.now();
+      expect(validateSchema({}, { type: 'string', pattern }, adversarialInput)).toEqual([]);
+      expect(performance.now() - start).toBeLessThan(50);
+    }
+
+    // Skips pattern evaluation on overly long input strings.
+    expect(validateSchema({}, { type: 'string', pattern: '^[a-z]+$' }, `${'a'.repeat(MAX_PATTERN_INPUT_LENGTH)}!`)).toEqual([]);
+  });
+
+  it('completes checkContract quickly when a spec uses a nested-quantifier pattern', () => {
+    const redosSpec = {
+      openapi: '3.0.3',
+      paths: {
+        '/check': {
+          get: {
+            responses: {
+              200: {
+                description: 'ok',
+                content: { 'application/json': { schema: { type: 'string', pattern: '^(a+)+$' } } },
+              },
+            },
+          },
+        },
+      },
+    };
+    const start = performance.now();
+    const result = checkContract(redosSpec, 'GET', 'http://127.0.0.1/check', {
+      status: 200,
+      headers: json,
+      body: JSON.stringify(`${'a'.repeat(25)}!`),
+    });
+    expect(performance.now() - start).toBeLessThan(50);
+    expect(result.matched).toBe(true);
+    expect(result.issues).toEqual([]);
   });
 });
