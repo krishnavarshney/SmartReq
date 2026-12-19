@@ -36,16 +36,54 @@ export const detectImportFormat = (text: string): ImportFormat => {
   return 'unknown';
 };
 
+export const MAX_EXAMPLE_STRING_LENGTH = 1024;
+export const MAX_EXAMPLE_ARRAY_ITEMS = 50;
+export const MAX_EXAMPLE_NODES = 250;
+
+const sanitizeBound = (value: unknown, fallback: number, cap: number): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(Math.floor(value), cap));
+};
+
+const emptyForType = (schema: any): any => {
+  if (schema?.type === 'array') return [];
+  if (schema?.type === 'object' || schema?.properties) return {};
+  if (schema?.type === 'number' || schema?.type === 'integer') return 0;
+  if (schema?.type === 'boolean') return false;
+  return '';
+};
+
 // Helper to generate a placeholder value from a JSON schema.
-const generateValueFromSchema = (schema: any, depth = 0): any => {
+const generateValueFromSchema = (schema: any, depth = 0, budget = { remaining: MAX_EXAMPLE_NODES }): any => {
   if (!schema || depth > 6) return '';
-  if (schema.example !== undefined) return schema.example;
-  if (schema.default !== undefined) return schema.default;
-  if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0];
-  if (schema.allOf) return Object.assign({}, ...schema.allOf.map((s: any) => generateValueFromSchema(s, depth + 1)));
-  if (schema.oneOf || schema.anyOf) return generateValueFromSchema((schema.oneOf || schema.anyOf)[0], depth + 1);
+  if (budget.remaining <= 0) return emptyForType(schema);
+  if (schema.example !== undefined) {
+    budget.remaining -= 1;
+    return schema.example;
+  }
+  if (schema.default !== undefined) {
+    budget.remaining -= 1;
+    return schema.default;
+  }
+  if (Array.isArray(schema.enum) && schema.enum.length) {
+    budget.remaining -= 1;
+    return schema.enum[0];
+  }
+  if (Array.isArray(schema.allOf)) {
+    budget.remaining -= 1;
+    const merged: Record<string, any> = {};
+    for (const s of schema.allOf) {
+      if (budget.remaining <= 0) break;
+      const part = generateValueFromSchema(s, depth + 1, budget);
+      if (part && typeof part === 'object' && !Array.isArray(part)) Object.assign(merged, part);
+    }
+    return merged;
+  }
+  const alt = schema.oneOf || schema.anyOf;
+  if (Array.isArray(alt) && alt.length) return generateValueFromSchema(alt[0], depth + 1, budget);
   switch (schema.type) {
     case 'string':
+      budget.remaining -= 1;
       if (schema.format === 'date-time') return new Date().toISOString();
       if (schema.format === 'date') return new Date().toISOString().slice(0, 10);
       if (schema.format === 'email') return 'user@example.com';
@@ -53,12 +91,13 @@ const generateValueFromSchema = (schema: any, depth = 0): any => {
       if (schema.format === 'uri' || schema.format === 'url') return 'https://example.com';
       {
         // Respect length limits so generated examples pass the schema they came from.
-        const min = typeof schema.minLength === 'number' ? schema.minLength : 0;
-        const max = typeof schema.maxLength === 'number' ? schema.maxLength : Infinity;
+        const min = sanitizeBound(schema.minLength, 0, MAX_EXAMPLE_STRING_LENGTH);
+        const max = sanitizeBound(schema.maxLength, MAX_EXAMPLE_STRING_LENGTH, MAX_EXAMPLE_STRING_LENGTH);
         return 'string'.padEnd(min, 'x').slice(0, Math.max(min, Math.min(max, 6)));
       }
     case 'number':
     case 'integer': {
+      budget.remaining -= 1;
       const step = schema.type === 'integer' ? 1 : 0.5;
       const lo = typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum + step : typeof schema.minimum === 'number' ? schema.minimum + (schema.exclusiveMinimum === true ? step : 0) : undefined;
       const hi = typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum - step : typeof schema.maximum === 'number' ? schema.maximum - (schema.exclusiveMaximum === true ? step : 0) : undefined;
@@ -67,17 +106,36 @@ const generateValueFromSchema = (schema: any, depth = 0): any => {
       return 0;
     }
     case 'boolean':
+      budget.remaining -= 1;
       return false;
     case 'array': {
-      const item = schema.items ? generateValueFromSchema(schema.items, depth + 1) : undefined;
-      const count = Math.max(schema.items ? 1 : 0, typeof schema.minItems === 'number' ? schema.minItems : 0);
-      return Array.from({ length: Math.min(count, typeof schema.maxItems === 'number' ? schema.maxItems : count) }, () => item);
+      budget.remaining -= 1;
+      const minItems = sanitizeBound(schema.minItems, 0, MAX_EXAMPLE_ARRAY_ITEMS);
+      const maxItems = sanitizeBound(schema.maxItems, MAX_EXAMPLE_ARRAY_ITEMS, MAX_EXAMPLE_ARRAY_ITEMS);
+      const targetCount = Math.min(Math.max(schema.items ? 1 : 0, minItems), maxItems, MAX_EXAMPLE_ARRAY_ITEMS);
+      if (targetCount === 0 || budget.remaining <= 0) return [];
+      if (!schema.items) {
+        const count = Math.min(targetCount, budget.remaining);
+        budget.remaining -= count;
+        return Array.from({ length: count }, () => undefined);
+      }
+      const beforeItem = budget.remaining;
+      const item = generateValueFromSchema(schema.items, depth + 1, budget);
+      const itemWeight = Math.max(1, beforeItem - budget.remaining);
+      const extraCopies = Math.min(targetCount - 1, Math.floor(budget.remaining / itemWeight));
+      const finalCount = 1 + Math.max(0, extraCopies);
+      budget.remaining -= Math.max(0, extraCopies) * itemWeight;
+      return Array.from({ length: finalCount }, () => item);
     }
     case 'object':
     default: {
-      if (!schema.properties) return schema.type === 'object' ? {} : '';
+      budget.remaining -= 1;
+      if (!schema.properties || typeof schema.properties !== 'object') return schema.type === 'object' ? {} : '';
       const obj: Record<string, any> = {};
-      for (const prop in schema.properties) obj[prop] = generateValueFromSchema(schema.properties[prop], depth + 1);
+      for (const prop of Object.keys(schema.properties)) {
+        if (budget.remaining <= 0) break;
+        obj[prop] = generateValueFromSchema(schema.properties[prop], depth + 1, budget);
+      }
       return obj;
     }
   }
