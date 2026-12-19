@@ -15,6 +15,9 @@ export interface SeedOptions {
 export const seed = async (page: Page, { theme = 'dark', onboarded = true, storage = {} }: SeedOptions = {}) => {
   await page.addInitScript(
     ([theme, onboarded, storage]) => {
+      // Only seed the top-level app window; sandboxed child iframes (e.g. the opaque-origin
+      // script sandbox) intentionally lack `allow-same-origin` and disallow storage access.
+      if (window !== window.top) return;
       if (sessionStorage.getItem('__seeded')) return;
       sessionStorage.setItem('__seeded', '1');
       localStorage.clear();
