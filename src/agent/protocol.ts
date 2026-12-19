@@ -108,5 +108,38 @@ export const agentTimingPhases = (t: AgentTimings): Record<string, number> => {
   return phases;
 };
 
-/** The one-line command the app suggests. */
+/** Local development origins the CLI agent allows without --allow-origin. */
+export const AGENT_DEFAULT_ALLOWED_ORIGINS: readonly string[] = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+  'http://localhost:5175',
+  'http://127.0.0.1:5175',
+];
+
+/** The base one-line command the app suggests. */
 export const AGENT_COMMAND = 'npx smartreq agent';
+
+/**
+ * Format the CLI command for the given app origin.
+ * Appends `--allow-origin <origin>` whenever the origin is outside the CLI's
+ * built-in local dev allowlist (or when `forceAllowOrigin` is set, e.g. for
+ * restart instructions after an `origin_blocked` response).
+ */
+export const formatAgentCommand = (origin?: string | null, options?: { forceAllowOrigin?: boolean }): string => {
+  const trimmed = origin?.trim();
+  if (!trimmed || trimmed === 'null') return AGENT_COMMAND;
+  let normalized: string;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return AGENT_COMMAND;
+    normalized = parsed.origin;
+  } catch {
+    return AGENT_COMMAND;
+  }
+  if (!options?.forceAllowOrigin && AGENT_DEFAULT_ALLOWED_ORIGINS.includes(normalized)) {
+    return AGENT_COMMAND;
+  }
+  return `${AGENT_COMMAND} --allow-origin ${normalized}`;
+};

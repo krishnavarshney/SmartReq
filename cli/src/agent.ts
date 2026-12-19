@@ -9,7 +9,15 @@
  *  - the Host header is 127.0.0.1:<port> or localhost:<port> (DNS rebinding);
  *  - the Origin is on the allow list (no Origin: rejected unless --allow-no-origin);
  *  - it carries the pairing token in X-SmartReq-Agent-Token (constant-time compare).
- * Only allowed origins get CORS headers, including the Private Network Access one.
+ * Only allowed origins get CORS headers on POST /v1/request (and its preflight),
+ * including the Private Network Access header.
+ *
+ * Exception for pairing diagnostics: GET /v1/info (and its OPTIONS preflight)
+ * echoes CORS headers on HTTP 403 `forbidden_origin` responses with only the
+ * static error code and message (never the token, agent version, or upstream
+ * configuration). Accepted tradeoff: an untrusted web page can detect whether a
+ * local agent is listening on port 9119, but it cannot read agent metadata or
+ * send requests through POST /v1/request.
  */
 import http from 'node:http';
 import https from 'node:https';
@@ -18,6 +26,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type { Readable } from 'node:stream';
 import {
+  AGENT_DEFAULT_ALLOWED_ORIGINS,
   AGENT_DEFAULT_MAX_BODY,
   AGENT_DEFAULT_TIMEOUT_MS,
   AGENT_INFO_PATH,
@@ -37,14 +46,7 @@ import {
 } from '../../src/agent/protocol';
 
 /** The app's dev server, `vite preview` and the e2e preview port. */
-export const DEFAULT_ALLOWED_ORIGINS = [
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:4173',
-  'http://127.0.0.1:4173',
-  'http://localhost:5175',
-  'http://127.0.0.1:5175',
-];
+export const DEFAULT_ALLOWED_ORIGINS = [...AGENT_DEFAULT_ALLOWED_ORIGINS];
 
 export interface AgentOptions {
   /** 0 picks a free port. */
@@ -117,11 +119,15 @@ export const checkCaller = (
   return { ok: true, corsOrigin };
 };
 
-/** Headers for a preflight from an allowed origin, including Private Network Access. */
-export const preflightHeaders = (origin: string, requestHeaders: http.IncomingHttpHeaders): Record<string, string> => {
+/** Headers for a preflight from an allowed origin (or /v1/info diagnostics), including Private Network Access. */
+export const preflightHeaders = (
+  origin: string,
+  requestHeaders: http.IncomingHttpHeaders,
+  methods = 'GET, POST, OPTIONS'
+): Record<string, string> => {
   const h: Record<string, string> = {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': methods,
     'Access-Control-Allow-Headers': `Content-Type, ${AGENT_TOKEN_HEADER}`,
     'Access-Control-Max-Age': '600',
     Vary: 'Origin, Access-Control-Request-Private-Network',
@@ -447,11 +453,26 @@ export const createAgentHandler = (o: AgentOptions, getPort: () => number) => {
 
   return async (req: http.IncomingMessage, res: http.ServerResponse) => {
     const method = req.method ?? 'GET';
+    const path = (req.url ?? '/').split('?')[0];
     const verdict = checkCaller(req.headers, method, { ...o, port: getPort() });
     const cors: Record<string, string> = verdict.corsOrigin ? { 'Access-Control-Allow-Origin': verdict.corsOrigin, Vary: 'Origin' } : {};
     if (!verdict.ok) {
+      // Allow GET /v1/info (and its OPTIONS preflight) to surface a CORS-readable
+      // HTTP 403 `forbidden_origin` payload so hosted origins can show exact
+      // `--allow-origin` pairing instructions. Never emit CORS headers on
+      // POST /v1/request, DNS-rebinding (`forbidden_host`), or invalid origins.
+      // Accepted tradeoff: an untrusted page can detect that an agent is listening
+      // on port 9119, but receives only the static error code and message.
+      const rawOrigin = req.headers.origin;
+      const diagnosticOrigin = typeof rawOrigin === 'string' && rawOrigin !== 'null' ? normalizeOrigin(rawOrigin) : null;
+      const canExposeOriginDiagnostic = verdict.code === 'forbidden_origin' && path === AGENT_INFO_PATH && diagnosticOrigin !== null && rawOrigin === diagnosticOrigin;
+      if (canExposeOriginDiagnostic && method === 'OPTIONS') {
+        res.writeHead(204, preflightHeaders(diagnosticOrigin, req.headers, 'GET, OPTIONS'));
+        return res.end();
+      }
+      const errorCors = canExposeOriginDiagnostic && method === 'GET' ? { 'Access-Control-Allow-Origin': diagnosticOrigin, Vary: 'Origin' } : cors;
       o.log?.(`refused ${method} ${req.url}: ${verdict.message}`);
-      return sendJson(res, verdict.status, { ok: false, error: { code: verdict.code, message: verdict.message } }, cors);
+      return sendJson(res, verdict.status, { ok: false, error: { code: verdict.code, message: verdict.message } }, errorCors);
     }
     if (method === 'OPTIONS') {
       if (!verdict.corsOrigin) {
@@ -461,7 +482,6 @@ export const createAgentHandler = (o: AgentOptions, getPort: () => number) => {
       res.writeHead(204, preflightHeaders(verdict.corsOrigin, req.headers));
       return res.end();
     }
-    const path = (req.url ?? '/').split('?')[0];
     if (path === AGENT_INFO_PATH && method === 'GET') return sendJson(res, 200, info, cors);
     if (path !== AGENT_REQUEST_PATH || method !== 'POST') {
       return sendJson(res, 404, { ok: false, error: { code: 'not_found', message: `Use GET ${AGENT_INFO_PATH} or POST ${AGENT_REQUEST_PATH}.` } }, cors);

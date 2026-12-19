@@ -1,7 +1,17 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
-import { fromAgentError, fromAgentResponse, toAgentRequest } from './client';
-import { AGENT_MAX_TIMEOUT_MS, agentTimingPhases, type AgentResponseOk } from './protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fromAgentError, fromAgentResponse, pingAgent, toAgentRequest, type AgentSettings } from './client';
+import { connectAgent, resolveAgentBadge } from './panelState';
+import {
+  AGENT_COMMAND,
+  AGENT_DEFAULT_ALLOWED_ORIGINS,
+  AGENT_DEFAULT_URL,
+  AGENT_MAX_TIMEOUT_MS,
+  agentTimingPhases,
+  formatAgentCommand,
+  type AgentInfo,
+  type AgentResponseOk,
+} from './protocol';
 import { layoutPhases } from '../components/response/utils';
 import type { FinalApiRequest } from '../types';
 
@@ -87,5 +97,113 @@ describe('agent envelope mapping', () => {
       message: 'Could not reach x (ENOTFOUND).',
     });
     expect(fromAgentError({ error: { code: 'response_too_large', message: 'big' } }, Date.now()).body).toMatchObject({ error: 'Response too large' });
+  });
+});
+
+describe('formatAgentCommand', () => {
+  it('returns the bare command for built-in local dev origins', () => {
+    for (const origin of AGENT_DEFAULT_ALLOWED_ORIGINS) {
+      expect(formatAgentCommand(origin)).toBe(AGENT_COMMAND);
+    }
+  });
+
+  it('appends --allow-origin for hosted, preview, and custom local origins', () => {
+    expect(formatAgentCommand('https://smart-req.vercel.app')).toBe('npx smartreq agent --allow-origin https://smart-req.vercel.app');
+    expect(formatAgentCommand('https://preview-123.example.com/')).toBe('npx smartreq agent --allow-origin https://preview-123.example.com');
+    expect(formatAgentCommand('http://localhost:3000')).toBe('npx smartreq agent --allow-origin http://localhost:3000');
+  });
+
+  it('forces --allow-origin when requested for restart instructions', () => {
+    expect(formatAgentCommand('http://localhost:5175', { forceAllowOrigin: true })).toBe('npx smartreq agent --allow-origin http://localhost:5175');
+  });
+
+  it('falls back to the bare command for missing or non-http(s) origins', () => {
+    expect(formatAgentCommand(undefined)).toBe(AGENT_COMMAND);
+    expect(formatAgentCommand('')).toBe(AGENT_COMMAND);
+    expect(formatAgentCommand('null')).toBe(AGENT_COMMAND);
+    expect(formatAgentCommand('file:///tmp')).toBe(AGENT_COMMAND);
+  });
+});
+
+describe('pingAgent', () => {
+  const sampleInfo: AgentInfo = { name: 'smartreq-agent', version: '1.2.3', protocol: 1, insecure: false, maxBodyBytes: 50_000_000 };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns connected when /v1/info responds 200 with AgentInfo', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify(sampleInfo), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    expect(await pingAgent(AGENT_DEFAULT_URL, 'tok')).toEqual({ state: 'connected', info: sampleInfo });
+  });
+
+  it('returns origin_blocked when /v1/info responds 403 forbidden_origin', async () => {
+    const message = 'Origin https://smart-req.vercel.app is not allowed. Start the agent with --allow-origin https://smart-req.vercel.app if you trust it.';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: false, error: { code: 'forbidden_origin', message } }), { status: 403, headers: { 'Content-Type': 'application/json' } })
+    );
+    expect(await pingAgent(AGENT_DEFAULT_URL, 'tok')).toEqual({ state: 'origin_blocked', message });
+  });
+
+  it('returns unauthorized when /v1/info responds 401', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: { code: 'unauthorized', message: 'bad' } }), { status: 401 }));
+    expect(await pingAgent(AGENT_DEFAULT_URL, 'wrong')).toEqual({ state: 'unauthorized' });
+  });
+
+  it('returns unreachable on network errors or non-agent responses', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect(await pingAgent(AGENT_DEFAULT_URL, 'tok')).toMatchObject({ state: 'unreachable' });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ hello: 'world' }), { status: 200 }));
+    expect(await pingAgent(AGENT_DEFAULT_URL, 'tok')).toMatchObject({ state: 'unreachable' });
+  });
+});
+
+describe('guided agent panel state machine', () => {
+  const sampleInfo: AgentInfo = { name: 'smartreq-agent', version: '1.0.0', protocol: 1, insecure: false, maxBodyBytes: 1024 };
+
+  it('maps every status to a distinct StatusBadge label', () => {
+    expect(resolveAgentBadge(false, null, false)).toEqual({ label: 'Off', tone: 'neutral', dot: false });
+    expect(resolveAgentBadge(false, null, true)).toEqual({ label: 'Checking', tone: 'neutral', dot: false });
+    expect(resolveAgentBadge(true, null, false)).toEqual({ label: 'On', tone: 'info', dot: true });
+    expect(resolveAgentBadge(true, { state: 'connected', info: sampleInfo }, false)).toEqual({ label: 'Connected', tone: 'success', dot: true });
+    expect(resolveAgentBadge(false, { state: 'connected', info: sampleInfo }, false)).toEqual({ label: 'Off', tone: 'neutral', dot: false });
+    expect(resolveAgentBadge(false, { state: 'origin_blocked', message: 'blocked' }, false)).toEqual({ label: 'Origin blocked', tone: 'warning', dot: true });
+    expect(resolveAgentBadge(false, { state: 'unauthorized' }, false)).toEqual({ label: 'Wrong token', tone: 'error', dot: true });
+    expect(resolveAgentBadge(false, { state: 'unreachable', message: 'down' }, false)).toEqual({ label: 'Not reachable', tone: 'warning', dot: true });
+  });
+
+  it('persists url, token, and enabled: true atomically on successful Connect', async () => {
+    const saved: Partial<AgentSettings>[] = [];
+    const result = await connectAgent(
+      { url: '  http://127.0.0.1:9119  ', token: '  my-token  ' },
+      {
+        ping: async () => ({ state: 'connected', info: sampleInfo }),
+        save: (patch) => saved.push(patch),
+      }
+    );
+    expect(result).toEqual({ status: { state: 'connected', info: sampleInfo }, url: 'http://127.0.0.1:9119', token: 'my-token', connected: true });
+    expect(saved).toEqual([{ url: 'http://127.0.0.1:9119', token: 'my-token', enabled: true }]);
+  });
+
+  it('leaves enabled unchanged when Connect fails with origin_blocked, unauthorized, or unreachable', async () => {
+    for (const failure of [
+      { state: 'origin_blocked' as const, message: 'Origin blocked' },
+      { state: 'unauthorized' as const },
+      { state: 'unreachable' as const, message: 'Not reachable' },
+    ]) {
+      const save = vi.fn();
+      const result = await connectAgent(
+        { url: '', token: 'tok' },
+        {
+          ping: async () => failure,
+          save,
+        }
+      );
+      expect(result.connected).toBe(false);
+      expect(result.status).toEqual(failure);
+      expect(result.url).toBe(AGENT_DEFAULT_URL);
+      expect(save).not.toHaveBeenCalled();
+    }
   });
 });

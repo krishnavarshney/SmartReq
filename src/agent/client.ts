@@ -235,6 +235,7 @@ export const sendRequest = async (req: FinalApiRequest, options: ApiCallOptions 
 
 export type AgentStatus =
   | { state: 'connected'; info: AgentInfo }
+  | { state: 'origin_blocked'; message: string }
   | { state: 'unauthorized' }
   | { state: 'unreachable'; message: string };
 
@@ -245,14 +246,21 @@ export const pingAgent = async (url: string, token: string, timeoutMs = 3000): P
   try {
     const res = await fetch(agentEndpoint(url, AGENT_INFO_PATH), { headers: { [AGENT_TOKEN_HEADER]: token }, signal: controller.signal });
     if (res.status === 401) return { state: 'unauthorized' };
-    const info = (await res.json().catch(() => null)) as AgentInfo | null;
+    const payload = (await res.json().catch(() => null)) as AgentInfo | AgentResponseError | null;
+    if (res.status === 403 && payload && 'ok' in payload && payload.ok === false && payload.error?.code === 'forbidden_origin') {
+      return { state: 'origin_blocked', message: payload.error.message };
+    }
+    const info = payload && 'name' in payload ? payload : null;
     if (!res.ok || !info || info.name !== 'smartreq-agent') return { state: 'unreachable', message: `${url} answered, but it isn't the SmartReq agent.` };
     fallbackWarned = false;
     return { state: 'connected', info };
   } catch {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
     return {
       state: 'unreachable',
-      message: `Nothing answered at ${url}, or the agent refused this page. Check that it is running and allows ${window.location.origin}.`,
+      message: origin
+        ? `Nothing answered at ${url}, or the agent refused this page. Check that it is running and allows ${origin}.`
+        : `Nothing answered at ${url}. Check that the agent is running.`,
     };
   } finally {
     clearTimeout(timer);

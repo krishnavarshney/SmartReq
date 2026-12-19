@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Check, Copy } from './icons';
 import { Field, FieldDescription, FieldLabel } from './shadcn/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from './shadcn/input-group';
 import { Button } from './ui/Button';
@@ -9,18 +10,38 @@ import { Switch } from './ui/Switch';
 import { useToast } from '../context/ToastContext';
 import { useAgentSettings } from '../hooks/useAgentSettings';
 import { pingAgent, setAgentSettings, type AgentStatus } from '../agent/client';
-import { AGENT_COMMAND, AGENT_DEFAULT_URL } from '../agent/protocol';
+import { connectAgent, resolveAgentBadge } from '../agent/panelState';
+import { AGENT_DEFAULT_URL, formatAgentCommand } from '../agent/protocol';
 
 type SectionComponent = React.FC<{ title: string; description?: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }>;
 
 const StatusBadge: React.FC<{ enabled: boolean; status: AgentStatus | null; checking: boolean }> = ({ enabled, status, checking }) => {
-  if (checking) return <Badge tone="neutral">Checking</Badge>;
-  if (!enabled) return <Badge tone="neutral">Off</Badge>;
-  if (!status) return <Badge tone="info" dot>On</Badge>;
-  if (status.state === 'connected') return <Badge tone="success" dot>Connected</Badge>;
-  if (status.state === 'unauthorized') return <Badge tone="error" dot>Wrong token</Badge>;
-  return <Badge tone="warning" dot>Not reachable</Badge>;
+  const badge = resolveAgentBadge(enabled, status, checking);
+  return (
+    <Badge tone={badge.tone} dot={badge.dot}>
+      {badge.label}
+    </Badge>
+  );
 };
+
+const CommandBox: React.FC<{
+  command: string;
+  onCopy: () => void;
+  copied: boolean;
+  label?: string;
+  testId?: string;
+}> = ({ command, onCopy, copied, label = 'Copy command', testId }) => (
+  <div
+    className="flex items-center justify-between gap-2 rounded-md border border-border bg-background/80 px-2.5 py-1.5"
+    data-testid={testId}
+  >
+    <code className="min-w-0 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground">{command}</code>
+    <Button type="button" size="xs" variant="ghost" onClick={onCopy} aria-label={label} className="shrink-0">
+      {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? 'Copied' : 'Copy'}
+    </Button>
+  </div>
+);
 
 /** Settings › Agent: route requests through `smartreq agent` on this computer. */
 export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: boolean }> = ({ Section, active }) => {
@@ -32,6 +53,11 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
   const [showToken, setShowToken] = useState(false);
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<'setup' | 'restart' | null>(null);
+
+  const origin = window.location.origin;
+  const setupCommand = formatAgentCommand(origin);
+  const restartCommand = formatAgentCommand(origin, { forceAllowOrigin: true });
 
   useEffect(() => {
     if (!active) return;
@@ -39,14 +65,13 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
     setToken(saved.token);
     setShowToken(false);
     setStatus(null);
-    // Show where things stand when the section opens.
-    if (saved.enabled && saved.token) void test(saved.url, saved.token);
+    setCopiedKey(null);
+    // Show where things stand when the section opens without changing `enabled`.
+    if (saved.enabled && saved.token) void check(saved.url, saved.token);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  const dirty = url.trim() !== saved.url || token.trim() !== saved.token;
-
-  async function test(u = url, t = token) {
+  async function check(u: string, t: string) {
     setChecking(true);
     try {
       setStatus(await pingAgent(u.trim() || AGENT_DEFAULT_URL, t.trim()));
@@ -55,17 +80,51 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
     }
   }
 
-  const save = () => {
-    setAgentSettings({ url, token });
-    addToast('Agent settings saved', 'success');
-    void test();
+  async function handleConnect(u = url, t = token) {
+    setChecking(true);
+    try {
+      const result = await connectAgent({ url: u, token: t }, { ping: pingAgent, save: setAgentSettings });
+      setStatus(result.status);
+      if (result.connected) {
+        setUrl(result.url);
+        setToken(result.token);
+        addToast('Connected to SmartReq agent', 'success');
+      }
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const handleToggleRouting = (nextEnabled: boolean) => {
+    if (!nextEnabled) {
+      setAgentSettings({ enabled: false });
+      setStatus(null);
+      return;
+    }
+    void handleConnect(url, token);
   };
 
-  const toggle = (enabled: boolean) => {
-    setAgentSettings({ enabled, ...(dirty ? { url, token } : {}) });
+  const handleDisconnect = () => {
+    setAgentSettings({ enabled: false, token: '' });
+    setToken('');
     setStatus(null);
-    if (enabled && (token.trim() || saved.token)) void test();
+    addToast('Disconnected from SmartReq agent', 'info');
   };
+
+  const copyCommand = (command: string, key: 'setup' | 'restart') => {
+    navigator.clipboard.writeText(command).then(
+      () => {
+        setCopiedKey(key);
+        addToast('Command copied.', 'success');
+        window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000);
+      },
+      () => addToast('Could not copy to the clipboard.', 'error')
+    );
+  };
+
+  const isPaired = saved.enabled || Boolean(saved.token);
+  const dirty = (url.trim() || AGENT_DEFAULT_URL) !== saved.url || token.trim() !== saved.token;
+  const isConnectedClean = saved.enabled && status?.state === 'connected' && !dirty;
 
   return (
     <Section
@@ -79,30 +138,52 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
       aside={<StatusBadge enabled={saved.enabled} status={status} checking={checking} />}
     >
       <div className="flex flex-col gap-4">
-        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-          Start it in a terminal: <code className="rounded bg-muted px-1 font-mono text-foreground">{AGENT_COMMAND}</code>. It listens on 127.0.0.1 only and
-          prints a pairing token. Paste the token below. Only this app's origin and that token are accepted.
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+          <p>
+            Start the agent in a terminal, then paste the pairing token below and click <span className="font-medium text-foreground">Connect</span>.
+            It listens on 127.0.0.1 only and accepts calls only from allowed origins with that token.
+          </p>
+          <CommandBox
+            command={setupCommand}
+            onCopy={() => copyCommand(setupCommand, 'setup')}
+            copied={copiedKey === 'setup'}
+            label="Copy agent command"
+            testId="agent-setup-command"
+          />
         </div>
 
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor={`${id}-enabled`} className="text-body text-foreground">
-            Send through the SmartReq agent
-          </label>
-          <Switch id={`${id}-enabled`} checked={saved.enabled} onCheckedChange={toggle} />
-        </div>
+        {isPaired && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2">
+            <div className="min-w-0">
+              <label htmlFor={`${id}-enabled`} className="block text-body font-medium text-foreground">
+                Send through the SmartReq agent
+              </label>
+              <p className="text-xs text-muted-foreground">Pause routing without clearing your saved pairing token.</p>
+            </div>
+            <Switch id={`${id}-enabled`} checked={saved.enabled} disabled={checking} onCheckedChange={handleToggleRouting} />
+          </div>
+        )}
 
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            save();
+            void handleConnect();
           }}
         >
           <Field className="gap-1">
             <FieldLabel htmlFor={`${id}-url`} className="text-xs">
               Agent URL
             </FieldLabel>
-            <Input id={`${id}-url`} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={AGENT_DEFAULT_URL} spellCheck={false} autoComplete="off" className="font-mono" />
+            <Input
+              id={`${id}-url`}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={AGENT_DEFAULT_URL}
+              spellCheck={false}
+              autoComplete="off"
+              className="font-mono"
+            />
           </Field>
           <Field className="gap-1">
             <FieldLabel htmlFor={`${id}-token`} className="text-xs">
@@ -128,17 +209,38 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
             <FieldDescription className="text-xs">Stored only in this browser, like the Gemini key. A restarted agent prints a new token.</FieldDescription>
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={!dirty}>
-              Save
-            </Button>
-            <Button type="button" variant="secondary" onClick={() => void test()} disabled={checking}>
+            <Button type="submit" disabled={checking}>
               {checking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Test connection
+              {isConnectedClean ? 'Reconnect' : 'Connect'}
             </Button>
+            {isPaired && (
+              <Button type="button" variant="secondary" onClick={handleDisconnect} disabled={checking}>
+                Disconnect
+              </Button>
+            )}
           </div>
         </form>
 
-        {status && (
+        {status?.state === 'origin_blocked' && (
+          <div
+            role="status"
+            data-testid="agent-origin-blocked"
+            className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2.5 text-xs leading-relaxed text-warning-text"
+          >
+            <p className="font-medium">
+              The running agent blocked <code className="rounded bg-background/60 px-1 font-mono text-foreground">{origin}</code>. Restart it with this command, then paste the new token and click Connect:
+            </p>
+            <CommandBox
+              command={restartCommand}
+              onCopy={() => copyCommand(restartCommand, 'restart')}
+              copied={copiedKey === 'restart'}
+              label="Copy restart command"
+              testId="agent-restart-command"
+            />
+          </div>
+        )}
+
+        {status && status.state !== 'origin_blocked' && (
           <p role="status" className={`text-xs ${status.state === 'connected' ? 'text-success' : 'text-destructive-text'}`}>
             {status.state === 'connected'
               ? `Connected to agent ${status.info.version}.${status.info.insecure ? ' TLS verification is off on this agent.' : ''}`

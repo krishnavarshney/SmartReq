@@ -212,15 +212,55 @@ describe('agent server', () => {
     expect(r.headers['access-control-allow-origin']).toBe(ORIGIN);
   });
 
-  it('rejects other origins and rebinding hosts without CORS headers', async () => {
-    const evil = await call('/v1/info', { headers: { origin: 'https://evil.example' } });
-    expect(evil.status).toBe(403);
-    expect(evil.headers['access-control-allow-origin']).toBeUndefined();
-    const rebound = await call('/v1/info', { headers: { host: `attacker.example:${agent.port}` } });
-    expect(rebound.status).toBe(403);
+  it('returns CORS-readable 403 diagnostics on GET and OPTIONS /v1/info for disallowed origins, without leaking metadata', async () => {
+    const hosted = 'https://smart-req.vercel.app';
+    const pre = {
+      origin: hosted,
+      'access-control-request-method': 'GET',
+      'access-control-request-headers': 'x-smartreq-agent-token',
+      'access-control-request-private-network': 'true',
+    };
+    const opt = await call('/v1/info', { method: 'OPTIONS', headers: { [AGENT_TOKEN_HEADER]: '', ...pre } });
+    expect(opt.status).toBe(204);
+    expect(opt.headers['access-control-allow-origin']).toBe(hosted);
+    expect(opt.headers['access-control-allow-methods']).toBe('GET, OPTIONS');
+    expect(opt.headers['access-control-allow-private-network']).toBe('true');
+
+    const info = await call('/v1/info', { headers: { origin: hosted } });
+    expect(info.status).toBe(403);
+    expect(info.headers['access-control-allow-origin']).toBe(hosted);
+    expect(info.headers.vary).toBe('Origin');
+    expect(info.json).toEqual({
+      ok: false,
+      error: {
+        code: 'forbidden_origin',
+        message: `Origin ${hosted} is not allowed. Start the agent with --allow-origin ${hosted} if you trust it.`,
+      },
+    });
+    const bodyText = JSON.stringify(info.json);
+    expect(bodyText).not.toContain(TOKEN);
+    expect(bodyText).not.toContain('"version"');
   });
 
-  it('answers preflights, including Private Network Access, for allowed origins only', async () => {
+  it('rejects disallowed origins on POST /v1/request, rebinding hosts, and null origins without CORS headers', async () => {
+    const evilReq = await send({ method: 'GET', url: `${up}/echo`, headers: [] }, { origin: 'https://evil.example' });
+    expect(evilReq.status).toBe(403);
+    expect(evilReq.headers['access-control-allow-origin']).toBeUndefined();
+    expect(evilReq.json).toMatchObject({ ok: false, error: { code: 'forbidden_origin' } });
+
+    const nullOrigin = await call('/v1/info', { headers: { origin: 'null' } });
+    expect(nullOrigin.status).toBe(403);
+    expect(nullOrigin.headers['access-control-allow-origin']).toBeUndefined();
+
+    const rebound = await call('/v1/info', { headers: { host: `attacker.example:${agent.port}`, origin: 'https://evil.example' } });
+    expect(rebound.status).toBe(403);
+    expect(rebound.headers['access-control-allow-origin']).toBeUndefined();
+    const reboundOpt = await call('/v1/info', { method: 'OPTIONS', headers: { host: `attacker.example:${agent.port}`, origin: 'https://evil.example' } });
+    expect(reboundOpt.status).toBe(403);
+    expect(reboundOpt.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('answers /v1/request preflights, including Private Network Access, for allowed origins only', async () => {
     const pre = { 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type,x-smartreq-agent-token', 'access-control-request-private-network': 'true' };
     const ok = await call('/v1/request', { method: 'OPTIONS', headers: { [AGENT_TOKEN_HEADER]: '', ...pre } });
     expect(ok.status).toBe(204);
@@ -228,6 +268,7 @@ describe('agent server', () => {
     expect(ok.headers['access-control-allow-private-network']).toBe('true');
     const bad = await call('/v1/request', { method: 'OPTIONS', headers: { origin: 'https://evil.example', ...pre } });
     expect(bad.status).toBe(403);
+    expect(bad.headers['access-control-allow-origin']).toBeUndefined();
     expect(bad.headers['access-control-allow-private-network']).toBeUndefined();
   });
 
