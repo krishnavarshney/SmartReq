@@ -6,6 +6,7 @@ import {
   buildShareUrl,
   decodeShareLink,
   encodeShareLink,
+  extractRequestVariables,
   isSecretName,
   isVariableReference,
   safeJsonParse,
@@ -173,14 +174,47 @@ describe('secret stripping', () => {
     expect(removed).toEqual(['Password in URL', 'Query api_key']);
   });
 
-  it('removes secret form fields and scripts', () => {
-    const { request, removed } = stripSecrets(
+  it('removes secret form fields and reports removed scripts', () => {
+    const { request, removed, removedSecrets, removedScripts } = stripSecrets(
       base({ body: { type: 'form-data', formData: [kv('user', 'ada'), kv('password', 'pw')] }, preRequestScript: 'pm.x()', testScript: 't()' })
     );
     expect(request.body.formData?.map((r) => r.value)).toEqual(['ada', '']);
-    expect(removed).toEqual(['Form field password']);
+    expect(removedSecrets).toEqual(['Form field password']);
+    expect(removedScripts).toEqual(['Pre-request script', 'Test script']);
+    expect(removed).toEqual(['Form field password', 'Pre-request script', 'Test script']);
     expect(request.preRequestScript).toBeUndefined();
     expect(request.testScript).toBeUndefined();
+  });
+
+  it('ignores whitespace-only scripts and reports individual non-empty scripts', async () => {
+    const empty = stripSecrets(base({ preRequestScript: '   \n\t ', testScript: '' }));
+    expect(empty.removed).toEqual([]);
+    expect(empty.removedScripts).toEqual([]);
+
+    const preOnly = await encodeShareLink(base({ preRequestScript: 'pm.variables.set("a", "1")' }), 'Pre only');
+    expect(preOnly.removed).toEqual(['Pre-request script']);
+    expect(preOnly.removedScripts).toEqual(['Pre-request script']);
+    expect(preOnly.removedSecrets).toEqual([]);
+
+    const testOnly = await encodeShareLink(base({ testScript: 'pm.test("ok", () => {})' }), 'Test only');
+    expect(testOnly.removed).toEqual(['Test script']);
+    expect(testOnly.removedScripts).toEqual(['Test script']);
+    expect(testOnly.removedSecrets).toEqual([]);
+  });
+
+  it('extracts unique non-dynamic variables across request fields', () => {
+    const vars = extractRequestVariables(
+      base({
+        url: 'https://{{host}}/users/{{userId}}?nonce={{$guid}}',
+        queryParams: [kv('org', '{{orgId}}'), kv('off', '{{ignored}}', false)],
+        headers: [kv('X-Trace', '{{traceId}}'), kv('X-Dup', '{{TRACEID}}'), kv('X-Time', '{{$timestamp}}')],
+        pathVariables: [kv('id', '{{pathId}}')],
+        auth: { type: 'bearer', token: '{{vault.apiToken}}' },
+        body: { type: 'json', jsonBody: '{"id": "{{userId}}", "role": "{{role}}"}' },
+        preRequestScript: '{{scriptOnly}}',
+      })
+    );
+    expect(vars).toEqual(['host', 'userId', 'orgId', 'traceId', 'pathId', 'vault.apiToken', 'role']);
   });
 
   it('never puts a secret into the encoded link', async () => {

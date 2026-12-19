@@ -187,7 +187,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
 
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 pb-2">
         {isEmpty ? (
-          <EmptyState compact icon={<FolderKanban />} title="No collections yet" message="Group related requests into collections, or import an OpenAPI spec, Postman collection or cURL command.">
+          <EmptyState compact icon={<FolderKanban />} title="No collections yet" message="Group related requests into collections, sync a Git folder, or import from OpenAPI / Swagger, Postman, Insomnia, Bruno, HAR or cURL.">
             <div className="flex w-full max-w-[220px] flex-col gap-2">
               <Button size="sm" onClick={handleCreateCollection} className="w-full">
                 <Plus className="h-3.5 w-3.5" /> New collection

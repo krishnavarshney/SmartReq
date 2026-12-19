@@ -62,3 +62,38 @@ test.describe('large collections', () => {
     await expect(page.locator(':focus')).toContainText('Request 999');
   });
 });
+
+test.describe('first-run welcome screen', () => {
+  test('never opens the onboarding modal on fresh load and surfaces all migration paths', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    await seed(page, { onboarded: false });
+    await openApp(page);
+
+    await expect(page.getByRole('heading', { name: 'Welcome to SmartReq' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Import.*OpenAPI \/ Swagger, Postman, Insomnia, Bruno, HAR or cURL/i })).toBeVisible();
+    await expect(
+      page.getByText(/Group related requests into collections, sync a Git folder, or import from OpenAPI \/ Swagger, Postman, Insomnia, Bruno, HAR or cURL\./)
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /Sync a Git folder/i })).toBeVisible();
+
+    // Wait past the old 600ms onboarding timer and verify no dialog interrupts the user.
+    await page.waitForTimeout(800);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await context.close();
+  });
+
+  test('Try an example opens the tab and auto-sends the request immediately', async ({ page }) => {
+    await page.route('https://jsonplaceholder.typicode.com/users/1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 1, name: 'Leanne Graham', username: 'Bret' }),
+      });
+    });
+
+    await page.getByRole('button', { name: /Try an example/i }).click();
+    await expect(page.getByRole('combobox', { name: 'Request URL' })).toHaveValue('https://jsonplaceholder.typicode.com/users/1');
+    await expect(page.getByText('Leanne Graham')).toBeVisible();
+  });
+});

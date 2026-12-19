@@ -133,3 +133,47 @@ test('pasting a share link into a running app opens it', async ({ page, context 
   await expect(last).toContainText('Create user');
   await expect(last).toHaveAttribute('aria-selected', 'true');
 });
+
+test('sharing a request with scripts warns the sender and first-visit recipient sees no onboarding modal', async ({ browser, page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const wsWithScripts = {
+    ...workspace,
+    collections: [
+      {
+        ...workspace.collections[0],
+        children: [
+          {
+            ...workspace.collections[0].children[0],
+            request: {
+              ...workspace.collections[0].children[0].request,
+              preRequestScript: 'pm.variables.set("x", "1")',
+              testScript: 'pm.test("ok", () => {})',
+            },
+          },
+        ],
+      },
+    ],
+  };
+  await seed(page, { storage: { apiWorkspace_v2: wsWithScripts } });
+  await openApp(page);
+  await page.getByRole('treeitem', { name: /Create user/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy share link' }).click();
+
+  await expect(page.getByText(/Removed pre-request script and test script from the link\./)).toBeVisible();
+  await expect(page.getByText(/Recipient must define \{\{traceId\}\}, \{\{userId\}\}\./)).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+
+  // First-time recipient (fresh storage, onboarded: false) opens the share link.
+  const freshContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const recipient = await freshContext.newPage();
+  await seed(recipient, { onboarded: false });
+  await recipient.goto(new URL(link).pathname + new URL(link).hash);
+  await expect(recipient.getByRole('banner')).toBeVisible();
+  await expect(recipient.getByText(/Opened a shared request\..*Unresolved variables: \{\{traceId\}\}, \{\{userId\}\}\./)).toBeVisible();
+  await expect(recipient.getByRole('combobox', { name: 'Request URL' })).toHaveValue(`${MOCK}/echo?page=2`);
+
+  // Wait past the old 600ms onboarding timer and verify no modal interrupts the recipient.
+  await recipient.waitForTimeout(800);
+  await expect(recipient.getByRole('dialog')).toHaveCount(0);
+  await freshContext.close();
+});
