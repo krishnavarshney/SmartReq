@@ -155,12 +155,44 @@ describe('validateSchema', () => {
     for (const pattern of unsafePatterns) {
       expect(isSafePattern(pattern)).toBe(false);
       const start = performance.now();
-      expect(validateSchema({}, { type: 'string', pattern }, adversarialInput)).toEqual([]);
+      // Not run, but reported as unchecked instead of silently passing.
+      expect(validateSchema({}, { type: 'string', pattern }, adversarialInput)).toEqual([
+        { path: '$', message: `pattern ${pattern} not checked (too complex to run safely)`, severity: 'warning' },
+      ]);
       expect(performance.now() - start).toBeLessThan(50);
     }
 
-    // Skips pattern evaluation on overly long input strings.
-    expect(validateSchema({}, { type: 'string', pattern: '^[a-z]+$' }, `${'a'.repeat(MAX_PATTERN_INPUT_LENGTH)}!`)).toEqual([]);
+    // Skips pattern evaluation on overly long input strings, and says so.
+    const long = validateSchema({}, { type: 'string', pattern: '^[a-z]+$' }, `${'a'.repeat(MAX_PATTERN_INPUT_LENGTH)}!`);
+    expect(long).toHaveLength(1);
+    expect(long[0].severity).toBe('warning');
+    expect(long[0].message).toMatch(/not checked \(value is over/);
+  });
+
+  it('reports a skipped pattern once per array and never fails the contract on it', () => {
+    const issues = validateSchema({}, { type: 'array', items: { type: 'string', pattern: '^(a+)+$' } }, ['a', 'b', 'c']);
+    expect(issues).toHaveLength(1);
+    expect(issues[0].severity).toBe('warning');
+
+    const result = contractTestResult({ operation: 'GET /x', responseKey: '200', matched: true, issues });
+    expect(result?.passed).toBe(true);
+    expect(result?.name).toMatch(/\(1 pattern not checked\)$/);
+
+    // A real error still fails, and the warning doesn't count against the shown errors.
+    const failing = contractTestResult({
+      operation: 'GET /x',
+      matched: true,
+      issues: [...issues, { path: '$.id', message: 'should be integer' }],
+    });
+    expect(failing?.passed).toBe(false);
+    expect(failing?.error).toBe('$.id should be integer');
+  });
+
+  it('treats a oneOf branch with only warnings as a match', () => {
+    const schema = { oneOf: [{ type: 'integer' }, { type: 'string', pattern: '^(a+)+$' }] };
+    const issues = validateSchema({}, schema, 'zzz');
+    expect(issues.filter((i) => i.severity !== 'warning')).toEqual([]);
+    expect(issues).toHaveLength(1);
   });
 
   it('completes checkContract quickly when a spec uses a nested-quantifier pattern', () => {
@@ -187,6 +219,7 @@ describe('validateSchema', () => {
     });
     expect(performance.now() - start).toBeLessThan(50);
     expect(result.matched).toBe(true);
-    expect(result.issues).toEqual([]);
+    expect(result.issues.map((i) => i.severity)).toEqual(['warning']);
+    expect(contractTestResult(result)?.passed).toBe(true);
   });
 });

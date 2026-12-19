@@ -16,7 +16,14 @@ export interface ContractIssue {
   /** JSONPath-style location in the body, e.g. `$.items[2].price`. Empty for non-body issues. */
   path: string;
   message: string;
+  /**
+   * 'warning' marks something that couldn't be checked (e.g. a `pattern` too complex to
+   * run safely). Warnings are reported but never fail the contract.
+   */
+  severity?: 'warning';
 }
+
+const isError = (i: ContractIssue) => i.severity !== 'warning';
 
 export interface ContractResult {
   /** e.g. `GET /users/{id}`, or null when the spec has no matching operation. */
@@ -422,15 +429,26 @@ export const validateSchema = (root: any, schemaIn: any, value: unknown, path = 
   }
   if (!schema || typeof schema !== 'object') return issues;
   const add = (message: string, at = path) => issues.length < MAX_ISSUES && issues.push({ path: at, message });
+  // One warning per distinct message: an array of 500 items sharing a skipped pattern is one note, not 500.
+  const warn = (message: string, at = path) => {
+    if (issues.length < MAX_ISSUES && !issues.some((i) => i.severity === 'warning' && i.message === message)) {
+      issues.push({ path: at, message, severity: 'warning' });
+    }
+  };
 
   if (Array.isArray(schema.allOf)) schema.allOf.forEach((s: any) => validateSchema(root, s, value, path, issues, depth + 1));
   const alternatives = schema.oneOf ?? schema.anyOf;
   if (Array.isArray(alternatives) && alternatives.length) {
-    const results = alternatives.map((s: any) => validateSchema(root, s, value, path, [], depth + 1));
-    if (!results.some((r: ContractIssue[]) => r.length === 0)) {
+    const results: ContractIssue[][] = alternatives.map((s: any) => validateSchema(root, s, value, path, [], depth + 1));
+    const errorCount = (r: ContractIssue[]) => r.filter(isError).length;
+    const passing = results.find((r) => errorCount(r) === 0);
+    if (passing) {
+      passing.forEach((i) => warn(i.message, i.path));
+    } else {
       // Report the branch that came closest, which is usually the intended one.
-      const best = results.reduce((a: ContractIssue[], b: ContractIssue[]) => (b.length < a.length ? b : a));
-      if (best.length) best.forEach((i: ContractIssue) => add(i.message, i.path));
+      const best = results.reduce((a, b) => (errorCount(b) < errorCount(a) ? b : a));
+      const bestErrors = best.filter(isError);
+      if (bestErrors.length) bestErrors.forEach((i) => add(i.message, i.path));
       else add(`doesn't match any of the ${alternatives.length} allowed shapes`);
     }
   }
@@ -456,9 +474,14 @@ export const validateSchema = (root: any, schemaIn: any, value: unknown, path = 
   if (typeof value === 'string') {
     if (typeof schema.minLength === 'number' && value.length < schema.minLength) add(`should be at least ${schema.minLength} characters`);
     if (typeof schema.maxLength === 'number' && value.length > schema.maxLength) add(`should be at most ${schema.maxLength} characters`);
-    if (typeof schema.pattern === 'string' && value.length <= MAX_PATTERN_INPUT_LENGTH) {
-      const re = compileSafePattern(schema.pattern);
-      if (re && !re.test(value)) add(`should match ${schema.pattern}`);
+    if (typeof schema.pattern === 'string') {
+      if (value.length > MAX_PATTERN_INPUT_LENGTH) {
+        warn(`pattern ${schema.pattern} not checked (value is over ${MAX_PATTERN_INPUT_LENGTH} characters)`);
+      } else {
+        const re = compileSafePattern(schema.pattern);
+        if (!re) warn(`pattern ${schema.pattern} not checked (too complex to run safely)`);
+        else if (!re.test(value)) add(`should match ${schema.pattern}`);
+      }
     }
     const fmt = FORMATS[schema.format];
     if (fmt && !fmt.test(value)) add(`should be a valid ${schema.format}, got ${describeValue(value)}`);
@@ -568,8 +591,14 @@ export const checkContract = (spec: any, method: string, url: string, response: 
 export const contractTestResult = (result: ContractResult): TestResult | null => {
   if (!result.matched) return null;
   const name = `Matches the OpenAPI contract (${result.operation}${result.responseKey ? ` → ${result.responseKey}` : ''})`;
-  if (!result.issues.length) return { name, passed: true };
-  const shown = result.issues.slice(0, 5).map((i) => (i.path ? `${i.path} ${i.message}` : i.message));
-  const more = result.issues.length > 5 ? ` (+${result.issues.length - 5} more)` : '';
+  const errors = result.issues.filter(isError);
+  const warnings = result.issues.length - errors.length;
+  if (!errors.length) {
+    // Say so when part of the contract was skipped, so a green check doesn't overclaim.
+    const note = warnings ? ` (${warnings} ${warnings === 1 ? 'pattern' : 'patterns'} not checked)` : '';
+    return { name: `${name}${note}`, passed: true };
+  }
+  const shown = errors.slice(0, 5).map((i) => (i.path ? `${i.path} ${i.message}` : i.message));
+  const more = errors.length > 5 ? ` (+${errors.length - 5} more)` : '';
   return { name, passed: false, error: `${shown.join('; ')}${more}` };
 };
