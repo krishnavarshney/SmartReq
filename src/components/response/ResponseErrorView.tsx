@@ -1,7 +1,7 @@
 import React from 'react';
 import { Ban } from 'lucide-react';
 import { WifiOff, Clock } from '../ui/icons';
-import { ExternalLink, Copy } from '../icons';
+import { AlertTriangle, Code2, ExternalLink, Globe, Copy } from '../icons';
 import { ApiResponse, FinalApiRequest } from '../../types';
 import { Button } from '../ui/Button';
 import { getMethodClass } from '../../utils/http-ui';
@@ -14,6 +14,34 @@ import { AGENT_COMMAND } from '../../agent/protocol';
 interface ResponseErrorViewProps {
     response: ApiResponse;
     request?: FinalApiRequest;
+    onOpenScriptTab?: () => void;
+}
+
+export type ResponseErrorKind =
+    | 'unresolved-variable'
+    | 'script-error'
+    | 'invalid-url'
+    | 'timeout'
+    | 'cancelled'
+    | 'agent'
+    | 'network';
+
+export interface ClassifiedResponseError {
+    kind: ResponseErrorKind;
+    title: string;
+    lead: string;
+    message: string;
+    hint: string;
+    agentTip: boolean;
+    isPrecheck: boolean;
+    target: URL | null;
+    mixedContent: boolean;
+    canOpenUrl: boolean;
+}
+
+export interface ClassifyOptions {
+    agentEnabled?: boolean;
+    pageProtocol?: string;
 }
 
 const getMessage = (body: unknown): string => {
@@ -31,20 +59,16 @@ const getField = (body: unknown, key: 'error' | 'hint'): string => {
     return typeof v === 'string' ? v : '';
 };
 
-const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <code className="rounded bg-muted px-1 font-mono text-xs text-foreground">{children}</code>
-);
-
-/** Shown when the request never produced an HTTP response (status 0). */
-export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, request }) => {
-    const { addToast } = useToast();
-    const { setIsSettingsOpen } = useApp();
-    const agent = useAgentSettings();
+export const classifyResponseError = (
+    response: ApiResponse,
+    request?: FinalApiRequest,
+    options: ClassifyOptions = {}
+): ClassifiedResponseError => {
     const viaAgent = response.via === 'agent';
     const message = getMessage(response.body);
-    const statusText = (response.statusText || '').toLowerCase();
-    const isTimeout = statusText.includes('timeout') || /timed? ?out/i.test(message);
-    const isCancelled = !isTimeout && (statusText.includes('cancel') || statusText.includes('abort') || /aborted|cancel/i.test(message));
+    const hint = getField(response.body, 'hint');
+    const bodyError = getField(response.body, 'error');
+    const statusText = (response.statusText || '').trim().toLowerCase();
     const url = request?.url || '';
     let target: URL | null = null;
     try {
@@ -53,34 +77,170 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
         target = null;
     }
     const invalidUrl = !!url && !target;
-    const mixedContent = window.location.protocol === 'https:' && target?.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(target.hostname);
+    const isHttpTarget = !!target && (target.protocol === 'http:' || target.protocol === 'https:');
+    const pageProtocol = options.pageProtocol ?? (typeof window !== 'undefined' ? window.location.protocol : '');
+    const mixedContent = pageProtocol === 'https:' && target?.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(target.hostname);
     const timeoutMs = request?.settings?.timeoutMs;
 
-    let Icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }> = WifiOff;
-    let title = 'Could not get a response';
-    let lead = "The browser couldn't complete this request, and for security reasons it doesn't say exactly why. The most common causes:";
-    const hints: React.ReactNode[] = [];
-    let agentTip = false;
+    if (statusText === 'unresolved variable') {
+        return {
+            kind: 'unresolved-variable',
+            title: bodyError || 'Unresolved variable',
+            lead: 'This request was stopped before it was sent because one or more variables in the URL are not defined.',
+            message,
+            hint,
+            agentTip: false,
+            isPrecheck: true,
+            target,
+            mixedContent: false,
+            canOpenUrl: false,
+        };
+    }
 
+    if (statusText === 'script error') {
+        return {
+            kind: 'script-error',
+            title: bodyError || 'Pre-request script failed',
+            lead: 'This request was stopped before it was sent because the pre-request script threw an error.',
+            message,
+            hint,
+            agentTip: false,
+            isPrecheck: true,
+            target,
+            mixedContent: false,
+            canOpenUrl: false,
+        };
+    }
+
+    if (statusText === 'invalid url') {
+        return {
+            kind: 'invalid-url',
+            title: bodyError || 'Invalid URL',
+            lead: 'The URL could not be parsed. Make sure it starts with http:// or https:// and that all variables resolve.',
+            message,
+            hint,
+            agentTip: false,
+            isPrecheck: true,
+            target,
+            mixedContent: false,
+            canOpenUrl: false,
+        };
+    }
+
+    const isTimeout = statusText.includes('timeout') || /timed? ?out/i.test(message);
     if (isTimeout) {
+        return {
+            kind: 'timeout',
+            title: 'Request timed out',
+            lead: `No response arrived within ${timeoutMs ? formatDuration(timeoutMs) : 'the time limit'}.`,
+            message,
+            hint,
+            agentTip: false,
+            isPrecheck: false,
+            target,
+            mixedContent,
+            canOpenUrl: isHttpTarget,
+        };
+    }
+
+    const isCancelled = statusText.includes('cancel') || statusText.includes('abort') || /aborted|cancel/i.test(message);
+    if (isCancelled) {
+        return {
+            kind: 'cancelled',
+            title: 'Request cancelled',
+            lead: 'The request was stopped before a response arrived.',
+            message,
+            hint,
+            agentTip: false,
+            isPrecheck: false,
+            target,
+            mixedContent,
+            canOpenUrl: isHttpTarget,
+        };
+    }
+
+    if (viaAgent) {
+        return {
+            kind: 'agent',
+            title: bodyError || 'The agent could not complete this request',
+            lead: 'This request went through the SmartReq agent on your computer.',
+            message,
+            hint,
+            agentTip: false,
+            isPrecheck: false,
+            target,
+            mixedContent,
+            canOpenUrl: isHttpTarget,
+        };
+    }
+
+    if (invalidUrl) {
+        return {
+            kind: 'invalid-url',
+            title: bodyError || 'Invalid URL',
+            lead: 'The URL could not be parsed. Make sure it starts with http:// or https:// and that all variables resolve.',
+            message,
+            hint,
+            agentTip: false,
+            isPrecheck: true,
+            target,
+            mixedContent: false,
+            canOpenUrl: false,
+        };
+    }
+
+    return {
+        kind: 'network',
+        title: 'Could not get a response',
+        lead: "The browser couldn't complete this request, and for security reasons it doesn't say exactly why. The most common causes:",
+        message,
+        hint,
+        agentTip: !options.agentEnabled && isHttpTarget,
+        isPrecheck: false,
+        target,
+        mixedContent,
+        canOpenUrl: isHttpTarget,
+    };
+};
+
+const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <code className="rounded bg-muted px-1 font-mono text-xs text-foreground">{children}</code>
+);
+
+/** Shown when the request never produced an HTTP response (status 0). */
+export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, request, onOpenScriptTab }) => {
+    const { addToast } = useToast();
+    const { setIsSettingsOpen, revealSidebarPanel } = useApp();
+    const agent = useAgentSettings();
+    const url = request?.url || '';
+    const classified = classifyResponseError(response, request, {
+        agentEnabled: agent.enabled,
+        pageProtocol: typeof window !== 'undefined' ? window.location.protocol : undefined,
+    });
+
+    const { kind, title, lead, message, hint, agentTip, target, mixedContent, canOpenUrl } = classified;
+
+    let Icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }> = WifiOff;
+    const hints: React.ReactNode[] = [];
+
+    if (kind === 'unresolved-variable') {
+        Icon = AlertTriangle;
+        if (hint) hints.push(<>{hint}</>);
+    } else if (kind === 'script-error') {
+        Icon = Code2;
+        if (hint) hints.push(<>{hint}</>);
+    } else if (kind === 'invalid-url') {
+        Icon = AlertTriangle;
+        if (hint) hints.push(<>{hint}</>);
+    } else if (kind === 'timeout') {
         Icon = Clock;
-        title = 'Request timed out';
-        lead = `No response arrived within ${timeoutMs ? formatDuration(timeoutMs) : 'the time limit'}.`;
         hints.push(<>The server may be slow or unreachable. Check that it is running and responding.</>);
         hints.push(<>Increase the timeout in the request's Settings tab if this endpoint is expected to be slow.</>);
-    } else if (isCancelled) {
+    } else if (kind === 'cancelled') {
         Icon = Ban;
-        title = 'Request cancelled';
-        lead = 'The request was stopped before a response arrived.';
-    } else if (viaAgent) {
-        title = getField(response.body, 'error') || 'The agent could not complete this request';
-        lead = 'This request went through the SmartReq agent on your computer.';
-        const hint = getField(response.body, 'hint');
+    } else if (kind === 'agent') {
         if (hint) hints.push(<>{hint}</>);
         hints.push(<>The terminal running the agent logs each request it sends or refuses.</>);
-    } else if (invalidUrl) {
-        title = 'Invalid URL';
-        lead = 'The URL could not be parsed. Make sure it starts with http:// or https:// and that all variables resolve.';
     } else {
         hints.push(
             <>
@@ -116,9 +276,6 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
             );
         }
         hints.push(<>The browser console (DevTools) shows the exact reason the request was blocked.</>);
-        if (!agent.enabled && target && (target.protocol === 'http:' || target.protocol === 'https:')) {
-            agentTip = true;
-        }
     }
 
     const copyDetails = () => {
@@ -179,12 +336,24 @@ export const ResponseErrorView: React.FC<ResponseErrorViewProps> = ({ response, 
                 )}
 
                 <div className="flex flex-wrap gap-2">
+                    {kind === 'unresolved-variable' && (
+                        <Button size="sm" variant="primary" onClick={() => revealSidebarPanel('environment')}>
+                            <Globe className="h-3.5 w-3.5" />
+                            Open Environments
+                        </Button>
+                    )}
+                    {kind === 'script-error' && onOpenScriptTab && (
+                        <Button size="sm" variant="primary" onClick={onOpenScriptTab}>
+                            <Code2 className="h-3.5 w-3.5" />
+                            Open Scripts tab
+                        </Button>
+                    )}
                     <Button size="sm" variant="secondary" onClick={copyDetails}>
                         <Copy className="h-3.5 w-3.5" />
                         Copy error
                     </Button>
-                    {target && (target.protocol === 'http:' || target.protocol === 'https:') && (
-                        <Button size="sm" variant="ghost" onClick={() => window.open(target!.href, '_blank', 'noopener,noreferrer')}>
+                    {canOpenUrl && target && (
+                        <Button size="sm" variant="ghost" onClick={() => window.open(target.href, '_blank', 'noopener,noreferrer')}>
                             <ExternalLink className="h-3.5 w-3.5" />
                             Open URL in new tab
                         </Button>
