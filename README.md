@@ -15,7 +15,9 @@ Debug a single request, run it against a spreadsheet of inputs, chain requests i
 ![Node](https://img.shields.io/badge/CLI-Node%2020%2B-5fa04e?logo=nodedotjs&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-works%20offline-5a0fc8)
 
-[Features](#features) · [Quick start](#quick-start) · [CLI](#command-line-and-ci) · [Architecture](#architecture) · [Development](#development) · [Roadmap](#roadmap)
+**[Launch SmartReq in your browser →](https://smart-req.vercel.app)**
+
+[Live app](https://smart-req.vercel.app) · [Features](#features) · [Quick start](#quick-start) · [CLI](#command-line-and-ci) · [Architecture](#architecture) · [Development](#development) · [Roadmap](#roadmap)
 
 <br>
 
@@ -103,6 +105,12 @@ Give it a base URL and it crawls same-host GET endpoints, asks Gemini to suggest
 | `Ctrl/Cmd + F` | Search the response |
 
 ## Quick start
+
+### Use in your browser
+
+Open **[https://smart-req.vercel.app](https://smart-req.vercel.app)** — no install or account required. Your workspace stays in your browser (IndexedDB), and SmartReq can be installed as an offline-capable PWA.
+
+### Run locally
 
 You need Node 20 or later.
 

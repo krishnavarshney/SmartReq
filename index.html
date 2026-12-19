@@ -2,13 +2,50 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://smart-req.vercel.app/" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>SmartReq · API client</title>
     <meta name="description" content="SmartReq is a browser-based API client for single requests, data-driven bulk runs, request flows and endpoint discovery." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://smart-req.vercel.app/" />
+    <meta property="og:site_name" content="SmartReq" />
+    <meta property="og:title" content="SmartReq · Browser-based API client" />
+    <meta property="og:description" content="An API client that runs in your browser, keeps your collections in Git, and runs the same tests, bulk runs, and flows in CI." />
+    <meta property="og:image" content="https://smart-req.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SmartReq browser-based API client showing a collection sidebar, request builder, and JSON response viewer" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="SmartReq · Browser-based API client" />
+    <meta name="twitter:description" content="An API client that runs in your browser, keeps your collections in Git, and runs the same tests, bulk runs, and flows in CI." />
+    <meta name="twitter:image" content="https://smart-req.vercel.app/og-image.png" />
+    <meta name="twitter:image:alt" content="SmartReq browser-based API client showing a collection sidebar, request builder, and JSON response viewer" />
     <meta name="theme-color" content="#171719" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "SmartReq",
+        "url": "https://smart-req.vercel.app/",
+        "description": "SmartReq is a browser-based API client for single requests, data-driven bulk runs, multi-step request flows, OpenAPI contract testing, and CI execution.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript. Works offline as a Progressive Web App.",
+        "isAccessibleForFree": true,
+        "license": "https://opensource.org/licenses/MIT",
+        "codeRepository": "https://github.com/krishnavarshney/SmartReq",
+        "image": "https://smart-req.vercel.app/og-image.png",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
     <script>
       // Apply the saved theme before first paint to avoid a light/dark flash.
       (function () {
@@ -22,6 +59,20 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 680px; margin: 3rem auto; padding: 0 1.5rem; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6;">
+        <h1>SmartReq · Browser-based API client</h1>
+        <p>SmartReq is a local-first API client that runs in your browser, keeps your collections as Git-friendly JSON files, and executes the same tests in CI with the SmartReq CLI.</p>
+        <ul>
+          <li>Single HTTP, GraphQL, WebSocket, and Server-Sent Events requests</li>
+          <li>Data-driven bulk runs against CSV and JSON datasets</li>
+          <li>Multi-step request flows with response value extraction</li>
+          <li>OpenAPI contract testing, response timelines, and endpoint discovery</li>
+          <li>Headless CLI for CI pipelines, load testing, and mock servers</li>
+        </ul>
+        <p>Enable JavaScript to launch the interactive web application, or explore the source code and documentation on <a href="https://github.com/krishnavarshney/SmartReq">GitHub</a>.</p>
+      </main>
+    </noscript>
     <script type="module" src="/index.tsx"></script>
   </body>
 </html>
