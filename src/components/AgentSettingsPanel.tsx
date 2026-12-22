@@ -98,7 +98,7 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
       description={
         <>
           A small helper on your computer that sends requests for the app. No CORS limits, any header (Cookie, Host, Origin, User-Agent), readable
-          Set-Cookie, real DNS, connect and TLS timings, and self-signed certificates if you start it with <code className="font-mono">--insecure</code>.
+          Set-Cookie, real DNS, connect and TLS timings, and self-signed certificates if you start it with <code className="font-mono whitespace-nowrap">--insecure</code>.
         </>
       }
       aside={<StatusBadge enabled={saved.enabled} status={status} checking={checking} />}

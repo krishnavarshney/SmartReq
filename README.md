@@ -9,6 +9,7 @@
 Debug a single request, run it against a spreadsheet of inputs, chain requests into flows, check responses against your OpenAPI spec, and run all of it headless from the command line.
 
 [![CI](https://github.com/krishnavarshney/SmartReq/actions/workflows/ci.yml/badge.svg)](https://github.com/krishnavarshney/SmartReq/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/smartreq?logo=npm&label=smartreq)](https://www.npmjs.com/package/smartreq)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
@@ -41,6 +42,7 @@ Method, URL and Send in one bar. `{{variables}}` are highlighted by where they c
 - Params kept in sync with the URL, `:id` path variables, headers with the auto-generated ones listed
 - Auth: Bearer, Basic, API key, JWT, OAuth 2.0 (client credentials and password), or **inherit** it from the folder or collection
 - Bodies: JSON, form-data, URL-encoded, raw text/XML/HTML/CSV, GraphQL
+- **Comments in JSON bodies**: start a line with `//` (or press `Ctrl/Cmd + /`) to switch a field off without deleting it. Commented lines are stripped before sending, Beautify keeps them, and the editor tells you how many lines won't be sent.
 - **GraphQL**: fetch the schema by introspection (or load an SDL / introspection file), then get field, argument and type completions and inline validation as you type
 - **WebSocket and Server-Sent Events**: connect, send and watch a live message log with filtering, pretty JSON and timestamps. SSE runs over `fetch`, so it can send headers, auth and a POST body (handy for streaming AI APIs).
 - Pre-request scripts and `pm.test` style test scripts
@@ -48,11 +50,24 @@ Method, URL and Send in one bar. `{{variables}}` are highlighted by where they c
 - **SmartReq agent**: run `smartreq agent` and the app sends requests from your computer instead of the browser. No CORS limits, any header (`Cookie`, `Host`, `Origin`), readable `Set-Cookie`, self-signed certificates with `--insecure`, and DNS, connect and TLS timings. It's paired with a token and only answers the app's origin; see [the security model](cli/README.md#security-model). Single sends and bulk runs go through it today; flows, discovery and OAuth token requests still go from the browser.
 - **Share a request as a link**: the request is compressed into the link's `#fragment`, so it never touches a server. Tokens, passwords, API keys, cookies and secret-looking headers, query params and form fields are removed first, while `{{variables}}` stay as references. Opening a link adds a new tab and never sends anything. Request bodies are shared as they are, so keep literal secrets out of them or use a variable.
 
+<table>
+<tr>
+<td width="50%"><img src="docs/images/jsonc-body.png" alt="A POST body with two lines commented out with //, and a note that 2 commented lines are not sent"></td>
+<td width="50%"><img src="docs/images/agent.png" alt="Settings, Agent tab: the npx smartreq agent command, the agent switched on and connected to agent 0.1.1"></td>
+</tr>
+<tr>
+<td><b>JSON with comments.</b> Turn fields on and off while you experiment; what's sent is always valid JSON.</td>
+<td><b>SmartReq agent.</b> One command in a terminal, paste the token, and requests skip the browser's CORS and header limits.</td>
+</tr>
+</table>
+
 ### Response inspection
 
-Pretty, raw and table views with search, headers, cookies, test results, comparison with earlier responses, and CSV/XLS export. Save a response as a named **example**; the mock server serves it later.
+Pretty, raw and table views with search, headers, cookies, test results, comparison with earlier responses, and CSV/XLS export. Large responses stay fast: only the lines on screen are rendered and highlighted. Save a response as a named **example**; the mock server serves it later.
 
 **Act on any value** in a JSON response: right-click it (long-press on a phone, or Enter on the focused line) to add a test (equals, exists, is a type, has length), save it as a variable, or copy its path or value. Tests are written into the request's Tests script as plain `pm.test` lines you can read and edit. Variables go to the active environment, else the collection, else globals.
+
+<img src="docs/images/value-actions.png" alt="Right-click menu on a customer value in a JSON response: add an equals, exists or is-a-string test, save as variable, copy path or value" width="100%">
 
 <table>
 <tr>
@@ -79,7 +94,7 @@ Chain saved or flow-only requests. Pass values between steps with extraction rul
 
 ### Contract testing
 
-Attach an OpenAPI 3 or Swagger 2 spec to a collection (automatic when you import from OpenAPI) and every response is checked against it: documented status, content type and body schema. Problems are reported by JSON path in the Tests tab, for example `$.email should be a valid email, got "n/a"`.
+Attach an OpenAPI 3 or Swagger 2 spec to a collection (automatic when you import from OpenAPI) and every response is checked against it: documented status, content type and body schema. Problems are reported by JSON path in the Tests tab, for example `$.email should be a valid email, got "n/a"`. A spec's `pattern` regexes are checked only when they're safe to run (no catastrophic backtracking). Any that are skipped are named in the result, such as `(1 pattern not checked)`, so a pass never hides a field that wasn't validated.
 
 ### Discovery
 
@@ -94,7 +109,31 @@ Give it a base URL and it crawls same-host GET endpoints, asks Gemini to suggest
 - **Secrets vault**: values encrypted on the device with your passphrase (AES-GCM, key from PBKDF2-SHA-256), used as `{{vault.name}}`. Previews show them masked, history stores them redacted, and the vault locks after 15 idle minutes.
 - History grouped by day; click an entry to restore the request or bulk run
 - Import OpenAPI 3 / Swagger, Postman v2.0/v2.1, Insomnia (v4 and v5), Bruno (export or the collection folder), HAR recordings and cURL; export the whole workspace as JSON
+- **Moving from Postman**: drop a collection together with its environment and globals exports in one go. Before anything is imported you get a review: what was found, `{{variables}}` nothing defines, scripts that call Postman APIs SmartReq doesn't have (`pm.sendRequest`, `postman.setNextRequest` and so on), auth and file fields it can't carry over, and what to do with globals you already have. Collection and folder scripts are folded into each request in Postman's order. Imported scripts run as they are, so read ones you didn't write.
+- A first-run welcome screen with the next steps: a new request, an example that sends straight away, import, or a Git folder
 - Command palette, light/dark/system themes, mobile layout, installable PWA that works offline
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/protected.png" alt="Sending POST with the Production environment active: the URL bar is outlined red and a dialog asks to confirm, showing the method, host and environment"></td>
+<td width="50%"><img src="docs/images/welcome.png" alt="First-run welcome screen with New request, Try an example, Import, Sync a Git folder and New collection"></td>
+</tr>
+<tr>
+<td><b>Protected environments.</b> Production says so, and asks before anything that changes data.</td>
+<td><b>Welcome.</b> A fresh workspace starts with what to do next instead of an empty pane.</td>
+</tr>
+</table>
+
+### On your phone
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/images/mobile-request.png" alt="SmartReq on a phone: the request editor with the URL bar, Send button and a Request/Response switch" width="300"></td>
+<td width="50%" align="center"><img src="docs/images/mobile-response.png" alt="SmartReq on a phone: a 200 OK JSON response after sending" width="300"></td>
+</tr>
+</table>
+
+The same app on a phone: request and response as full-height panes, a swipe-away sidebar, no zoom-on-focus, notch-safe layout, and long-press for value actions.
 
 | Shortcut | Action |
 | --- | --- |
@@ -103,12 +142,13 @@ Give it a base URL and it crawls same-host GET endpoints, asks Gemini to suggest
 | `Ctrl/Cmd + S` | Save request |
 | `Ctrl/Cmd + B` | Toggle sidebar |
 | `Ctrl/Cmd + F` | Search the response |
+| `Ctrl/Cmd + /` | Comment a JSON body line in or out |
 
 ## Quick start
 
 ### Use in your browser
 
-Open **[https://smart-req.vercel.app](https://smart-req.vercel.app)** — no install or account required. Your workspace stays in your browser (IndexedDB), and SmartReq can be installed as an offline-capable PWA.
+Open **[https://smart-req.vercel.app](https://smart-req.vercel.app)**. There's nothing to install and no account. Your workspace stays in your browser (IndexedDB), and SmartReq can be installed as an offline-capable PWA.
 
 ### Run locally
 
@@ -176,7 +216,7 @@ SmartReq sends requests with `fetch` from the page, so the browser's rules apply
 - Detailed network timing needs the server to send `Timing-Allow-Origin`.
 - Saving to a folder uses the File System Access API, which only Chromium-based browsers support.
 
-The [SmartReq agent](cli/README.md#agent-send-the-apps-requests-from-your-computer) removes the CORS, header, Set-Cookie, TLS and timing limits: run `npx smartreq agent`, paste its pairing token in **Settings › Agent**, and HTTP requests go from your computer with Node. It listens on 127.0.0.1 only, checks the Host header, answers only the app's origins and rejects calls without the token. WebSocket and SSE connections still go from the browser.
+The [SmartReq agent](cli/README.md#agent-send-the-apps-requests-from-your-computer) removes the CORS, header, Set-Cookie, TLS and timing limits: run `npx smartreq agent`, paste its pairing token in **Settings › Agent**, and HTTP requests go from your computer with Node. From 0.1.1 it accepts the hosted app at smart-req.vercel.app without extra flags; Chrome may ask once whether the page can access devices on your local network, which you need to allow. It listens on 127.0.0.1 only, checks the Host header, answers only the app's origins and rejects calls without the token. WebSocket and SSE connections still go from the browser.
 
 ## Architecture
 
@@ -219,6 +259,8 @@ npm run e2e         # Playwright: builds, serves, starts a mock API, runs deskto
 npm run build       # production bundle in dist/
 npm run build:cli   # bundle the CLI to cli/dist/smartreq.mjs
 ```
+
+The README screenshots come from `node scripts/readme-screenshots.mjs`. It starts a small demo API and an agent, seeds a workspace, and drives the real app, so run it against `npx vite preview --port 4173` after `npm run build` and `npm run build:cli` whenever the UI changes.
 
 CI runs type checking, unit tests, a production build, the e2e suite and the CLI against the mock API on every push. Playwright traces are off by default; rerun a failing test with `npx playwright test <file> --trace on`.
 
