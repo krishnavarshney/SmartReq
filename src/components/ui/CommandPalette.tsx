@@ -65,7 +65,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, i
       title="Command palette"
       description="Search requests, switch modes and run commands"
       showCloseButton={false}
-      className="top-[12vh] translate-y-0 rounded-xl bg-popover data-[state=closed]:animate-none data-[state=open]:animate-none sm:max-w-xl"
+      className="top-[12vh] bottom-auto rounded-xl bg-popover data-[state=closed]:animate-none data-[state=open]:animate-none sm:max-w-xl"
     >
       <CommandInput value={query} onValueChange={setQuery} placeholder="Search requests and commands…" className="text-body" />
       <CommandList className="max-h-[min(440px,60vh)] [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:border-t [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:border-border [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-1!">
