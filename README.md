@@ -16,22 +16,81 @@ Debug a single request, run it against a spreadsheet of inputs, chain requests i
 ![Node](https://img.shields.io/badge/CLI-Node%2020%2B-5fa04e?logo=nodedotjs&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-works%20offline-5a0fc8)
 
-**[Launch SmartReq in your browser →](https://smart-req.vercel.app)**
+<a href="https://smart-req.vercel.app"><img src="https://img.shields.io/badge/Open_the_app-smart--req.vercel.app-7c3aed?style=for-the-badge" alt="Open the app"></a>
+&nbsp;
+<a href="https://www.npmjs.com/package/smartreq"><img src="https://img.shields.io/badge/npx-smartreq-cb3837?style=for-the-badge&logo=npm&logoColor=white" alt="npx smartreq"></a>
 
-[Live app](https://smart-req.vercel.app) · [Features](#features) · [Quick start](#quick-start) · [CLI](#command-line-and-ci) · [Architecture](#architecture) · [Development](#development) · [Roadmap](#roadmap)
+[Features](#features) · [Quick start](#quick-start) · [CLI and CI](#command-line-and-ci) · [Agent](#the-smartreq-agent) · [Architecture](#architecture) · [Development](#development) · [Roadmap](#roadmap)
 
 <br>
 
-<img src="docs/images/request.png" alt="SmartReq request view: a collection in the sidebar, a request with an environment variable in the URL, and a pretty-printed JSON response" width="100%">
+<a href="docs/media/smartreq-demo.mp4"><img src="docs/media/smartreq-demo.gif" alt="20 second tour: a request sent and answered with 200 OK, a bulk run over 14 rows of data, a four-step flow passing, and the smartreq CLI running the same tests in a terminal" width="100%"></a>
+
+<sub>20 seconds, real app and real CLI output. <a href="docs/media/smartreq-demo.mp4">Watch it with sound (MP4)</a>.</sub>
 
 </div>
 
+<br>
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+**🔒 Local first**<br>
+No account and no sync server. Your workspace lives in the browser, and the only traffic is the APIs you call.
+
+</td>
+<td width="33%" valign="top">
+
+**📁 Collections are files**<br>
+One readable JSON file per request, folder, environment and flow. Diffs and reviews like code; secrets stay out of Git.
+
+</td>
+<td width="33%" valign="top">
+
+**⚙️ Same engine in CI**<br>
+`npx smartreq run` executes what you built in the app, with JUnit and JSON reports for your pipeline.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**📊 Data-driven runs**<br>
+Run one request against a CSV or JSON file with up to 50 in parallel, then retry only the rows that failed.
+
+</td>
+<td valign="top">
+
+**🔗 Flows**<br>
+Chain requests and pass a token or an ID from one step to the next, with a sequence diagram of the whole exchange.
+
+</td>
+<td valign="top">
+
+**📐 Contract checks**<br>
+Every response is checked against your OpenAPI spec, with problems reported by JSON path.
+
+</td>
+</tr>
+</table>
+
 ## Why SmartReq
 
-- **Local first.** No account, no sync server. Your workspace lives in the browser (IndexedDB), and the only network traffic is the APIs you call.
-- **Collections are files.** Connect a folder and every request, folder, environment and flow becomes a readable JSON file with stable key order, so it diffs and reviews like code. Secret values go to git-ignored `*.secret.json` files, and the most sensitive ones can live in an encrypted vault that never leaves the device.
-- **Same engine in the app and in CI.** The [`smartreq` CLI](cli/README.md) reads that folder and runs your collections, data-driven tests and flows with the request engine the app uses, then writes JUnit and JSON reports.
-- **Beyond single requests.** Bulk runs against CSV/JSON data, multi-step flows, OpenAPI contract checks, load tests, baselines and a mock server are built in.
+Most API clients want an account and keep your collections on their servers. SmartReq is the opposite: it's a static web app, so nothing about your APIs leaves your machine, and your collections are plain files you commit next to the code they test. The [`smartreq` CLI](cli/README.md) reads those same files and runs them with the same request engine, so a test that passes in the app passes in CI.
+
+```mermaid
+flowchart LR
+    A["SmartReq in the browser<br/>(IndexedDB)"] -- "Save to a folder" --> F[("api/ folder<br/>smartreq/1 JSON files")]
+    F -- "git push" --> G[Git repository]
+    G --> C["CI: npx smartreq run<br/>JUnit + JSON reports"]
+    A -. "optional" .-> AG["smartreq agent<br/>on 127.0.0.1"]
+    AG --> API[(Your API)]
+    A --> API
+    C --> API
+```
+
+Bulk runs against CSV/JSON data, multi-step flows, OpenAPI contract checks, load tests, baselines and a mock server are built in, not plugins.
 
 ## Features
 
@@ -47,19 +106,12 @@ Method, URL and Send in one bar. `{{variables}}` are highlighted by where they c
 - **WebSocket and Server-Sent Events**: connect, send and watch a live message log with filtering, pretty JSON and timestamps. SSE runs over `fetch`, so it can send headers, auth and a POST body (handy for streaming AI APIs).
 - Pre-request scripts and `pm.test` style test scripts
 - Cancel in-flight requests. Network, CORS, timeout and script errors come with the likely cause.
-- **SmartReq agent**: run `smartreq agent` and the app sends requests from your computer instead of the browser. No CORS limits, any header (`Cookie`, `Host`, `Origin`), readable `Set-Cookie`, self-signed certificates with `--insecure`, and DNS, connect and TLS timings. It's paired with a token and only answers the app's origin; see [the security model](cli/README.md#security-model). Single sends and bulk runs go through it today; flows, discovery and OAuth token requests still go from the browser.
+- **SmartReq agent**: send requests from your computer instead of the browser, with no CORS limits. See [The SmartReq agent](#the-smartreq-agent).
 - **Share a request as a link**: the request is compressed into the link's `#fragment`, so it never touches a server. Tokens, passwords, API keys, cookies and secret-looking headers, query params and form fields are removed first, while `{{variables}}` stay as references. Opening a link adds a new tab and never sends anything. Request bodies are shared as they are, so keep literal secrets out of them or use a variable.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/images/jsonc-body.png" alt="A POST body with two lines commented out with //, and a note that 2 commented lines are not sent"></td>
-<td width="50%"><img src="docs/images/agent.png" alt="Settings, Agent tab: the npx smartreq agent command, the agent switched on and connected to agent 0.1.1"></td>
-</tr>
-<tr>
-<td><b>JSON with comments.</b> Turn fields on and off while you experiment; what's sent is always valid JSON.</td>
-<td><b>SmartReq agent.</b> One command in a terminal, paste the token, and requests skip the browser's CORS and header limits.</td>
-</tr>
-</table>
+<img src="docs/images/jsonc-body.png" alt="A POST body with two lines commented out with //, and a note that 2 commented lines are not sent" width="100%">
+
+<p align="center"><sub><b>JSON with comments.</b> Turn fields on and off while you experiment; what's sent is always valid JSON.</sub></p>
 
 ### Response inspection
 
@@ -135,6 +187,9 @@ Give it a base URL and it crawls same-host GET endpoints, asks Gemini to suggest
 
 The same app on a phone: request and response as full-height panes, a swipe-away sidebar, no zoom-on-focus, notch-safe layout, and long-press for value actions.
 
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
+
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl/Cmd + K` | Command palette |
@@ -143,6 +198,8 @@ The same app on a phone: request and response as full-height panes, a swipe-away
 | `Ctrl/Cmd + B` | Toggle sidebar |
 | `Ctrl/Cmd + F` | Search the response |
 | `Ctrl/Cmd + /` | Comment a JSON body line in or out |
+
+</details>
 
 ## Quick start
 
@@ -191,6 +248,9 @@ Users
 Requests 2 passed of 2, 6/6 tests passed in 24ms
 ```
 
+<details open>
+<summary><b>Commands and flags</b></summary>
+
 | Command | What it does |
 | --- | --- |
 | `smartreq run ./api [selectors]` | Run collections, folders or single requests. JUnit (`--junit`) and JSON (`--json`) reports. |
@@ -203,22 +263,49 @@ Requests 2 passed of 2, 6/6 tests passed in 24ms
 
 Useful flags: `--baseline report.json` fails on regressions and breaking response changes against an earlier run, `--contract spec.yaml` checks responses against a spec, and `--notify <webhook>` posts to Slack, Discord, Teams or Google Chat when a run fails. Running a mutating request against a protected environment stops before anything is sent unless you pass `--allow-protected`. Exit codes are `0` passed, `1` failed, `2` usage or load error.
 
+</details>
+
 Ready-made GitHub Actions workflows are in [`examples/github-actions`](examples/github-actions): one runs your API tests on every push against a baseline, the other is a scheduled monitor. The full CLI reference is in [`cli/README.md`](cli/README.md).
 
-## Browser limits
+A minimal job looks like this:
 
-SmartReq sends requests with `fetch` from the page, so the browser's rules apply. Be aware of these before you rely on it:
+```yaml
+# .github/workflows/api-tests.yml
+on: [push]
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npx smartreq run ./api -e staging --junit reports/junit.xml
+```
 
-- The API has to allow your origin through CORS. The CLI has no such restriction.
-- `Set-Cookie` and some response headers are hidden from JavaScript, and headers like `Host` and `Cookie` can't be set.
-- TLS verification can't be turned off.
-- WebSocket handshakes can't carry custom headers. Put credentials in the URL or the first message, or use a `Sec-WebSocket-Protocol` header for subprotocols.
-- Detailed network timing needs the server to send `Timing-Allow-Origin`.
-- Saving to a folder uses the File System Access API, which only Chromium-based browsers support.
+## The SmartReq agent
 
-The [SmartReq agent](cli/README.md#agent-send-the-apps-requests-from-your-computer) removes the CORS, header, Set-Cookie, TLS and timing limits: run `npx smartreq agent`, paste its pairing token in **Settings › Agent**, and HTTP requests go from your computer with Node. From 0.1.1 it accepts the hosted app at smart-req.vercel.app without extra flags; Chrome may ask once whether the page can access devices on your local network, which you need to allow. It listens on 127.0.0.1 only, checks the Host header, answers only the app's origins and rejects calls without the token. WebSocket and SSE connections still go from the browser.
+SmartReq sends requests with `fetch` from the page, so the browser's rules apply:
+
+| Browser limit | With the agent |
+| --- | --- |
+| The API has to allow your origin through CORS | No CORS check |
+| `Host`, `Cookie` and some other headers can't be set | Any header |
+| `Set-Cookie` and some response headers are hidden | All headers readable |
+| TLS verification can't be turned off | Self-signed certificates with `--insecure` |
+| Detailed timing needs `Timing-Allow-Origin` | DNS, connect, TLS and TTFB measured by Node |
+
+Run `npx smartreq agent`, paste its pairing token in **Settings › Agent**, and HTTP requests go from your computer. From 0.1.1 it accepts the hosted app at smart-req.vercel.app without extra flags; Chrome may ask once whether the page can access devices on your local network, which you need to allow.
+
+<img src="docs/images/agent.png" alt="Settings, Agent tab: the npx smartreq agent command, the agent switched on and connected to agent 0.1.1" width="100%">
+
+It listens on 127.0.0.1 only, checks the Host header, answers only the app's origins and rejects calls without the token; see [the security model](cli/README.md#security-model). Single sends and bulk runs go through it today. Flows, discovery, OAuth token requests, WebSocket and SSE still go from the browser.
+
+Other limits the agent doesn't change: WebSocket handshakes can't carry custom headers (put credentials in the URL or the first message), and saving to a folder uses the File System Access API, which only Chromium-based browsers support.
 
 ## Architecture
+
+<details>
+<summary><b>Source layout</b></summary>
 
 ```text
 src/
@@ -241,6 +328,8 @@ e2e/                Playwright suites (desktop and mobile) and a mock API
 examples/           demo workspace and GitHub Actions workflows
 ```
 
+</details>
+
 A few decisions worth knowing about:
 
 - **One request engine.** `src/api` and the variable, scripting and contract code run unchanged in the browser and in Node. The CLI is bundled from the same sources with esbuild, so a test that passes in the app passes in CI.
@@ -260,13 +349,18 @@ npm run build       # production bundle in dist/
 npm run build:cli   # bundle the CLI to cli/dist/smartreq.mjs
 ```
 
-The README screenshots come from `node scripts/readme-screenshots.mjs`. It starts a small demo API and an agent, seeds a workspace, and drives the real app, so run it against `npx vite preview --port 4173` after `npm run build` and `npm run build:cli` whenever the UI changes.
+The README screenshots come from `node scripts/readme-screenshots.mjs`, and the demo video in `docs/media/` is composed from captures of the real app. It starts a small demo API and an agent, seeds a workspace, and drives the real app, so run it against `npx vite preview --port 4173` after `npm run build` and `npm run build:cli` whenever the UI changes.
 
 CI runs type checking, unit tests, a production build, the e2e suite and the CLI against the mock API on every push. Playwright traces are off by default; rerun a failing test with `npx playwright test <file> --trace on`.
+
+<details>
+<summary><b>Working on the UI components</b></summary>
 
 `src/components/shadcn/` holds shadcn/ui components as published upstream, with only import paths adapted and two marked fixes. To update one, copy it again from upstream and reapply the import paths. App-specific behaviour belongs in `src/components/ui/`.
 
 The shadcn components run on Animate UI's Radix primitives (`@animate-ui/react/primitives/radix-ui`), applied with `npx @animate-ui/cli animate <component>`: after copying a component again from upstream, run that on it. Icons come from `src/components/ui/icons.tsx`, which maps Lucide names onto the animated icons in `src/components/animate-ui/icons/` and falls back to `lucide-react` for the rest. An animated icon inside `Button` or `IconButton` plays when the button is hovered, and reduced motion keeps every icon still.
+
+</details>
 
 ## Roadmap
 
