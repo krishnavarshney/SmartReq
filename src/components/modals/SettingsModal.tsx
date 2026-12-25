@@ -155,10 +155,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
   return (
     <>
       <Modal show={show} onClose={onClose} size="3xl" title="Settings" flush>
-        <Tabs value={settingsSection} onValueChange={(v) => setSettingsSection(v as SettingsSection)} orientation={isMobile ? 'horizontal' : 'vertical'} variant="pills" className="flex h-full min-h-0 flex-col sm:min-h-[440px] sm:flex-row">
+        {/* Fixed height so the dialog doesn't resize and jump as you switch sections; long sections scroll inside. */}
+        <Tabs
+          value={isMobile && settingsSection === 'shortcuts' ? 'general' : settingsSection}
+          onValueChange={(v) => setSettingsSection(v as SettingsSection)}
+          orientation={isMobile ? 'horizontal' : 'vertical'}
+          variant="pills"
+          className="flex h-[min(600px,calc(100dvh-7rem))] min-h-0 flex-col sm:flex-row"
+        >
           <div className="shrink-0 border-b border-border p-2 sm:w-48 sm:border-b-0 sm:border-r">
-            <TabsList aria-label="Settings sections" className="no-scrollbar overflow-x-auto">
-              {nav.map((n) => (
+            <TabsList aria-label="Settings sections" className="no-scrollbar overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-14px),transparent)]">
+              {nav.filter((n) => !(isMobile && n.value === 'shortcuts')).map((n) => (
                 <TabsTrigger key={n.value} value={n.value} icon={n.icon}>
                   {n.label}
                 </TabsTrigger>

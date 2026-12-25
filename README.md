@@ -24,9 +24,9 @@ Debug a single request, run it against a spreadsheet of inputs, chain requests i
 
 <br>
 
-<a href="docs/media/smartreq-demo.mp4"><img src="docs/media/smartreq-demo.gif" alt="20 second tour: a request sent and answered with 200 OK, a bulk run over 14 rows of data, a four-step flow passing, and the smartreq CLI running the same tests in a terminal" width="100%"></a>
+<a href="docs/media/smartreq-demo.mp4"><img src="docs/media/smartreq-demo.gif" alt="24 second tour: a request answered with 200 OK, Body Builder generating 12 request bodies, a bulk run of all 12 that flags 3 failures, a four-step flow passing values between steps, and the smartreq CLI running the same tests in a terminal" width="100%"></a>
 
-<sub>20 seconds, real app and real CLI output. <a href="docs/media/smartreq-demo.mp4">Watch it with sound (MP4)</a>.</sub>
+<sub>24 seconds, real app and real CLI output. <a href="docs/media/smartreq-demo.mp4">Watch it with sound (MP4)</a>.</sub>
 
 </div>
 
