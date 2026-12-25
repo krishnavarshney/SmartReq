@@ -35,7 +35,8 @@ export const TabsList = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HT
   const look = vertical
     ? 'h-auto w-full flex-col items-stretch gap-0.5 bg-transparent p-0'
     : variant === 'pills'
-      ? 'h-auto gap-0.5 rounded-lg p-0.5'
+      ? // max-w-full + justify-start: the shadcn list is w-fit, so without a cap it widens its container instead of scrolling.
+        'h-auto max-w-full justify-start gap-0.5 rounded-lg p-0.5'
       : 'h-auto w-full justify-start gap-1 rounded-none border-b border-border p-0';
   return (
     <ShadTabsList ref={ref} variant={variant === 'pills' && !vertical ? 'default' : 'line'} className={cn(look, className)} {...props}>
