@@ -45,7 +45,9 @@ import { createDefaultRequest, addNode as addNodeUtil, applyScope, findCollectio
 import { OnboardingModal } from './components/modals/OnboardingModal';
 import { FlowWorkspace } from './components/flow/FlowWorkspace';
 import { DiscoveryWorkspace } from './components/discovery/DiscoveryWorkspace';
-import { getApiKey } from './utils/apiKey';
+import { aiSetupIssue } from './ai/config';
+import { generate, stripFences } from './ai/client';
+import { aiErrorMessage } from './ai/errors';
 import { DiscoveryProvider } from './context/DiscoveryContext';
 import type { CommandItem } from './components/ui/CommandPalette';
 import { useBulkRunner } from './hooks/useBulkRunner';
@@ -74,6 +76,7 @@ const AppContent: React.FC = () => {
     setLayout,
     isSettingsOpen,
     setIsSettingsOpen,
+    setSettingsSection,
     isSidebarOpen,
     setIsSidebarOpen,
     revealSidebarPanel,
@@ -436,9 +439,10 @@ const AppContent: React.FC = () => {
 
   const handleGenerateTests = useCallback(async () => {
     if (!activeTab?.latestResponse) return;
-    const apiKey = getApiKey();
-    if (!apiKey) {
-      addToast('Add a Gemini API key in Settings to generate tests.', 'error');
+    const issue = aiSetupIssue();
+    if (issue) {
+      addToast(issue, 'error');
+      setSettingsSection('ai');
       setIsSettingsOpen(true);
       return;
     }
@@ -461,13 +465,11 @@ Based on this API response:
 Write a comprehensive test suite. Include tests for status code, important headers like Content-Type, and key properties in the body. Check for data types and non-null values where appropriate.
 Respond ONLY with the raw JavaScript code. Do not include markdown fences or any explanatory text.`;
     try {
-      const { GoogleGenAI } = await import('@google/genai');
-      const ai = new GoogleGenAI({ apiKey });
-      const result = await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-      const generated = (result.text ?? '').replace(/^```(?:javascript|js)?\s*|```\s*$/g, '').trim();
-      if (!generated) throw new Error('Empty response');
+      const result = await generate({ prompt });
+      const generated = stripFences(result.text);
+      if (!generated) throw new Error('The model returned no code.');
       // Merge into the tab's latest state: the user may have edited the request
-      // while Gemini was answering, and the closure's activeRequest is stale.
+      // while the model was answering, and the closure's activeRequest is stale.
       setTabs((prev) =>
         prev.map((t) => {
           if (t.id !== tabId) return t;
@@ -479,11 +481,11 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       setComposerActiveTab('Tests');
       addToast('Tests generated', 'success');
     } catch (e) {
-      addToast(`Test generation failed${e instanceof Error && e.message ? `: ${e.message}` : ''}`, 'error');
+      addToast(`Test generation failed: ${aiErrorMessage(e)}`, 'error');
     } finally {
       setIsGeneratingTests(false);
     }
-  }, [activeTab?.latestResponse, activeTab?.id, setTabs, addToast, setIsSettingsOpen]);
+  }, [activeTab?.latestResponse, activeTab?.id, setTabs, addToast, setIsSettingsOpen, setSettingsSection]);
 
   // Global keyboard shortcuts
   useEffect(() => {

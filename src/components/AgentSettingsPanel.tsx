@@ -165,7 +165,7 @@ export const AgentSettingsPanel: React.FC<{ Section: SectionComponent; active: b
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
-            <FieldDescription className="text-xs">Stored only in this browser, like the Gemini key. A restarted agent prints a new token.</FieldDescription>
+            <FieldDescription className="text-xs">Stored only in this browser, like your AI key. A restarted agent prints a new token.</FieldDescription>
           </Field>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={!dirty}>

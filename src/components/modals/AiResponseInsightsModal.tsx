@@ -3,7 +3,10 @@ import { KeyRound, RefreshCw } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Sparkles, AlertTriangle, Copy, Check, Settings } from '../icons';
-import { useApiKey } from '../../hooks/useApiKey';
+import { useAiConfig } from '../../ai/useAiConfig';
+import { generate as generateAi } from '../../ai/client';
+import { aiErrorMessage } from '../../ai/errors';
+import { providerLabel } from '../../ai/config';
 import { useApp } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
 
@@ -17,7 +20,7 @@ interface AiResponseInsightsModalProps {
 
 const MAX_BODY_CHARS = 30_000;
 
-type State = { kind: 'idle' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'done'; text: string };
+type State = { kind: 'idle' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'done'; text: string; model: string };
 
 // ---------------------------------------------------------------------------
 // Minimal, safe markdown -> React (no HTML injection).
@@ -133,44 +136,37 @@ const buildPrompt = (body: string, status?: number, contentType?: string) => {
 };
 
 export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = ({ show, onClose, responseBody, status, contentType }) => {
-  const apiKey = useApiKey();
-  const { setIsSettingsOpen } = useApp();
+  const ai = useAiConfig();
+  const { setIsSettingsOpen, setSettingsSection } = useApp();
   const { addToast } = useToast();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [copied, setCopied] = useState(false);
   const runId = useRef(0);
 
   const generate = useCallback(async () => {
-    if (!apiKey) return;
+    if (!ai.ready) return;
     const id = ++runId.current;
     setState({ kind: 'loading' });
     try {
-      const { GoogleGenAI } = await import('@google/genai');
-      const ai = new GoogleGenAI({ apiKey });
-      const result = await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: buildPrompt(responseBody, status, contentType) });
+      const result = await generateAi({ prompt: buildPrompt(responseBody, status, contentType) });
       if (id !== runId.current) return;
-      const text = (result.text ?? '').trim();
-      setState(text ? { kind: 'done', text } : { kind: 'error', message: 'The model returned an empty answer. Try again.' });
-    } catch (err: any) {
+      setState({ kind: 'done', text: result.text, model: result.model });
+    } catch (err) {
       if (id !== runId.current) return;
-      const msg = String(err?.message || '');
-      let message = 'The request to Gemini failed. Check your network connection and try again.';
-      if (err instanceof TypeError && msg.includes('dynamically imported module')) message = 'The AI module failed to load. Check your connection and reload the page.';
-      else if (/api key|API_KEY|permission|401|403/i.test(msg)) message = 'Gemini rejected the API key. Check the key in Settings.';
-      else if (/quota|429|rate/i.test(msg)) message = 'Gemini rate limit or quota reached. Wait a moment and try again.';
-      setState({ kind: 'error', message });
+      setState({ kind: 'error', message: aiErrorMessage(err) });
     }
-  }, [apiKey, responseBody, status, contentType]);
+    // Re-run when the provider, key or model changes.
+  }, [ai.ready, ai.provider, ai.apiKey, ai.model, responseBody, status, contentType]);
 
   // Generate on open, and again once a key is added while the dialog is open.
   useEffect(() => {
     if (!show) return;
-    if (apiKey) generate();
+    if (ai.ready) generate();
     else setState({ kind: 'idle' });
     return () => {
       runId.current++;
     };
-  }, [show, apiKey, generate]);
+  }, [show, ai.ready, generate]);
 
   const copy = () => {
     if (state.kind !== 'done') return;
@@ -186,15 +182,15 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
   let body: React.ReactNode;
   let footer: React.ReactNode;
 
-  if (!apiKey) {
+  if (!ai.ready) {
     body = (
       <div className="flex flex-col items-center gap-2 py-6 text-center">
         <h3 className="flex items-center gap-2 text-body font-medium text-foreground">
           <KeyRound className="h-4 w-4 text-muted-foreground" />
-          Add a Gemini API key
+          Set up AI
         </h3>
         <p className="max-w-sm text-body text-muted-foreground">
-          AI insights use Google Gemini with your own API key. The key stays in this browser and requests go straight from here to Google.
+          {ai.issue} Insights use your own Google Gemini or OpenRouter key. The key stays in this browser and requests go straight from here to the provider.
         </p>
       </div>
     );
@@ -203,7 +199,12 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button onClick={() => setIsSettingsOpen(true)}>
+        <Button
+          onClick={() => {
+            setSettingsSection('ai');
+            setIsSettingsOpen(true);
+          }}
+        >
           <Settings className="h-4 w-4" />
           Open Settings
         </Button>
@@ -214,7 +215,7 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
       <div role="status" aria-label="Analyzing response" className="space-y-5 py-1">
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Sparkles className="h-3.5 w-3.5 animate-pulse text-primary" />
-          Analyzing the response with Gemini…
+          Analyzing the response with {providerLabel(ai.provider)}…
         </p>
         {[0, 1, 2].map((s) => (
           <div key={s} className="space-y-2 animate-pulse">
@@ -256,7 +257,7 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
     body = (
       <>
         <Markdown text={state.text} />
-        <p className="mt-5 border-t border-border pt-3 text-meta text-muted-foreground/80">Generated by Gemini. Verify important details against the raw response.</p>
+        <p className="mt-5 border-t border-border pt-3 text-meta text-muted-foreground/80">Generated by {state.model}. Verify important details against the raw response.</p>
       </>
     );
     footer = (
