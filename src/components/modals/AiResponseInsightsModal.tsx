@@ -5,7 +5,8 @@ import { Button } from '../ui/Button';
 import { Sparkles, AlertTriangle, Copy, Check, Settings } from '../icons';
 import { useAiConfig } from '../../ai/useAiConfig';
 import { generate as generateAi } from '../../ai/client';
-import { aiErrorMessage } from '../../ai/errors';
+import { StreamCaret } from '../ui/StreamingCode';
+import { aiErrorMessage, isAbort } from '../../ai/errors';
 import { providerLabel } from '../../ai/config';
 import { useApp } from '../../context/AppContext';
 import { useToast } from '../../context/ToastContext';
@@ -20,7 +21,7 @@ interface AiResponseInsightsModalProps {
 
 const MAX_BODY_CHARS = 30_000;
 
-type State = { kind: 'idle' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'done'; text: string; model: string };
+type State = { kind: 'idle' } | { kind: 'loading'; text: string } | { kind: 'error'; message: string; text: string } | { kind: 'done'; text: string; model?: string; incomplete?: boolean };
 
 // ---------------------------------------------------------------------------
 // Minimal, safe markdown -> React (no HTML injection).
@@ -44,7 +45,7 @@ const renderInline = (text: string, keyBase: string): React.ReactNode[] => {
   return out;
 };
 
-const Markdown: React.FC<{ text: string }> = ({ text }) => {
+const Markdown: React.FC<{ text: string; writing?: boolean }> = ({ text, writing }) => {
   const blocks: React.ReactNode[] = [];
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   let i = 0;
@@ -102,7 +103,7 @@ const Markdown: React.FC<{ text: string }> = ({ text }) => {
     while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|\s*```|\s*([-*+]|\d+[.)])\s+)/.test(lines[i])) para.push(lines[i++]);
     blocks.push(<p key={k++}>{renderInline(para.join(' '), `p${k}`)}</p>);
   }
-  return <div className="space-y-3 text-body leading-relaxed text-muted-foreground">{blocks}</div>;
+  return <div className="space-y-3 text-body leading-relaxed text-muted-foreground">{blocks}{writing && <StreamCaret />}</div>;
 };
 
 // ---------------------------------------------------------------------------
@@ -141,19 +142,32 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
   const { addToast } = useToast();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const [copied, setCopied] = useState(false);
-  const runId = useRef(0);
+  const controller = useRef<AbortController | null>(null);
 
   const generate = useCallback(async () => {
     if (!ai.ready) return;
-    const id = ++runId.current;
-    setState({ kind: 'loading' });
+    controller.current?.abort();
+    const own = new AbortController();
+    controller.current = own;
+    let text = '';
+    setState({ kind: 'loading', text });
     try {
-      const result = await generateAi({ prompt: buildPrompt(responseBody, status, contentType) });
-      if (id !== runId.current) return;
-      setState({ kind: 'done', text: result.text, model: result.model });
+      const result = await generateAi({
+        prompt: buildPrompt(responseBody, status, contentType),
+        signal: own.signal,
+        onText: (t) => {
+          if (controller.current !== own) return;
+          text = t;
+          setState({ kind: 'loading', text });
+        },
+      });
+      if (controller.current !== own) return;
+      setState({ kind: 'done', text: result.text, model: result.model, incomplete: result.truncated });
     } catch (err) {
-      if (id !== runId.current) return;
-      setState({ kind: 'error', message: aiErrorMessage(err) });
+      if (controller.current !== own) return;
+      // Stopped by the reader: keep what's there. Closing the dialog clears `controller` first.
+      if (isAbort(err)) setState(text ? { kind: 'done', text, incomplete: true } : { kind: 'error', message: 'Stopped before the model answered.', text });
+      else setState({ kind: 'error', message: aiErrorMessage(err), text });
     }
     // Re-run when the provider, key or model changes.
   }, [ai.ready, ai.provider, ai.apiKey, ai.model, responseBody, status, contentType]);
@@ -164,7 +178,9 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
     if (ai.ready) generate();
     else setState({ kind: 'idle' });
     return () => {
-      runId.current++;
+      const running = controller.current;
+      controller.current = null;
+      running?.abort();
     };
   }, [show, ai.ready, generate]);
 
@@ -211,13 +227,15 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
       </>
     );
   } else if (state.kind === 'loading' || state.kind === 'idle') {
+    const partial = state.kind === 'loading' ? state.text : '';
     body = (
-      <div role="status" aria-label="Analyzing response" className="space-y-5 py-1">
-        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+      <div className="space-y-5 py-1" aria-busy="true">
+        <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
           <Sparkles className="h-3.5 w-3.5 animate-pulse text-primary" />
-          Analyzing the response with {providerLabel(ai.provider)}…
+          {partial ? 'Writing…' : `Analyzing the response with ${providerLabel(ai.provider)}…`}
         </p>
-        {[0, 1, 2].map((s) => (
+        {partial && <Markdown text={partial} writing />}
+        {!partial && [0, 1, 2].map((s) => (
           <div key={s} className="space-y-2 animate-pulse">
             <div className="h-3 w-28 rounded bg-muted" />
             <div className="h-2.5 w-full rounded bg-muted/70" />
@@ -228,18 +246,27 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
       </div>
     );
     footer = (
-      <Button variant="secondary" onClick={onClose}>
-        Close
-      </Button>
+      <>
+        <Button variant="secondary" onClick={() => controller.current?.abort()}>
+          Stop
+        </Button>
+        <span className="flex-1" />
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      </>
     );
   } else if (state.kind === 'error') {
     body = (
-      <div className="flex items-start gap-3 rounded-lg border border-destructive/25 bg-destructive-bg p-3">
+      <div className="space-y-4">
+      {state.text && <Markdown text={state.text} />}
+      <div role="alert" className="flex items-start gap-3 rounded-lg border border-destructive/25 bg-destructive-bg p-3">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive-text" />
         <div>
-          <p className="text-body font-medium text-destructive-text">Couldn't generate insights</p>
+          <p className="text-body font-medium text-destructive-text">{state.text ? "Couldn't finish the insights" : "Couldn't generate insights"}</p>
           <p className="mt-0.5 text-body text-muted-foreground">{state.message}</p>
         </div>
+      </div>
       </div>
     );
     footer = (
@@ -257,7 +284,7 @@ export const AiResponseInsightsModal: React.FC<AiResponseInsightsModalProps> = (
     body = (
       <>
         <Markdown text={state.text} />
-        <p className="mt-5 border-t border-border pt-3 text-meta text-muted-foreground/80">Generated by {state.model}. Verify important details against the raw response.</p>
+        <p className="mt-5 border-t border-border pt-3 text-meta text-muted-foreground/80">{state.incomplete ? 'Incomplete: the answer stopped early.' : `Generated by ${state.model}.`} Verify important details against the raw response.</p>
       </>
     );
     footer = (

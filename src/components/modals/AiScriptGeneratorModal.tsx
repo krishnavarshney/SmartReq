@@ -5,8 +5,8 @@ import { Textarea } from '../ui/Textarea';
 import { Sparkles, Settings } from '../icons';
 import { useToast } from '../../context/ToastContext';
 import { useAiConfig } from '../../ai/useAiConfig';
-import { generate, stripFences } from '../../ai/client';
-import { aiErrorMessage } from '../../ai/errors';
+import { useAiDraft } from '../../ai/useAiDraft';
+import { StreamingCode } from '../ui/StreamingCode';
 import { useApp } from '../../context/AppContext';
 import { EmptyState } from '../ui/EmptyState';
 import { MOD_KEY } from '../Header';
@@ -45,28 +45,28 @@ const EXAMPLES: Record<'pre-request' | 'test', string[]> = {
 
 export const AiScriptGeneratorModal: React.FC<AiScriptGeneratorModalProps> = ({ show, onClose, onGenerate, type }) => {
   const [prompt, setPrompt] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { draft, run, stop, discard } = useAiDraft();
+  const writing = draft?.status === 'writing';
   const { addToast } = useToast();
   const ai = useAiConfig();
   const { setIsSettingsOpen, setSettingsSection } = useApp();
 
-  const handleGenerate = async () => {
-    if (!ai.ready || !prompt.trim() || isLoading) return;
-    setIsLoading(true);
+  const add = (script: string) => {
+    onGenerate(script);
+    addToast('Script added', 'success');
+    onClose();
+  };
+
+  const handleGenerate = () => {
+    if (!ai.ready || !prompt.trim() || writing) return;
     setError(null);
-    try {
-      const response = await generate({ prompt, system: getSystemInstruction(type) });
-      const script = stripFences(response.text);
-      if (!script) throw new Error('The model returned an empty script.');
-      onGenerate(script);
-      addToast('Script added', 'success');
-      onClose();
-    } catch (e) {
-      setError(aiErrorMessage(e));
-    } finally {
-      setIsLoading(false);
-    }
+    void run({ prompt, system: getSystemInstruction(type) }, add, setError);
+  };
+
+  const close = () => {
+    discard();
+    onClose();
   };
 
   const title = type === 'test' ? 'Generate tests' : 'Generate pre-request script';
@@ -97,21 +97,34 @@ export const AiScriptGeneratorModal: React.FC<AiScriptGeneratorModalProps> = ({ 
   return (
     <Modal
       show={show}
-      onClose={onClose}
+      onClose={close}
       size="lg"
       icon={<Sparkles />}
       title={title}
       description="Describe what the script should do. The result is appended to the editor so you can review it."
-      dismissible={!isLoading}
+      dismissible={!writing}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={isLoading}>
+          <Button variant="secondary" onClick={close}>
             Cancel
           </Button>
-          <Button onClick={handleGenerate} isLoading={isLoading} disabled={!prompt.trim()}>
-            {!isLoading && <Sparkles className="h-3.5 w-3.5" />}
-            {isLoading ? 'Generating' : 'Generate'}
-          </Button>
+          {writing ? (
+            <Button variant="secondary" onClick={stop}>
+              Stop
+            </Button>
+          ) : (
+            <>
+              {draft && (
+                <Button variant="secondary" onClick={() => add(draft.code)}>
+                  Add anyway
+                </Button>
+              )}
+              <Button onClick={handleGenerate} disabled={!prompt.trim()}>
+                <Sparkles className="h-3.5 w-3.5" />
+                {draft ? 'Try again' : 'Generate'}
+              </Button>
+            </>
+          )}
         </>
       }
     >
@@ -119,11 +132,12 @@ export const AiScriptGeneratorModal: React.FC<AiScriptGeneratorModalProps> = ({ 
         <Textarea
           autoFocus
           value={prompt}
+          readOnly={writing}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
-              void handleGenerate();
+              handleGenerate();
             }
           }}
           placeholder={EXAMPLES[type][0]}
@@ -137,13 +151,22 @@ export const AiScriptGeneratorModal: React.FC<AiScriptGeneratorModalProps> = ({ 
               key={ex}
               type="button"
               onClick={() => setPrompt(ex)}
-              className="rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-ring"
+              disabled={writing}
+              className="rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50"
             >
               {ex}
             </button>
           ))}
         </div>
         <p className="text-meta text-muted-foreground">{MOD_KEY} Enter to generate</p>
+        {draft && (
+          <div className="overflow-hidden rounded-md border border-border">
+            <p role="status" className="border-b border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
+              {writing ? (draft.code ? 'Writing the script…' : 'Waiting for the model…') : draft.note}
+            </p>
+            {draft.code && <StreamingCode code={draft.code} writing={writing} language="javascript" aria-label="Script being written" className="max-h-64" />}
+          </div>
+        )}
         {error && (
           <p role="alert" className="rounded-md bg-destructive-bg px-3 py-2 text-xs text-destructive-text">
             {error}
