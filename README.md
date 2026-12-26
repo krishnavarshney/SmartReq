@@ -150,7 +150,9 @@ Attach an OpenAPI 3 or Swagger 2 spec to a collection (automatic when you import
 
 ### Discovery
 
-Give it a base URL and it crawls same-host GET endpoints, asks Gemini to suggest more paths from each response, and drafts an OpenAPI spec you can save as a collection. Optional, and only active if you add a Gemini API key in Settings.
+Give it a base URL and it crawls same-host GET endpoints, asks an AI model to suggest more paths from each response, and drafts an OpenAPI spec you can save as a collection. Optional, and only active once you add an AI key in Settings › AI.
+
+**AI features** (response insights, test and script generation, Discovery) use your own key for **Google Gemini** or **OpenRouter**, kept only in your browser. Models are listed live from the provider, so nothing breaks when one is retired: Gemini's *Auto* follows the newest stable Flash model, and OpenRouter shows every model with its price and a Free filter.
 
 ### Workspace
 

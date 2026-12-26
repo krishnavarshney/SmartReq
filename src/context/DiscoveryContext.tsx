@@ -10,7 +10,7 @@ import {
   normalizeBaseUrl,
   startDiscovery,
 } from '../utils/discovery';
-import { getApiKey } from '../utils/apiKey';
+import { aiSetupIssue } from '../ai/config';
 
 export type DiscoveryStatus = 'running' | 'finished' | 'stopped' | 'error';
 export type SpecStatus = 'idle' | 'generating' | 'done' | 'error';
@@ -91,7 +91,8 @@ export const DiscoveryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     async (input: string): Promise<string | null> => {
       const normalized = normalizeBaseUrl(input);
       if ('error' in normalized) return normalized.error;
-      if (!getApiKey()) return 'Add a Gemini API key in Settings to use Discovery.';
+      const aiIssue = aiSetupIssue();
+      if (aiIssue) return `Discovery needs AI. ${aiIssue}`;
 
       crawlController.current?.abort();
       specController.current?.abort();

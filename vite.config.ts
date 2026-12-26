@@ -10,7 +10,6 @@ const VENDOR_CHUNKS: Record<string, string[]> = {
   react: ['react', 'react-dom', 'scheduler'],
   radix: ['radix-ui', '@radix-ui', '@floating-ui', 'react-remove-scroll', 'aria-hidden'],
   charts: ['chart.js', 'react-chartjs-2'],
-  genai: ['@google/genai'],
   openapi: ['@apidevtools/swagger-parser'],
   curl: ['curlconverter', 'web-tree-sitter'],
   snippet: ['httpsnippet'],
