@@ -6,6 +6,7 @@ import { HeadersPanel } from './tabs/HeadersPanel';
 import { AuthorizationPanel } from './tabs/AuthorizationPanel';
 import { BodyBuilder } from './BodyBuilder';
 import { RequestSettingsPanel } from './tabs/RequestSettingsPanel';
+import { DescriptionPanel } from './tabs/DescriptionPanel';
 import { ScriptEditorPanel } from './tabs/ScriptEditorPanel';
 import { BodyBuilderPanel } from './tabs/BodyBuilderPanel';
 import { IconButton } from '../ui/Button';
@@ -40,6 +41,8 @@ interface RequestComposerProps {
   onShare?: () => void;
   /** For a request in a collection: what it inherits. Enables "Inherit from parent" auth. */
   scope?: RequestScope;
+  /** The saved request's description. Omit for a request that isn't in a collection. */
+  docs?: { itemId: string; value: string; onChange: (value: string) => void; actions?: React.ReactNode };
 }
 
 /** Tab values are stable identifiers (other code selects them by name); labels are what's shown. */
@@ -53,6 +56,7 @@ const TAB_LABELS: Record<string, string> = {
   'Pre-request Script': 'Scripts',
   Tests: 'Tests',
   Settings: 'Settings',
+  Docs: 'Docs',
 };
 
 const Dot: React.FC<{ tone?: 'primary' | 'destructive' }> = ({ tone = 'primary' }) => (
@@ -72,6 +76,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   showCodeAction = true,
   onShare,
   scope,
+  docs,
 }) => {
   const [activeTab, setActiveTab] = useState('Params');
   const [isCodeModalOpen, setIsCodeModalOpen] = useState(false);
@@ -82,13 +87,15 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   );
 
   const protocol = request.protocol ?? 'http';
+  const hasDocs = !!docs;
   const tabs = useMemo(() => {
     const path = hasPathTab ? ['Path Variables'] : [];
     // Tests, the body builder and HTTP settings don't apply to a stream; WebSocket handshakes have no body.
-    if (protocol === 'ws') return ['Params', ...path, 'Authorization', 'Headers', 'Pre-request Script'];
-    if (protocol === 'sse') return ['Params', ...path, 'Authorization', 'Headers', 'Body', 'Pre-request Script'];
-    return ['Params', ...path, 'Authorization', 'Headers', 'Body', 'Body Builder', 'Pre-request Script', 'Tests', 'Settings'];
-  }, [hasPathTab, protocol]);
+    const end = hasDocs ? ['Docs'] : [];
+    if (protocol === 'ws') return ['Params', ...path, 'Authorization', 'Headers', 'Pre-request Script', ...end];
+    if (protocol === 'sse') return ['Params', ...path, 'Authorization', 'Headers', 'Body', 'Pre-request Script', ...end];
+    return ['Params', ...path, 'Authorization', 'Headers', 'Body', 'Body Builder', 'Pre-request Script', 'Tests', 'Settings', ...end];
+  }, [hasPathTab, protocol, hasDocs]);
 
   // Honour an externally requested tab once, then hand control back.
   useEffect(() => {
@@ -136,6 +143,8 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
         return request.body.type !== 'none' ? <Dot /> : undefined;
       case 'Pre-request Script':
         return request.preRequestScript?.trim() ? <Dot /> : undefined;
+      case 'Docs':
+        return docs?.value.trim() ? <Dot /> : undefined;
       case 'Tests': {
         if (testResults && testResults.length > 0) {
           const passed = testResults.filter((r) => r.passed).length;
@@ -259,6 +268,11 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
           <TabsContent value="Settings">
             <RequestSettingsPanel settings={request.settings} onSettingsChange={(settings) => update({ settings })} />
           </TabsContent>
+          {docs && (
+            <TabsContent value="Docs">
+              <DescriptionPanel subject="request" {...docs} />
+            </TabsContent>
+          )}
         </div>
       </Tabs>
       {isCodeModalOpen && (

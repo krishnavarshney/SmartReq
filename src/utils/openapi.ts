@@ -201,6 +201,8 @@ const resolveBaseUrl = (api: any, sourceUrl?: string): string => {
   return base.replace(/\/+$/, '');
 };
 
+const descriptionOf = (text: unknown): { description?: string } => (typeof text === 'string' && text.trim() ? { description: text.trim() } : {});
+
 /** Convert a parsed OpenAPI 3 / Swagger 2 document to a collection. Operations are grouped by their first tag. */
 export const openApiToCollection = (api: any, sourceUrl?: string): Collection => {
   if (!api || typeof api !== 'object' || !(api.openapi || api.swagger)) throw new Error('This is not an OpenAPI or Swagger document.');
@@ -263,6 +265,7 @@ export const openApiToCollection = (api: any, sourceUrl?: string): Collection =>
         id: uuidv4(),
         type: 'request',
         name: operation.summary || operation.operationId || `${method.toUpperCase()} ${path}`,
+        ...descriptionOf(operation.description),
         request,
         responses: [],
       };
@@ -271,7 +274,7 @@ export const openApiToCollection = (api: any, sourceUrl?: string): Collection =>
       if (tag) {
         let folder = folders.get(tag);
         if (!folder) {
-          folder = { id: uuidv4(), type: 'folder', name: tag, children: [] };
+          folder = { id: uuidv4(), type: 'folder', name: tag, ...descriptionOf((api.tags || []).find((t: any) => t?.name === tag)?.description), children: [] };
           folders.set(tag, folder);
           root.push(folder);
         }
@@ -283,7 +286,7 @@ export const openApiToCollection = (api: any, sourceUrl?: string): Collection =>
   }
 
   if (root.length === 0) throw new Error('The document does not define any operations.');
-  return { id: uuidv4(), type: 'collection', name: api.info?.title || 'Imported API', children: root };
+  return { id: uuidv4(), type: 'collection', name: api.info?.title || 'Imported API', ...descriptionOf(api.info?.description), children: root };
 };
 
 /**

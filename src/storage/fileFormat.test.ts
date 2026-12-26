@@ -267,3 +267,19 @@ describe('files SmartReq cannot read or does not know', () => {
     expect(planLoad(plan.files).write).toEqual([]);
   });
 });
+
+describe('descriptions and fields from newer versions', () => {
+  it('survive a round trip at every level', () => {
+    const ws = structuredClone(workspace);
+    ws.collections[0].description = '# Shop';
+    ws.collections[0].children[0].description = 'First\n\nchild';
+    const files = workspaceToFiles(ws);
+    const paths = ['collections/shop/collection.json', ...Object.keys(files).filter((p) => /\.request\.json$|folder\.json$|environments\/[^.]*\.json$/.test(p))];
+    for (const p of paths) if (files[p]) files[p] = JSON.stringify({ ...JSON.parse(files[p]), future: { a: 1 } }, null, 2) + '\n';
+    const again = filesToWorkspace(files).workspace;
+    expect(again.collections[0].description).toBe('# Shop');
+    expect(again.collections[0].children[0].description).toBe('First\n\nchild');
+    const out = workspaceToFiles(again);
+    for (const p of paths) if (files[p]) expect(JSON.parse(out[p]).future, p).toEqual({ a: 1 });
+  });
+});

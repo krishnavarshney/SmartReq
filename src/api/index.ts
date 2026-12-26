@@ -4,6 +4,7 @@ import { applyPathVariables, parseQueryString, splitUrl } from '../utils/http-da
 import { runPreRequestScript } from '../utils/scripting';
 import { jsoncToJson } from '../utils/jsonc';
 import { base64Utf8 } from '../utils/base64';
+import { checkPathValue, fillUntrusted, UntrustedValueError, type TemplateContext } from '../utils/untrusted';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -291,6 +292,11 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
 export interface BuildOptions {
   /** Run the request's pre-request script (default true). Pass false for previews. */
   runScripts?: boolean;
+  /**
+   * Names of `data` values that came from a model or a fuzzer. They're escaped for the place the
+   * template puts them, can't choose the host, and throw UntrustedValueError where no escape works.
+   */
+  untrusted?: Iterable<string>;
 }
 
 const sameParams = (a: { key: string; value: string }[], b: { key: string; value: string }[]) =>
@@ -323,15 +329,24 @@ export const buildFinalRequest = (
     userHeaders = result.headers;
     preRequestError = result.error;
   }
-  const interp = (s: string | undefined) => interpolateString(s || '', vars);
+  const untrusted = new Map<string, string>();
+  for (const name of options.untrusted ?? []) {
+    const key = name.trim().toLowerCase();
+    if (vars[key] !== undefined) untrusted.set(key, vars[key]);
+  }
+  const trusted = untrusted.size ? Object.fromEntries(Object.entries(vars).filter(([k]) => !untrusted.has(k))) : vars;
+  const interp = (s: string | undefined, context: TemplateContext = 'plain') => fillUntrusted(interpolateString(s || '', trusted), untrusted, context);
 
   // Path variables (`/users/:id`) are filled before the URL is interpolated.
   const pathValues: Record<string, string> = {};
   (request.pathVariables || []).forEach((p) => {
-    if (p.key && p.enabled !== false) pathValues[p.key] = interp(p.value);
+    if (!p.key || p.enabled === false) return;
+    const value = interp(p.value);
+    // The value is encoded when it's put in the URL; only what encoding can't fix is checked here.
+    pathValues[p.key] = untrusted.size && value !== interpolateString(p.value || '', trusted) ? checkPathValue(p.key, value) : value;
   });
   const { base: rawBase, query: rawQuery } = splitUrl(applyPathVariables(urlTemplate, pathValues));
-  const baseUrl = interp(rawBase);
+  const baseUrl = interp(rawBase, 'path');
 
   // The params editor is the source of truth for the query; the URL text is used when the
   // params are empty (e.g. bulk mode, where the two are not kept in sync) or a script rewrote the URL.
@@ -346,8 +361,7 @@ export const buildFinalRequest = (
     urlParams.forEach((p) => queryParts.push(`${encodeURIComponent(interp(p.key))}=${encodeURIComponent(interp(p.value))}`));
   } else {
     enabledParams.forEach((p) => {
-      const value = interp(p.value);
-      queryParts.push(`${encodeURIComponent(interp(p.key))}=${p.encode !== false ? encodeURIComponent(value) : value}`);
+      queryParts.push(`${encodeURIComponent(interp(p.key))}=${p.encode !== false ? encodeURIComponent(interp(p.value)) : interp(p.value, 'query')}`);
     });
   }
 
@@ -356,11 +370,11 @@ export const buildFinalRequest = (
   switch (auth.type) {
     case 'bearer':
     case 'jwt':
-      if (auth.token?.trim()) authHeaders.push({ id: -1, key: 'Authorization', value: `Bearer ${interp(auth.token).trim()}`, enabled: true });
+      if (auth.token?.trim()) authHeaders.push({ id: -1, key: 'Authorization', value: `Bearer ${interp(auth.token, 'header').trim()}`, enabled: true });
       break;
     case 'oauth2':
       if (auth.oauth2?.accessToken?.trim())
-        authHeaders.push({ id: -1, key: 'Authorization', value: `Bearer ${interp(auth.oauth2.accessToken).trim()}`, enabled: true });
+        authHeaders.push({ id: -1, key: 'Authorization', value: `Bearer ${interp(auth.oauth2.accessToken, 'header').trim()}`, enabled: true });
       break;
     case 'basic':
       if (auth.basicUser || auth.basicPass)
@@ -368,8 +382,8 @@ export const buildFinalRequest = (
       break;
     case 'apiKey':
       if (auth.apiKeyKey?.trim()) {
-        const key = interp(auth.apiKeyKey).trim();
-        const value = interp(auth.apiKeyValue);
+        const key = interp(auth.apiKeyKey, 'header').trim();
+        const value = interp(auth.apiKeyValue, auth.apiKeyAddTo === 'query' ? 'plain' : 'header');
         if (auth.apiKeyAddTo === 'query') queryParts.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
         else authHeaders.push({ id: -1, key, value, enabled: true });
       }
@@ -387,23 +401,24 @@ export const buildFinalRequest = (
     switch (request.body.type) {
       case 'json':
         // Comments go first, so a variable value containing `//` is never touched.
-        body = interp(jsoncToJson(request.body.jsonBody));
+        body = interp(jsoncToJson(request.body.jsonBody), 'json');
         contentType = 'application/json';
         break;
       case 'raw':
-        body = interp(request.body.rawBody);
+        body = interp(request.body.rawBody, /json/i.test(request.body.rawContentType ?? '') ? 'json' : 'plain');
         contentType = request.body.rawContentType || 'text/plain';
         break;
       case 'graphql': {
         let variables: unknown;
         if (request.body.graphqlVariables?.trim()) {
           try {
-            variables = JSON.parse(interp(jsoncToJson(request.body.graphqlVariables)));
-          } catch {
+            variables = JSON.parse(interp(jsoncToJson(request.body.graphqlVariables), 'json'));
+          } catch (e) {
+            if (e instanceof UntrustedValueError) throw e;
             variables = undefined;
           }
         }
-        body = JSON.stringify({ query: interp(request.body.graphqlQuery), variables });
+        body = JSON.stringify({ query: interp(request.body.graphqlQuery, 'graphql'), variables });
         contentType = 'application/json';
         break;
       }
@@ -428,7 +443,7 @@ export const buildFinalRequest = (
   }
 
   // Blank rows (the editor's empty trailing row) are not headers; dropping them keeps size accounting honest.
-  const interpolatedHeaders = userHeaders.filter((h) => h.key.trim()).map((h) => ({ ...h, key: interp(h.key), value: interp(h.value) }));
+  const interpolatedHeaders = userHeaders.filter((h) => h.key.trim()).map((h) => ({ ...h, key: interp(h.key, 'header'), value: interp(h.value, 'header') }));
   const userHas = (name: string) => interpolatedHeaders.some((h) => h.enabled && h.key.trim().toLowerCase() === name.toLowerCase());
   const autoHeaders: KeyValueItem[] = [];
   if (contentType && !userHas('Content-Type')) autoHeaders.push({ id: -2, key: 'Content-Type', value: contentType, enabled: true });

@@ -109,6 +109,20 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 
   // Examples belong to the saved request (not the tab's copy), so a later save of the tab can't drop them.
   const savedNode = activeTab?.originalRequestId ? findNode(activeTab.originalRequestId) : undefined;
+  const savedId = savedNode?.type === 'request' ? savedNode.id : undefined;
+  const savedDescription = savedNode?.type === 'request' ? (savedNode.description ?? '') : '';
+  // Like examples, the description belongs to the saved request and is saved right away.
+  const docs = useMemo(
+    () =>
+      savedId === undefined
+        ? undefined
+        : {
+            itemId: savedId,
+            value: savedDescription,
+            onChange: (description: string) => updateNode(savedId, (node) => ({ ...node, description: description.trim() ? description : undefined })),
+          },
+    [savedId, savedDescription, updateNode]
+  );
   const examples = savedNode?.type === 'request' ? (savedNode.examples ?? []) : [];
 
   const handleSaveExample = useCallback(() => {
@@ -327,6 +341,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   showCodeAction={isMobile}
                   onShare={isMobile ? handleShare : undefined}
                   scope={scope}
+                  docs={docs}
                 />
               </section>
             );

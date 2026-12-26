@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Braces, FileCheck2, Settings2 } from 'lucide-react';
+import { Braces, FileCheck2, FileText, Settings2 } from 'lucide-react';
 import { KeyRound, Link, Trash2, UploadCloud } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -11,6 +11,7 @@ import { useToast } from '../../context/ToastContext';
 import { loadOpenApiDocument } from '../../utils/openapi';
 import { KeyValueEditor } from '../ui/KeyValueEditor';
 import { AuthorizationPanel } from '../request/tabs/AuthorizationPanel';
+import { DescriptionPanel } from '../request/tabs/DescriptionPanel';
 import { scopeOf } from '../../utils/collection';
 import type { AuthDetails, Collection, Folder, KeyValueItem, OpenApiContract } from '../../types';
 
@@ -185,6 +186,9 @@ export const NodeSettingsModal: React.FC<{ nodeId: string | null; onClose: () =>
               Contract
             </TabsTrigger>
           )}
+          <TabsTrigger value="docs" icon={<FileText />}>
+            Docs
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="variables" className="flex flex-col gap-3">
           <p className="text-body leading-relaxed text-muted-foreground">
@@ -215,6 +219,14 @@ export const NodeSettingsModal: React.FC<{ nodeId: string | null; onClose: () =>
             <ContractTab collection={node} />
           </TabsContent>
         )}
+        <TabsContent value="docs" className="-mx-4">
+          <DescriptionPanel
+            itemId={node.id}
+            value={node.description ?? ''}
+            subject={subject}
+            onChange={(description) => updateNode(node.id, (n) => ({ ...n, description: description.trim() ? description : undefined }))}
+          />
+        </TabsContent>
       </Tabs>
     </Modal>
   );

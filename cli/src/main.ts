@@ -6,7 +6,6 @@ import { UsageError } from './errors';
 import { findEnvironment, loadWorkspace, parseVarOverrides, resolveVariables } from './load';
 import { indexRequests, selectFlows, selectRequests, type SelectedRequest } from './select';
 import { applyScope, scopeOf } from '../../src/utils/collection';
-import { isMutatingMethod } from '../../src/utils/protectedEnv';
 import { collectSecrets, makeRedactor, type Redactor } from '../../src/utils/redact';
 import { loadRows, runFlow, runRequests, type CaseResult } from './run';
 import { loadContract, makeContractCheck } from './contract';
@@ -17,6 +16,17 @@ import { ciRunUrl, sendNotification, type Notification } from './notify';
 import { routesFromExamples, routesFromSpec, startMock, type Route } from './mock';
 import { DEFAULT_ALLOWED_ORIGINS, generateToken, normalizeOrigin, startAgent } from './agent';
 import { AGENT_DEFAULT_MAX_BODY, AGENT_DEFAULT_PORT } from '../../src/agent/protocol';
+
+import { createGuard, named } from './context';
+import type { Command, OptionValues } from './command';
+import { ciCommand } from './commands/ci';
+import { compareCommand } from './commands/compare';
+import { docsCommand } from './commands/docs';
+import { fuzzCommand } from './commands/fuzz';
+import { mcpCommand } from './commands/mcp';
+
+/** Commands with their own file. The rest are handled in main() below. */
+const COMMANDS: Command[] = [compareCommand, fuzzCommand, docsCommand, ciCommand, mcpCommand];
 
 declare const __SMARTREQ_VERSION__: string;
 const VERSION = typeof __SMARTREQ_VERSION__ === 'string' ? __SMARTREQ_VERSION__ : 'dev';
@@ -40,7 +50,9 @@ Usage
                                                      Load test at a sustained arrival rate
   smartreq mock  <folder|spec> [--port 4010]         Serve saved examples and OpenAPI responses as a local API
   smartreq list  <folder>                            Show the collections, flows and environments in a folder
-  smartreq agent [--port 9119]                       Local helper the app sends requests through (no CORS limits)
+  smartreq agent [--port 9119]                       Local helper the app sends requests through (no CORS limits)${COMMANDS.flatMap((x) => x.usage)
+    .map(([form, description]) => `\n  ${form.padEnd(50)} ${description}`)
+    .join('')}
 
 <folder> is a workspace saved with "Save to a folder (Git)" in the app (it has a smartreq.json).
 A selector is a path of names: "Users", "Users/Admin" or "Users/Admin/Delete user". Matching ignores case.
@@ -99,7 +111,7 @@ Agent (smartreq agent)
       --max-body <MB>       Largest request or response body (default 50)
       --allow-no-origin     Accept calls without an Origin header (curl, scripts); they still need the token
   Prints a pairing token to paste into SmartReq › Settings › Agent. Set SMARTREQ_AGENT_TOKEN to choose it.
-
+${COMMANDS.filter((x) => x.help).map((x) => `\n${x.name[0].toUpperCase()}${x.name.slice(1)} (smartreq ${x.name})\n${x.help.replace(/^\n+|\s+$/g, '')}\n`).join('')}
 Exit codes: 0 all passed, 1 something failed, 2 bad arguments or an unreadable workspace.
 A request fails on a network error or pre-request script error. Without tests it also fails on a
 4xx/5xx status; with tests, the tests decide (so "expect 404" cases can pass).`;
@@ -336,9 +348,10 @@ const runAgent = async (
 };
 
 export const main = async (argv: string[], io: Io): Promise<number> => {
+  const plugged = COMMANDS.find((x) => x.name === argv[0]);
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
+    parsed = parseArgs({ args: argv, options: { ...plugged?.options, ...OPTIONS }, allowPositionals: true, strict: true });
   } catch (e) {
     io.err(`${(e as Error).message}\nRun "smartreq --help" for usage.`);
     return 2;
@@ -357,8 +370,9 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
   const c = makeColors(color);
 
   try {
+    if (plugged) return await plugged.run({ args: positionals.slice(1), o: o as OptionValues, io: { ...io, color }, c, version: VERSION });
     if (command === 'agent') return await runAgent(o, io, c);
-    if (!['run', 'bulk', 'flow', 'load', 'mock', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow, load, mock, list or agent.`);
+    if (!['run', 'bulk', 'flow', 'load', 'mock', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow, load, mock, list, agent, ${COMMANDS.map((x) => x.name).join(', ')}.`);
     const notifyOn = o['notify-on'] ?? 'failure';
     if (!['failure', 'always'].includes(notifyOn)) throw new UsageError('--notify-on must be failure or always.');
     if (o.notify && !/^https?:\/\//i.test(o.notify)) throw new UsageError('--notify must be an http(s) webhook URL.');
@@ -396,16 +410,7 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     if (rows && !rows.length) throw new UsageError(`${o.data} has no data rows.`);
 
     // A protected environment (marked in the app) refuses mutating requests unless --allow-protected.
-    const guardProtected = (requests: { name: string; method?: string }[]) => {
-      if (!env?.protected || o['allow-protected']) return;
-      const risky = requests.filter((r) => r.method && isMutatingMethod(r.method));
-      if (!risky.length) return;
-      const list = risky.slice(0, 5).map((r) => `${r.method} ${r.name}`).join(', ');
-      throw new UsageError(
-        `"${env.name}" is a protected environment and this would send ${list}${risky.length > 5 ? ` and ${risky.length - 5} more` : ''}. Pass --allow-protected to run it anyway.`
-      );
-    };
-    const named = (selected: SelectedRequest[]) => selected.map((s) => ({ name: s.path.join(' / '), method: s.item.request.method }));
+    const guardProtected = createGuard(env, !!o['allow-protected']);
 
     const runUrl = ciRunUrl(io.env);
     const meta = { version: VERSION, command, workspace: ws.name, environment: env?.name ?? null };

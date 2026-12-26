@@ -4,17 +4,11 @@
  * one request. Matching ignores case.
  */
 import { slugify } from '../../src/storage/fileFormat';
-import type { Collection, Flow, KeyValueItem, RequestItem, RequestNode, Workspace } from '../../src/types';
+import type { SelectedRequest } from '../../src/engine/run';
+import type { Collection, Flow, RequestItem, RequestNode, Workspace } from '../../src/types';
 import { UsageError } from './errors';
 
-export interface SelectedRequest {
-  /** Collection, folders and request name, for reports. */
-  path: string[];
-  item: RequestItem;
-  collectionId: string;
-  /** Variables for this request when its collection or folders define some (else the run's own). */
-  variables?: KeyValueItem[];
-}
+export type { SelectedRequest };
 
 const same = (name: string, want: string) => name.toLowerCase() === want.toLowerCase() || slugify(name) === slugify(want);
 

@@ -129,11 +129,26 @@ const authIn = (raw: unknown, secret: unknown): AuthDetails | undefined => {
   return { ...auth, ...s, ...(auth.oauth2 || s.oauth2 ? { oauth2: { ...auth.oauth2, ...s.oauth2 } as AuthDetails['oauth2'] } : {}) };
 };
 
+/**
+ * Fields each file is known to have. Anything else came from a newer version and is carried
+ * through in `extra`. A new field must be added here as well as to the reader and writer.
+ */
+const REQUEST_FIELDS = ['id', 'name', 'description', 'protocol', 'method', 'url', 'params', 'pathVariables', 'headers', 'auth', 'body', 'preRequestScript', 'testScript', 'settings', 'bodyBuilderVariables', 'dependencyRules', 'examples'];
+const NODE_FIELDS = ['id', 'name', 'description', 'order', 'variables', 'auth'];
+const ENVIRONMENT_FIELDS = ['id', 'name', 'protected', 'variables'];
+
+const extraIn = (raw: Record<string, unknown>, known: string[]): { extra?: Record<string, unknown> } => {
+  const extra = Object.fromEntries(Object.entries(raw).filter(([k]) => !known.includes(k)));
+  return Object.keys(extra).length ? { extra } : {};
+};
+const descriptionIn = (raw: Record<string, unknown>) => (typeof raw.description === 'string' && raw.description.trim() ? { description: raw.description } : {});
+const descriptionOut = (item: { description?: string }) => (item.description?.trim() ? { description: item.description } : {});
+
 /** Collection/folder metadata plus the matching secret file's content (undefined when nothing is secret). */
 const nodeMetaOut = (node: Collection | Folder, order: string[]) => {
   const vars = node.variables?.length ? splitSecrets(node.variables) : undefined;
   const auth = node.auth && node.auth.type !== 'inherit' ? splitAuth(node.auth) : undefined;
-  const meta = { id: node.id, name: node.name, order, ...(vars ? { variables: vars.pub } : {}), ...(auth ? { auth: auth.pub } : {}) };
+  const meta = { id: node.id, name: node.name, ...descriptionOut(node), order, ...(vars ? { variables: vars.pub } : {}), ...(auth ? { auth: auth.pub } : {}), ...node.extra };
   const secret = vars?.secret.length || auth?.secret ? { ...(vars?.secret.length ? { variables: vars.secret } : {}), ...(auth?.secret ? { auth: auth.secret } : {}) } : undefined;
   return { meta, secret };
 };
@@ -147,7 +162,7 @@ const nodeMetaIn = (meta: Record<string, unknown>, secretText: string | undefine
   }
   const variables = mergeSecrets(kvIn(meta.variables), secretText);
   const auth = authIn(meta.auth, secret.auth);
-  return { ...(variables.length ? { variables } : {}), ...(auth ? { auth } : {}) };
+  return { ...descriptionIn(meta), ...(variables.length ? { variables } : {}), ...(auth ? { auth } : {}), ...extraIn(meta, NODE_FIELDS) };
 };
 
 /** Request fields in a fixed order (stable diffs); key/value lists without runtime ids. */
@@ -156,6 +171,7 @@ const requestOut = (item: RequestItem) => {
   return {
     id: item.id,
     name: item.name,
+    ...descriptionOut(item),
     ...(r.protocol && r.protocol !== 'http' ? { protocol: r.protocol } : {}),
     method: r.method,
     url: r.url,
@@ -174,6 +190,7 @@ const requestOut = (item: RequestItem) => {
     ...(r.bodyBuilderVariables && Object.keys(r.bodyBuilderVariables).length ? { bodyBuilderVariables: r.bodyBuilderVariables } : {}),
     ...(r.dependencyRules?.length ? { dependencyRules: r.dependencyRules } : {}),
     ...(item.examples?.length ? { examples: item.examples.map((e) => ({ id: e.id, name: e.name, status: e.status, headers: e.headers, body: e.body })) } : {}),
+    ...item.extra,
   };
 };
 
@@ -208,7 +225,7 @@ const requestIn = (raw: Record<string, unknown>): RequestItem => {
     ...(raw.dependencyRules ? { dependencyRules: raw.dependencyRules as ApiRequest['dependencyRules'] } : {}),
   } as ApiRequest;
   const examples = examplesIn(raw.examples);
-  return { id: String(raw.id ?? cryptoId()), type: 'request', name: String(raw.name ?? 'Untitled request'), request, responses: [], ...(examples.length ? { examples } : {}) };
+  return { id: String(raw.id ?? cryptoId()), type: 'request', name: String(raw.name ?? 'Untitled request'), request, responses: [], ...descriptionIn(raw), ...(examples.length ? { examples } : {}), ...extraIn(raw, REQUEST_FIELDS) };
 };
 
 const cryptoId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -284,7 +301,7 @@ export const workspaceToFiles = (ws: Workspace, { kept = [], gitignore }: Serial
     const slug = uniqueSlug(env.name, envSlugs);
     envOrder.push(slug);
     const { pub, secret } = splitSecrets(env.variables);
-    files[`environments/${slug}.json`] = json({ id: env.id, name: env.name, ...(env.protected ? { protected: true } : {}), variables: pub });
+    files[`environments/${slug}.json`] = json({ id: env.id, name: env.name, ...(env.protected ? { protected: true } : {}), variables: pub, ...env.extra });
     if (secret.length) files[`environments/${slug}.secret.json`] = json({ variables: secret });
   }
 
@@ -416,6 +433,7 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
         name: String(raw.name ?? slug),
         ...(raw.protected === true ? { protected: true } : {}),
         variables: mergeSecrets(kvIn(raw.variables), secretText(`environments/${slug}.secret.json`)),
+        ...extraIn(raw, ENVIRONMENT_FIELDS),
       },
     ];
   });

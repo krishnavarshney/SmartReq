@@ -270,6 +270,10 @@ export interface RequestItem {
   responses: SingleRequestLog[];
   /** Saved example responses (Git-tracked; used by the mock server). */
   examples?: ResponseExample[];
+  /** What it's for, in Markdown. */
+  description?: string;
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
 }
 
 export interface Folder {
@@ -281,6 +285,10 @@ export interface Folder {
   variables?: KeyValueItem[];
   /** Auth for requests inside that inherit it. Unset or `inherit` defers to the parent. */
   auth?: AuthDetails;
+  /** What it's for, in Markdown. */
+  description?: string;
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
 }
 
 export type RequestNode = RequestItem | Folder;
@@ -304,6 +312,10 @@ export interface Collection {
   variables?: KeyValueItem[];
   /** Auth for requests that inherit it. */
   auth?: AuthDetails;
+  /** What it's for, in Markdown. */
+  description?: string;
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
 }
 
 export interface Environment {
@@ -312,6 +324,8 @@ export interface Environment {
   /** Production-like target: mutating sends ask first, bulk and flow runs are blocked. */
   protected?: boolean;
   variables: KeyValueItem[];
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
 }
 
 export interface Workspace {
