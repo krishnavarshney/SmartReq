@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
+import type { ScriptDraft } from './tabs/ScriptEditorPanel';
 import { Code2, Save, FilePlus, Link } from '../icons';
 import { useShareRequest } from '../../hooks/useShareLink';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
@@ -41,6 +42,8 @@ interface SingleRequestViewProps {
   handleSaveRequest: () => void;
   onGenerateTests: () => Promise<void>;
   isGeneratingTests: boolean;
+  /** Tests the AI model is writing for the open request. */
+  testsDraft?: ScriptDraft;
   composerActiveTab: string | null;
   setComposerActiveTab: (tab: string | null) => void;
   /** Optional: abort the in-flight request. When given, Send turns into Cancel while loading. */
@@ -56,6 +59,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
   handleSaveRequest,
   onGenerateTests,
   isGeneratingTests,
+  testsDraft,
   composerActiveTab,
   setComposerActiveTab,
   handleCancelRequest,
@@ -178,6 +182,10 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
   useEffect(() => {
     if (isMobile && (isLoading || connecting)) setMobilePane('response');
   }, [isMobile, isLoading, connecting]);
+  // Generated tests are written in the Tests tab, so show it.
+  useEffect(() => {
+    if (isGeneratingTests) setMobilePane('request');
+  }, [isGeneratingTests]);
   const status = activeTab?.latestResponse?.status;
 
   const handleProtocolChange = useCallback(
@@ -327,6 +335,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   showCodeAction={isMobile}
                   onShare={isMobile ? handleShare : undefined}
                   scope={scope}
+                  testsDraft={testsDraft}
                 />
               </section>
             );

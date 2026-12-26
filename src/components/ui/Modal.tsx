@@ -119,7 +119,7 @@ export const Modal: React.FC<ModalProps> = ({
       <div data-modal-body className={cn('min-h-0 flex-1 overflow-auto', flush ? '' : title ? 'px-5 py-4' : 'p-5')}>
         {children}
       </div>
-      {footer && <DialogFooter className="flex-wrap items-center gap-2 border-t border-border bg-card/50 px-5 py-3">{footer}</DialogFooter>}
+      {footer && <DialogFooter className="flex-row flex-wrap items-center justify-end gap-2 border-t border-border bg-card/50 px-5 py-3">{footer}</DialogFooter>}
     </DialogContent>
   </Dialog>
   );
@@ -161,7 +161,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           <AlertDialogDescription className="sr-only">{title}</AlertDialogDescription>
         )}
       </AlertDialogHeader>
-      <AlertDialogFooter className="mt-2">
+      <AlertDialogFooter className="mt-2 flex-row flex-wrap justify-center">
         <AlertDialogCancel size="sm" className="text-body">
           {cancelLabel}
         </AlertDialogCancel>

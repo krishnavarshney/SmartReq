@@ -5,6 +5,8 @@ import { Sparkles, ChevronDown } from '../../icons';
 const AiScriptGeneratorModal = lazy(() => import('../../modals/AiScriptGeneratorModal').then((m) => ({ default: m.AiScriptGeneratorModal })));
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../../ui/DropdownMenu';
 import { TestResult } from '../../../types';
+import { StreamingCode } from '../../ui/StreamingCode';
+import type { AiDraft } from '../../../ai/useAiDraft';
 
 interface ScriptEditorPanelProps {
   script: string;
@@ -12,6 +14,14 @@ interface ScriptEditorPanelProps {
   type: 'pre-request' | 'test';
   /** Results of the last run, shown under the test editor. */
   testResults?: TestResult[];
+  /** Tests the AI model is writing, shown under the script until they're complete. */
+  draft?: ScriptDraft;
+}
+
+export interface ScriptDraft extends AiDraft {
+  onStop: () => void;
+  onAdd: () => void;
+  onDiscard: () => void;
 }
 
 const PRE_REQUEST_SNIPPETS: { label: string; code: string }[] = [
@@ -47,7 +57,7 @@ const DOCS: Record<ScriptEditorPanelProps['type'], React.ReactNode> = {
   ),
 };
 
-export const ScriptEditorPanel: React.FC<ScriptEditorPanelProps> = ({ script, onScriptChange, type, testResults }) => {
+export const ScriptEditorPanel: React.FC<ScriptEditorPanelProps> = ({ script, onScriptChange, type, testResults, draft }) => {
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
   const snippets = type === 'test' ? TEST_SNIPPETS : PRE_REQUEST_SNIPPETS;
 
@@ -90,6 +100,31 @@ export const ScriptEditorPanel: React.FC<ScriptEditorPanelProps> = ({ script, on
           placeholder={type === 'test' ? '// e.g. pm.test("Status is 200", () => pm.response.to.have.status(200));' : '// e.g. pm.variables.set("timestamp", Date.now());'}
         />
       </div>
+      {draft && (
+        <section aria-label="AI draft" className="flex max-h-[60%] min-h-0 shrink-0 flex-col border-t border-border bg-muted/30">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-1.5">
+            <p role="status" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
+              <Sparkles className={`h-3.5 w-3.5 shrink-0 text-primary ${draft.status === 'writing' ? 'animate-pulse motion-reduce:animate-none' : ''}`} />
+              {draft.status === 'stopped' ? draft.note : draft.code ? 'Writing tests…' : 'Waiting for the model…'}
+            </p>
+            {draft.status === 'writing' ? (
+              <Button variant="secondary" size="xs" onClick={draft.onStop}>
+                Stop
+              </Button>
+            ) : (
+              <>
+                <Button variant="ghost" size="xs" onClick={draft.onDiscard}>
+                  Discard
+                </Button>
+                <Button variant="secondary" size="xs" onClick={draft.onAdd}>
+                  Add anyway
+                </Button>
+              </>
+            )}
+          </div>
+          {draft.code && <StreamingCode code={draft.code} writing={draft.status === 'writing'} language="javascript" aria-label="Tests being written" className="min-h-0 flex-1 pt-1" />}
+        </section>
+      )}
       {type === 'test' && testResults && testResults.length > 0 && (
         <div className="shrink-0 border-t border-border px-3 py-1.5 text-xs">
           <span className="text-muted-foreground">Last run: </span>

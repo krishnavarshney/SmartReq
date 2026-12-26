@@ -46,7 +46,7 @@ const highlightJson = (code: string) =>
 
 const JS_RE =
   /(\{\{[^{}\n]*\}\})|(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|(`(?:\\[\s\S]|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\b(function|return|if|else|const|let|var|for|while|of|in|async|await|try|catch|finally|throw|new|this|typeof|class|import|export|from)\b|\b(true|false|null|undefined)\b|\b(pm|expect|console|JSON|Math|Date)\b|(-?\b\d+(?:\.\d+)?\b)/g;
-const highlightJs = (code: string) =>
+export const highlightJs = (code: string) =>
   tokenize(code, JS_RE, (m) => {
     if (m[1]) return 'var';
     if (m[2]) return 'comment';

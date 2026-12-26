@@ -6,7 +6,7 @@ import { HeadersPanel } from './tabs/HeadersPanel';
 import { AuthorizationPanel } from './tabs/AuthorizationPanel';
 import { BodyBuilder } from './BodyBuilder';
 import { RequestSettingsPanel } from './tabs/RequestSettingsPanel';
-import { ScriptEditorPanel } from './tabs/ScriptEditorPanel';
+import { ScriptEditorPanel, type ScriptDraft } from './tabs/ScriptEditorPanel';
 import { BodyBuilderPanel } from './tabs/BodyBuilderPanel';
 import { IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
@@ -40,6 +40,8 @@ interface RequestComposerProps {
   onShare?: () => void;
   /** For a request in a collection: what it inherits. Enables "Inherit from parent" auth. */
   scope?: RequestScope;
+  /** Tests the AI model is writing for this request. */
+  testsDraft?: ScriptDraft;
 }
 
 /** Tab values are stable identifiers (other code selects them by name); labels are what's shown. */
@@ -72,6 +74,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   showCodeAction = true,
   onShare,
   scope,
+  testsDraft,
 }) => {
   const [activeTab, setActiveTab] = useState('Params');
   const [isCodeModalOpen, setIsCodeModalOpen] = useState(false);
@@ -254,7 +257,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
             <ScriptEditorPanel script={request.preRequestScript || ''} onScriptChange={(preRequestScript) => update({ preRequestScript })} type="pre-request" />
           </TabsContent>
           <TabsContent value="Tests">
-            <ScriptEditorPanel script={request.testScript || ''} onScriptChange={(testScript) => update({ testScript })} type="test" testResults={testResults} />
+            <ScriptEditorPanel script={request.testScript || ''} onScriptChange={(testScript) => update({ testScript })} type="test" testResults={testResults} draft={testsDraft} />
           </TabsContent>
           <TabsContent value="Settings">
             <RequestSettingsPanel settings={request.settings} onSettingsChange={(settings) => update({ settings })} />
