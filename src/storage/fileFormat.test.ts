@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { workspaceToFiles, filesToWorkspace, diffFiles, slugify } from './fileFormat';
+import { workspaceToFiles, filesToWorkspace, diffFiles, keptFiles, planLoad, slugify } from './fileFormat';
 import type { RequestItem, Workspace } from '../types';
 
 const kv = (key: string, value: string, extra: Record<string, unknown> = {}) => ({ id: Math.random(), key, value, enabled: true, ...extra });
@@ -183,5 +183,87 @@ describe('collection and folder settings on disk', () => {
   it('writes nothing extra for plain collections', () => {
     const files = workspaceToFiles({ ...ws, collections: [{ id: 'c', type: 'collection', name: 'Shop', children: [] }] });
     expect(Object.keys(JSON.parse(files['collections/shop/collection.json']))).toEqual(['id', 'name', 'order']);
+  });
+});
+
+describe('files SmartReq cannot read or does not know', () => {
+  const folder = () => workspaceToFiles(workspace);
+  const conflict = (text: string) => `<<<<<<< HEAD\n${text}`;
+  const touched = (files: Record<string, string>) => {
+    const plan = planLoad(files);
+    return { ...plan, all: [...plan.write, ...plan.remove] };
+  };
+  const find = (files: Record<string, string>, re: RegExp) => Object.keys(files).find((p) => re.test(p))!;
+
+  it('leaves a request with conflict markers alone, and loads the rest', () => {
+    const files = folder();
+    const path = find(files, /^collections\/.*\.request\.json$/);
+    files[path] = conflict(files[path]);
+    const plan = touched(files);
+    expect(plan.warnings[0]).toContain(path);
+    expect(plan.kept).toEqual([path]);
+    expect(plan.all).not.toContain(path);
+    expect(plan.workspace.collections.length).toBe(workspace.collections.length);
+  });
+
+  it('leaves everything inside a collection or folder whose own file is broken', () => {
+    for (const re of [/^collections\/[^/]+\/collection\.json$/, /\/folder\.json$/]) {
+      const files = folder();
+      const meta = find(files, re);
+      const dir = meta.slice(0, meta.lastIndexOf('/') + 1);
+      files[meta] = conflict(files[meta]);
+      const plan = touched(files);
+      expect(plan.all.filter((p) => p.startsWith(dir))).toEqual([]);
+      expect(plan.kept).toEqual(Object.keys(files).filter((p) => p.startsWith(dir)).sort());
+    }
+  });
+
+  it('leaves broken environments, flows, globals, specs and secret files', () => {
+    for (const path of Object.keys(folder()).filter((p) => p !== 'smartreq.json' && p !== '.gitignore')) {
+      const files = folder();
+      files[path] = conflict(files[path]);
+      expect(touched(files).all, path).not.toContain(path);
+    }
+  });
+
+  it('leaves unknown JSON files', () => {
+    const files = { ...folder(), 'collections/notes.json': '{}', 'environments/readme/x.json': '{}' };
+    expect(touched(files).all).toEqual([]);
+  });
+
+  it("doesn't give a new request a kept file's name", () => {
+    const files = folder();
+    const path = find(files, /^collections\/[^/]+\/[^/]+\.request\.json$/);
+    const name = JSON.parse(files[path]).name;
+    files[path] = conflict(files[path]);
+    const { workspace: ws, kept } = planLoad(files);
+    const dir = path.split('/')[1];
+    ws.collections.find((c) => slugify(c.name) === dir)!.children.push(req('new', name, 'https://x.test'));
+    const next = workspaceToFiles(ws, { kept });
+    expect(next[path]).toBeUndefined();
+    expect(Object.values(next).filter((t) => t.includes('"id": "new"'))).toHaveLength(1);
+  });
+
+  it('still removes files of requests deleted in the app', () => {
+    const files = folder();
+    const { workspace: ws, kept, files: before } = planLoad(files);
+    ws.collections = ws.collections.slice(1);
+    expect(diffFiles(before, workspaceToFiles(ws, { kept })).remove.length).toBeGreaterThan(0);
+  });
+
+  it('names a broken manifest instead of saying it is missing, and still protects other files', () => {
+    const files = folder();
+    const path = find(files, /\.request\.json$/);
+    files['smartreq.json'] = conflict('{}');
+    files[path] = conflict(files[path]);
+    expect(() => planLoad(files)).toThrow("Can't read smartreq.json");
+    expect(keptFiles(files)).toContain(path);
+  });
+
+  it('adds its rule to an existing .gitignore and keeps the rest', () => {
+    const files = { ...folder(), '.gitignore': 'node_modules\n.env\n' };
+    const plan = planLoad(files);
+    expect(plan.files['.gitignore']).toBe('node_modules\n.env\n\n# Secret variable values stay on this machine.\n*.secret.json\n');
+    expect(planLoad(plan.files).write).toEqual([]);
   });
 });

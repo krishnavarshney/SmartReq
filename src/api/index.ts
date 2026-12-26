@@ -3,20 +3,14 @@ import { buildVariableMap, interpolateString } from '../utils/interpolation';
 import { applyPathVariables, parseQueryString, splitUrl } from '../utils/http-data';
 import { runPreRequestScript } from '../utils/scripting';
 import { jsoncToJson } from '../utils/jsonc';
+import { base64Utf8 } from '../utils/base64';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
 const encoder = new TextEncoder();
 const byteLength = (s: string): number => encoder.encode(s).length;
 
-// btoa() throws on any non-Latin1 character, which real credentials routinely contain.
-export const base64Utf8 = (value: string): string => {
-  let binary = '';
-  encoder.encode(value).forEach((b) => {
-    binary += String.fromCharCode(b);
-  });
-  return btoa(binary);
-};
+export { base64Utf8 };
 
 export const parseSetCookie = (cookieString: string): ResponseCookie[] => {
   if (!cookieString) return [];

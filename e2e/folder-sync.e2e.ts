@@ -138,3 +138,38 @@ test('connecting to a folder that already has a workspace asks which side to kee
   await expect(page.getByRole('treeitem', { name: /Repo API/ })).toBeVisible();
   await expect(page.getByRole('treeitem', { name: /Users API/ })).toHaveCount(0);
 });
+
+test('a request with merge conflict markers survives loading, editing and saving', async ({ page }) => {
+  await connect(page);
+  await expect(page.getByText(/Saved your workspace/)).toBeVisible();
+  const path = 'collections/users-api/get-user.request.json';
+  const conflicted = `<<<<<<< HEAD\n${(await readFake(page))[path]}`;
+  await writeFake(page, path, conflicted);
+  await writeFake(page, 'collections/users-api/list-users.request.json', JSON.stringify({ id: 'r2', name: 'List users', method: 'GET', url: `${MOCK}/users` }));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('treeitem', { name: /List users/ })).toBeVisible();
+  await expect(page.getByText(/1 unreadable file skipped and left as it is/)).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await page.getByRole('treeitem', { name: /List users/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Rename/ }).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('All users');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => Object.keys(await readFake(page)), { timeout: 5000 }).toContain('collections/users-api/all-users.request.json');
+  expect((await readFake(page))[path]).toBe(conflicted);
+
+  // Fixing the file brings the request back.
+  await writeFake(page, path, conflicted.replace('<<<<<<< HEAD\n', ''));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('treeitem', { name: /Get user/ })).toBeVisible();
+});
+
+test("connecting a repository keeps the project's own .gitignore rules", async ({ page }) => {
+  await writeFake(page, '.gitignore', 'node_modules\n');
+  await connect(page);
+  await expect(page.getByText(/Saved your workspace/)).toBeVisible();
+  const text = (await readFake(page))['.gitignore'];
+  expect(text).toContain('node_modules');
+  expect(text).toContain('*.secret.json');
+});
