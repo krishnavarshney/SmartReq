@@ -17,6 +17,7 @@
 import type { ApiRequest, AuthDetails, AuthType, BodyDetails, BodyType, GrantType, HttpMethod, KeyValueItem, RequestProtocol, RequestSettings } from '../types';
 import { parseQueryString, serializeQuery, splitUrl } from './http-data';
 import { isDynamicVariable } from './interpolation';
+import { isSecretName } from './secrets';
 
 export const SHARE_VERSION = 1;
 export const SHARE_PREFIX = '#share=';
@@ -49,11 +50,8 @@ export interface EncodeResult {
 // ---------------------------------------------------------------------------
 // Secret stripping
 
-const SECRET_NAME_EXACT = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|apikey|x-auth|x-auth-key)$/i;
-const SECRET_NAME_PART = /token|secret|passw|pwd|api[-_]?key|credential|session/i;
-
 /** True for header, query or form field names whose values are usually secret. */
-export const isSecretName = (name: string): boolean => SECRET_NAME_EXACT.test(name.trim()) || SECRET_NAME_PART.test(name);
+export { isSecretName };
 
 const VAR_RE = /\{\{[^{}]*\}\}/g;
 

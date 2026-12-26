@@ -1,12 +1,13 @@
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { RequestNode } from '../../src/types';
+import type { AuthDetails, KeyValueItem, RequestNode } from '../../src/types';
 import { UsageError } from './errors';
 import { findEnvironment, loadWorkspace, parseVarOverrides, resolveVariables } from './load';
 import { indexRequests, selectFlows, selectRequests, type SelectedRequest } from './select';
 import { applyScope, scopeOf } from '../../src/utils/collection';
 import { isMutatingMethod } from '../../src/utils/protectedEnv';
+import { collectSecrets, makeRedactor, type Redactor } from '../../src/utils/redact';
 import { loadRows, runFlow, runRequests, type CaseResult } from './run';
 import { loadContract, makeContractCheck } from './contract';
 import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit, toJson, type Colors, type Summary } from './report';
@@ -56,6 +57,8 @@ Options
       --bail                Stop at the first failure
       --junit <file>        Write a JUnit XML report
       --json <file>         Write a JSON report with full responses
+      --no-redact           Leave secret values in reports and notifications (they're replaced
+                            with [redacted] by default)
       --contract <spec>     Check responses against an OpenAPI/Swagger file or URL. Collections
                             with a spec attached in the app are checked automatically
       --no-contract         Skip contract checks
@@ -112,6 +115,7 @@ const OPTIONS = {
   bail: { type: 'boolean' },
   junit: { type: 'string' },
   json: { type: 'string' },
+  'no-redact': { type: 'boolean' },
   contract: { type: 'string' },
   'no-contract': { type: 'boolean' },
   baseline: { type: 'string' },
@@ -463,6 +467,8 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     const stream = o.quiet ? undefined : prettyStream(io.out, c);
     const started = Date.now();
     let results: CaseResult[];
+    /** Auth and variables behind the requests in this run, for redaction. */
+    let sent: { auth?: AuthDetails; variables?: KeyValueItem[] }[];
     const contract = o['no-contract'] ? undefined : makeContractCheck(ws, o.contract ? await loadContract(o.contract) : undefined);
     const baseline = o.baseline ? await loadBaseline(o.baseline) : undefined;
     const slowerPct = o['fail-if-slower'] === undefined ? undefined : Number(String(o['fail-if-slower']).replace(/%$/, ''));
@@ -483,21 +489,33 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
         const scope = scopeOf(ws.collections, id);
         return scope.variables.length ? forScope(scope) : undefined;
       };
+      sent = flows.flatMap((f) =>
+        f.nodes.map((n) => ({ auth: (n.request ?? resolveStep(n.requestId)?.request)?.auth, variables: n.requestId ? variablesFor(n.requestId) : undefined }))
+      );
       results = [];
       for (const flow of flows) results.push(...(await runFlow(flow, resolveStep, { ...common, variablesFor })));
     } else {
       const selected = scoped(selectRequests(ws, rest));
       guardProtected(named(selected));
+      sent = selected.map((s) => ({ auth: s.item.request.auth, variables: s.variables }));
       results = await runRequests(selected, { ...common, rows, concurrency: concurrency ?? (command === 'bulk' ? 5 : 1) });
     }
+    // Reports get committed as baselines and uploaded as CI artifacts, so secrets stay out of them.
+    const redact: Redactor = o['no-redact']
+      ? (v) => v
+      : makeRedactor(collectSecrets([...variables, ...sent.flatMap((s) => s.variables ?? [])], sent.map((s) => s.auth), rows));
     if (baseline) {
-      const report = compareWithBaseline(baseline, results, { slowerBy: slowerPct === undefined ? undefined : slowerPct / 100 });
+      // Both sides redacted, so rows match whether or not the baseline was.
+      const redactRow = <T extends { data?: Record<string, string> }>(r: T): T => (r.data ? { ...r, data: redact(r.data) } : r);
+      results = results.map(redactRow);
+      const report = compareWithBaseline(baseline.map(redactRow), results, { slowerBy: slowerPct === undefined ? undefined : slowerPct / 100 });
       printBaseline(report, io, c);
       results = applyBaseline(results, report);
     }
     const summary: Summary = summarize(results, Date.now() - started);
     io.out(prettySummary(summary, c));
 
+    results = results.map(redact);
     const runMeta = { ...meta, startedAt: new Date(started).toISOString() };
     if (o.junit) await writeReport(o.junit, toJUnit(results, ws.name, new Date(started)));
     if (o.json) await writeReport(o.json, toJson(results, summary, runMeta));

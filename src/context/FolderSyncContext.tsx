@@ -3,7 +3,7 @@ import type { Collection, RequestNode, Workspace } from '../types';
 import { useWorkspace } from './WorkspaceContext';
 import { useToast } from './ToastContext';
 import { readMeta, writeMeta } from '../storage/db';
-import { diffFiles, filesToWorkspace, workspaceToFiles, type FileMap } from '../storage/fileFormat';
+import { diffFiles, keptFiles, ownFiles, planLoad, workspaceToFiles, type FileMap } from '../storage/fileFormat';
 import { applyToFolder, fingerprint, hasPermission, isFolderSyncSupported, pickFolder, readFolder, type DirHandle } from '../storage/folderSync';
 
 export type FolderSyncStatus = 'unsupported' | 'disconnected' | 'needs-permission' | 'syncing' | 'synced' | 'conflict' | 'error';
@@ -63,6 +63,8 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const handleRef = useRef<DirHandle | null>(null);
   /** Files as last written to / read from the folder (normalized). */
   const snapshotRef = useRef<FileMap>({});
+  /** Files in the folder that aren't ours to change: unreadable (a merge conflict, say) or unknown. */
+  const keptRef = useRef<string[] | null>(null);
   const conflictRef = useRef<FileMap | null>(null);
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
@@ -88,7 +90,7 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const writeLocal = useCallback(async () => {
     const handle = handleRef.current;
     if (!handle) return;
-    const next = workspaceToFiles(workspaceRef.current);
+    const next = workspaceToFiles(workspaceRef.current, { kept: keptRef.current ?? [], gitignore: snapshotRef.current['.gitignore'] });
     const { write, remove } = diffFiles(snapshotRef.current, next);
     if (write.length || remove.length) await applyToFolder(handle, next, write, remove);
     await setSnapshot(next);
@@ -100,19 +102,18 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     async (files: FileMap) => {
       const handle = handleRef.current;
       if (!handle) return;
-      const { workspace: parsed, warnings: w } = filesToWorkspace(files);
+      // Files are normalized (hand-edited or merged ones too) so later diffs stay clean.
+      const { workspace: parsed, warnings: w, kept, files: normalized, write, remove } = planLoad(files);
+      keptRef.current = kept;
       setWarnings(w);
       const merged = carryHistory(parsed, workspaceRef.current);
       loadingRef.current = true;
       workspaceRef.current = merged;
       setWorkspace(merged);
-      // Rewrite hand-edited or merged files in canonical form so later diffs stay clean.
-      const normalized = workspaceToFiles(merged);
-      const { write, remove } = diffFiles(files, normalized);
       if (write.length || remove.length) await applyToFolder(handle, normalized, write, remove);
       await setSnapshot(normalized);
       setStatus('synced');
-      if (w.length) addToast(`Loaded from folder with ${w.length} unreadable file${w.length === 1 ? '' : 's'} skipped. See Settings › Data.`, 'error');
+      if (w.length) addToast(`Loaded from folder with ${w.length} unreadable file${w.length === 1 ? '' : 's'} skipped and left as ${w.length === 1 ? 'it is' : 'they are'}. See Settings › Data.`, 'error');
     },
     [setWorkspace, setSnapshot, addToast]
   );
@@ -127,8 +128,11 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (reason !== 'save') setStatus('syncing');
         const folderFiles = await readFolder(handle);
         const snapshot = snapshotRef.current;
-        const folderChanged = fingerprint(folderFiles) !== fingerprint(snapshot);
-        const localChanged = fingerprint(workspaceToFiles(workspaceRef.current)) !== fingerprint(snapshot);
+        const kept = keptFiles(folderFiles);
+        const folderChanged = fingerprint(ownFiles(folderFiles, kept)) !== fingerprint(snapshot);
+        // Serialized as it was last time, so a file that has just become readable isn't a local change.
+        const local = workspaceToFiles(workspaceRef.current, { kept: keptRef.current ?? kept, gitignore: snapshot['.gitignore'] });
+        const localChanged = fingerprint(local) !== fingerprint(snapshot);
         if (folderChanged && localChanged) {
           conflictRef.current = folderFiles;
           setStatus('conflict');
@@ -139,6 +143,7 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           if (reason === 'focus') addToast(`Reloaded collections from ${handle.name} (changed outside SmartReq).`, 'info');
           return;
         }
+        keptRef.current = kept;
         if (localChanged) await writeLocal();
         else setStatus('synced');
         setError(null);
@@ -219,6 +224,9 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const browserEmpty = workspaceRef.current.collections.length === 0 && (workspaceRef.current.flows ?? []).length === 0;
       snapshotRef.current = {};
       if (!hasWorkspace) {
+        // Not a workspace yet: nothing already in the folder is ours to replace.
+        keptRef.current = Object.keys(files).filter((p) => p !== '.gitignore');
+        if (files['.gitignore'] !== undefined) snapshotRef.current = { '.gitignore': files['.gitignore'] };
         await writeLocal();
         addToast(`Saved your workspace to ${handle.name}. Commit it with Git to share it.`, 'success');
       } else if (browserEmpty) {
@@ -248,6 +256,7 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const disconnect = useCallback(async () => {
     handleRef.current = null;
     snapshotRef.current = {};
+    keptRef.current = null;
     conflictRef.current = null;
     setFolderName(null);
     setLastSyncedAt(null);
@@ -268,7 +277,9 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (keep === 'folder' && files) await loadFolder(files);
         else {
           // Overwrite: diff against what's actually in the folder now.
-          snapshotRef.current = files ?? (handleRef.current ? await readFolder(handleRef.current) : {});
+          const current = files ?? (handleRef.current ? await readFolder(handleRef.current) : {});
+          keptRef.current = keptFiles(current);
+          snapshotRef.current = ownFiles(current, keptRef.current);
           await writeLocal();
         }
       } catch (e) {
