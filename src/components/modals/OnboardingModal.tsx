@@ -37,8 +37,8 @@ const STEPS: Step[] = [
   {
     icon: <Workflow />,
     title: 'Flow and Discovery',
-    body: 'Flow chains saved requests and passes values between them, like logging in and reusing the token. Discovery uses Gemini to map the endpoints of an API.',
-    points: ['Extract values from a response body or header into the next step', 'Discovery and AI features need a Gemini key in Settings'],
+    body: 'Flow chains saved requests and passes values between them, like logging in and reusing the token. Discovery uses AI to map the endpoints of an API.',
+    points: ['Extract values from a response body or header into the next step', 'Discovery and AI features use your own Gemini or OpenRouter key'],
   },
   {
     icon: <Command />,

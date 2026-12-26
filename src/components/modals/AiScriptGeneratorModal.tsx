@@ -4,7 +4,9 @@ import { Button } from '../ui/Button';
 import { Textarea } from '../ui/Textarea';
 import { Sparkles, Settings } from '../icons';
 import { useToast } from '../../context/ToastContext';
-import { useApiKey } from '../../hooks/useApiKey';
+import { useAiConfig } from '../../ai/useAiConfig';
+import { generate, stripFences } from '../../ai/client';
+import { aiErrorMessage } from '../../ai/errors';
 import { useApp } from '../../context/AppContext';
 import { EmptyState } from '../ui/EmptyState';
 import { MOD_KEY } from '../Header';
@@ -46,29 +48,22 @@ export const AiScriptGeneratorModal: React.FC<AiScriptGeneratorModalProps> = ({ 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { addToast } = useToast();
-  const apiKey = useApiKey();
-  const { setIsSettingsOpen } = useApp();
+  const ai = useAiConfig();
+  const { setIsSettingsOpen, setSettingsSection } = useApp();
 
   const handleGenerate = async () => {
-    if (!apiKey || !prompt.trim() || isLoading) return;
+    if (!ai.ready || !prompt.trim() || isLoading) return;
     setIsLoading(true);
     setError(null);
     try {
-      const { GoogleGenAI } = await import('@google/genai');
-      const ai = new GoogleGenAI({ apiKey });
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: prompt,
-        config: { systemInstruction: getSystemInstruction(type) },
-      });
-      const script = (response.text ?? '').replace(/^```(?:javascript|js)?\s*|```\s*$/g, '').trim();
+      const response = await generate({ prompt, system: getSystemInstruction(type) });
+      const script = stripFences(response.text);
       if (!script) throw new Error('The model returned an empty script.');
       onGenerate(script);
       addToast('Script added', 'success');
       onClose();
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setError(/dynamically imported module/i.test(message) ? 'Could not load the AI module. Check your connection.' : `Generation failed: ${message}`);
+      setError(aiErrorMessage(e));
     } finally {
       setIsLoading(false);
     }
@@ -76,18 +71,19 @@ export const AiScriptGeneratorModal: React.FC<AiScriptGeneratorModalProps> = ({ 
 
   const title = type === 'test' ? 'Generate tests' : 'Generate pre-request script';
 
-  if (!apiKey) {
+  if (!ai.ready) {
     return (
       <Modal show={show} onClose={onClose} size="md" icon={<Sparkles />} title={title}>
         <EmptyState
           compact
           icon={<Settings />}
-          title="Add a Gemini API key"
-          message="AI generation uses your own Gemini API key, stored only in this browser."
+          title="Set up AI"
+          message={`${ai.issue} Generation uses your own Google Gemini or OpenRouter key, stored only in this browser.`}
         >
           <Button
             onClick={() => {
               onClose();
+              setSettingsSection('ai');
               setIsSettingsOpen(true);
             }}
           >

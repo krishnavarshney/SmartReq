@@ -1,21 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderSyncPanel } from '../FolderSyncPanel';
 import { AgentSettingsPanel } from '../AgentSettingsPanel';
+import { AiSettingsPanel } from '../AiSettingsPanel';
 import { estimateUsage } from '../../storage/db';
 import { HISTORY_LIMIT } from '../../context/LogContext';
-import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '../shadcn/field';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../shadcn/input-group';
+import { FieldDescription, FieldLegend, FieldSet } from '../shadcn/field';
 import { Monitor, Database, Keyboard, Plug } from 'lucide-react';
-import { Moon, Sun, Eye, EyeOff, KeyRound, Palette, Info, Upload } from '../ui/icons';
+import { Moon, Sun, KeyRound, Palette, Info, Upload } from '../ui/icons';
 import { Download, Trash2, ExternalLink, LayoutHorizontal, LayoutVertical } from '../icons';
 import { Button } from '../ui/Button';
 import { Modal, ConfirmDialog } from '../ui/Modal';
-import { Badge } from '../ui/Badge';
 import { Kbd } from '../ui/Tooltip';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
-import { setApiKey } from '../../utils/apiKey';
-import { useApiKey } from '../../hooks/useApiKey';
 import { useTheme } from '../../context/ThemeContext';
 import { useApp, Layout, SettingsSection } from '../../context/AppContext';
 import { useWorkspace, isWorkspaceLike } from '../../context/WorkspaceContext';
@@ -38,7 +35,7 @@ const Section: React.FC<{ title: string; description?: React.ReactNode; children
   aside,
 }) => (
   // shadcn FieldSet: a real <fieldset>/<legend>, so each group is announced with its title.
-  <FieldSet className="gap-0 border-b border-border py-5 first:pt-0 last:border-b-0 last:pb-0">
+  <FieldSet className="min-w-0 gap-0 border-b border-border py-5 first:pt-0 last:border-b-0 last:pb-0">
     <div className="mb-3 flex items-start justify-between gap-3">
       <div className="min-w-0">
         <FieldLegend variant="label" className="mb-0 text-body font-semibold text-foreground">
@@ -69,19 +66,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
   const { workspace, setWorkspace } = useWorkspace();
   const { logs, clearLogs } = useLog();
   const { addToast } = useToast();
-  const savedKey = useApiKey();
 
-  const [keyDraft, setKeyDraft] = useState('');
-  const [showKey, setShowKey] = useState(false);
-  const [confirm, setConfirm] = useState<null | 'clear-all' | 'clear-history' | 'remove-key'>(null);
+  const [confirm, setConfirm] = useState<null | 'clear-all' | 'clear-history'>(null);
   const [pendingImport, setPendingImport] = useState<Workspace | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (show) {
-      setKeyDraft(savedKey);
-      setShowKey(false);
       setImportError(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -94,12 +86,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
   }, [show, workspace, logs]);
   const requestCount = useMemo(() => workspace.collections.reduce((n, c) => n + countRequests(c), 0), [workspace.collections]);
 
-  const keyDirty = keyDraft.trim() !== savedKey;
-
-  const saveKey = () => {
-    setApiKey(keyDraft);
-    addToast(keyDraft.trim() ? 'Gemini API key saved' : 'Gemini API key removed', 'success');
-  };
 
   const exportWorkspace = () => {
     const payload = { app: 'smartreq', format: 1, exportedAt: new Date().toISOString(), workspace };
@@ -205,66 +191,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
             </TabsContent>
 
             <TabsContent value="ai" className="">
-              <Section
-                title="Gemini API key"
-                description={
-                  <>
-                    Powers response insights, script and test generation, and endpoint discovery. The key is stored only in this browser and sent only to
-                    Google’s Gemini API.
-                  </>
-                }
-                aside={savedKey ? <Badge tone="success" dot>Saved</Badge> : <Badge tone="neutral">Not set</Badge>}
-              >
-                <form
-                  className="flex flex-col gap-2 sm:flex-row"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (keyDirty) saveKey();
-                  }}
-                >
-                  <Field className="min-w-0 flex-1 gap-1">
-                    <FieldLabel htmlFor="settings-gemini-key" className="sr-only">
-                      Gemini API key
-                    </FieldLabel>
-                    {/* shadcn Input Group: the show/hide toggle lives inside the field. */}
-                    <InputGroup className="h-8 shadow-none touch:h-10">
-                      <InputGroupInput
-                        id="settings-gemini-key"
-                        type={showKey ? 'text' : 'password'}
-                        value={keyDraft}
-                        onChange={(e) => setKeyDraft(e.target.value)}
-                        placeholder="AIza…"
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="font-mono text-body md:text-body"
-                      />
-                      <InputGroupAddon align="inline-end">
-                        <InputGroupButton size="icon-xs" aria-label={showKey ? 'Hide key' : 'Show key'} aria-pressed={showKey} onClick={() => setShowKey((s) => !s)}>
-                          {showKey ? <EyeOff /> : <Eye />}
-                        </InputGroupButton>
-                      </InputGroupAddon>
-                    </InputGroup>
-                  </Field>
-                  <div className="flex gap-2">
-                    <Button type="submit" disabled={!keyDirty || !keyDraft.trim()} className="flex-1 sm:flex-none">
-                      Save key
-                    </Button>
-                    {savedKey && (
-                      <Button variant="secondary" onClick={() => setConfirm('remove-key')} className="flex-1 sm:flex-none">
-                        Remove
-                      </Button>
-                    )}
-                  </div>
-                </form>
-                <a
-                  href="https://aistudio.google.com/app/apikey"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-3 inline-flex items-center gap-1 rounded text-xs text-primary hover:underline focus-ring"
-                >
-                  Get a key from Google AI Studio <ExternalLink className="h-3 w-3" />
-                </a>
-              </Section>
+              <AiSettingsPanel Section={Section} active={show && settingsSection === 'ai'} />
             </TabsContent>
 
             <TabsContent value="data" className="">
@@ -346,20 +273,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
         </Tabs>
       </Modal>
 
-      <ConfirmDialog
-        show={confirm === 'remove-key'}
-        title="Remove Gemini API key?"
-        description="AI features will stop working until you add a key again."
-        confirmLabel="Remove key"
-        destructive
-        onConfirm={() => {
-          setApiKey('');
-          setKeyDraft('');
-          setConfirm(null);
-          addToast('Gemini API key removed', 'info');
-        }}
-        onCancel={() => setConfirm(null)}
-      />
       <ConfirmDialog
         show={confirm === 'clear-history'}
         title="Clear history?"

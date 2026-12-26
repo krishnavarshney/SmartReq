@@ -37,7 +37,7 @@ export const agentRestartCommand = (origin = currentPageOrigin()): string =>
   origin ? `${AGENT_COMMAND} --allow-origin ${origin}` : AGENT_COMMAND;
 
 // ---------------------------------------------------------------------------
-// Settings. The token is stored like the Gemini key: only in this browser's localStorage.
+// Settings. The token is stored like the AI key: only in this browser's localStorage.
 
 const SETTINGS_KEY = 'smartreq_agent';
 const TOKEN_KEY = 'smartreq_agent_token';

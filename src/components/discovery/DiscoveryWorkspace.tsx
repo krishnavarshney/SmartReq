@@ -14,7 +14,7 @@ import { useToast } from '../../context/ToastContext';
 import { useApp } from '../../context/AppContext';
 import { useTabs } from '../../context/TabsContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { useApiKey } from '../../hooks/useApiKey';
+import { useAiConfig } from '../../ai/useAiConfig';
 import { getMethodClass, getStatusTone } from '../../utils/http-ui';
 import { createDefaultRequest } from '../../utils/collection';
 import { MAX_DISCOVERY_REQUESTS, DiscoveryLogEntry, resourceOf } from '../../utils/discovery';
@@ -77,7 +77,7 @@ const HowItWorks: React.FC = () => (
   <ol className="grid w-full max-w-2xl gap-2 px-4 sm:grid-cols-3">
     {[
       { icon: <Globe />, title: 'Crawl', text: 'Sends GET requests from your base URL, on the same host only. Nothing is ever written.' },
-      { icon: <Sparkles />, title: 'Follow links', text: 'Gemini reads each response and suggests more paths to try, up to ' + MAX_DISCOVERY_REQUESTS + ' requests.' },
+      { icon: <Sparkles />, title: 'Follow links', text: 'The AI model reads each response and suggests more paths to try, up to ' + MAX_DISCOVERY_REQUESTS + ' requests.' },
       { icon: <Wand2 />, title: 'Describe', text: 'Drafts an OpenAPI spec and lets you save every endpoint to a collection.' },
     ].map((s) => (
       <li key={s.title} className="rounded-lg border border-border bg-card p-3">
@@ -252,7 +252,7 @@ const SpecView: React.FC<{ session: DiscoveryRun; onGenerate: () => void }> = ({
   const { addToast } = useToast();
   const [copied, setCopied] = useState(false);
   if (session.specStatus === 'generating') {
-    return <EmptyState compact icon={<Spinner className="h-4 w-4" />} title="Drafting the spec…" message="Gemini is describing the endpoints it saw." />;
+    return <EmptyState compact icon={<Spinner className="h-4 w-4" />} title="Drafting the spec…" message="The AI model is describing the endpoints it saw." />;
   }
   if (session.spec) {
     const download = () => {
@@ -327,10 +327,15 @@ const SpecView: React.FC<{ session: DiscoveryRun; onGenerate: () => void }> = ({
 export const DiscoveryWorkspace: React.FC = () => {
   const { addToast } = useToast();
   const { session, start, stop, generateSpec } = useDiscovery();
-  const { setIsSettingsOpen, setMode } = useApp();
+  const { setIsSettingsOpen, setSettingsSection, setMode } = useApp();
   const { setTabs, setActiveTabId } = useTabs();
   const { handleImportCollection } = useWorkspace();
-  const apiKey = useApiKey();
+  const ai = useAiConfig();
+  const apiKey = ai.ready;
+  const openAiSettings = () => {
+    setSettingsSection('ai');
+    setIsSettingsOpen(true);
+  };
   const [baseUrl, setBaseUrl] = useState(session?.baseUrl || '');
   const [urlError, setUrlError] = useState<string | null>(null);
   const [tab, setTab] = useState('endpoints');
@@ -346,7 +351,7 @@ export const DiscoveryWorkspace: React.FC = () => {
 
   const handleStart = async () => {
     if (!apiKey) {
-      setIsSettingsOpen(true);
+      openAiSettings();
       return;
     }
     setUrlError(null);
@@ -402,14 +407,11 @@ export const DiscoveryWorkspace: React.FC = () => {
           <EmptyState
             className="!h-auto"
             icon={<KeyRound />}
-            title="Discovery needs a Gemini API key"
-            message="It uses Gemini to spot links to other endpoints in each response. Your key is stored only in this browser and sent only to Google."
+            title="Discovery needs AI"
+            message={`${ai.issue} An AI model spots links to other endpoints in each response. Use a Google Gemini or OpenRouter key; it is stored only in this browser.`}
           >
-            <Button onClick={() => setIsSettingsOpen(true)}>
-              <KeyRound className="h-4 w-4" /> Add API key
-            </Button>
-            <Button variant="ghost" onClick={() => window.open('https://aistudio.google.com/apikey', '_blank', 'noopener,noreferrer')}>
-              Get a free key <ExternalLink className="h-3.5 w-3.5" />
+            <Button onClick={openAiSettings}>
+              <KeyRound className="h-4 w-4" /> Set up AI
             </Button>
           </EmptyState>
         )}

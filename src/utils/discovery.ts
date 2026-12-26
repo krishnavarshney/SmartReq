@@ -1,12 +1,12 @@
-import type { GoogleGenAI } from '@google/genai';
 import { v4 as uuidv4 } from 'uuid';
 import { ApiResponse, DiscoveredEndpoint } from '../types';
 import { realApiCall } from '../api';
-import { getApiKey } from './apiKey';
+import { aiSetupIssue, getAiConfig, type AiConfig } from '../ai/config';
+import { generate, parseJsonLoose, stripFences } from '../ai/client';
+import { aiErrorMessage, isFatal } from '../ai/errors';
 
 /** Hard cap on requests per crawl, so a link-rich API can't make discovery run forever. */
 export const MAX_DISCOVERY_REQUESTS = 40;
-const MODEL = 'gemini-2.5-flash';
 const MAX_BODY_FOR_AI = 12000;
 
 export type DiscoveryLogLevel = 'info' | 'ok' | 'warn' | 'error' | 'ai';
@@ -144,58 +144,34 @@ const abortable = <T,>(promise: Promise<T>, signal: AbortSignal): Promise<T> => 
   });
 };
 
-/** Errors that will fail every subsequent AI call too (bad key, no quota). */
-const isFatalAiError = (e: unknown): boolean => {
-  const status = (e as { status?: number })?.status;
-  const msg = e instanceof Error ? e.message : String(e);
-  return status === 401 || status === 403 || status === 429 || /api key|permission|quota|RESOURCE_EXHAUSTED|PERMISSION_DENIED|UNAUTHENTICATED/i.test(msg);
-};
-
-const aiErrorMessage = (e: unknown): string => {
-  const msg = e instanceof Error ? e.message : String(e);
-  if (/api key not valid|API_KEY_INVALID/i.test(msg)) return 'Gemini rejected the API key. Check it in Settings.';
-  if (/quota|RESOURCE_EXHAUSTED|429/i.test(msg)) return 'Gemini quota exceeded. Try again later.';
-  // SDK errors embed the raw JSON body; keep the message readable.
-  const m = /"message"\s*:\s*"([^"]+)"/.exec(msg);
-  return m ? m[1] : msg.slice(0, 200);
-};
-
 /* ------------------------------------------------------------------ */
 /* AI calls                                                            */
 /* ------------------------------------------------------------------ */
 
-// The Gemini SDK (~240 kB) is only downloaded once a discovery actually runs.
-const createClient = async (): Promise<GoogleGenAI> => {
-  const apiKey = getApiKey();
-  if (!apiKey) throw new Error('Add a Gemini API key in Settings to use Discovery.');
-  const { GoogleGenAI: Client } = await import('@google/genai');
-  return new Client({ apiKey });
+const requireAi = (): AiConfig => {
+  const config = getAiConfig();
+  const issue = aiSetupIssue(config);
+  if (issue) throw new Error(`Discovery needs AI. ${issue}`);
+  return config;
 };
 
-async function extractLinksWithAi(ai: GoogleGenAI, body: string, fromUrl: string, signal: AbortSignal): Promise<string[]> {
-  const response = await abortable(
-    ai.models.generateContent({
-      model: MODEL,
-      contents:
+async function extractLinksWithAi(ai: AiConfig, body: string, fromUrl: string, signal: AbortSignal): Promise<string[]> {
+  const { text } = await abortable(
+    generate({
+      config: ai,
+      json: true,
+      signal,
+      prompt:
         `This is the response body from GET ${fromUrl}. List strings in it that look like API endpoint paths or URLs on the same API ` +
         `(for example "/users/123" or "/products?page=2"). Ignore images, stylesheets, scripts and links to other websites. ` +
-        `Return a JSON array of strings, or [] if there are none.\n\n\`\`\`\n${body}\n\`\`\``,
-      config: {
-        responseMimeType: 'application/json',
-        // Literal values of the SDK's Type enum, so this module needn't import it eagerly.
-        responseSchema: { type: 'ARRAY' as never, items: { type: 'STRING' as never } },
-        abortSignal: signal,
-      },
+        `Respond with only a JSON array of strings, or [] if there are none.\n\n\`\`\`\n${body}\n\`\`\``,
     }),
     signal
   );
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse((response.text ?? '').trim() || '[]');
-  } catch {
-    return [];
-  }
-  return Array.isArray(parsed) ? parsed.filter((l): l is string => typeof l === 'string') : [];
+  const parsed = parseJsonLoose(text);
+  // Some models wrap the array in an object ({"paths": [...]}) despite the instruction.
+  const arr = Array.isArray(parsed) ? parsed : parsed && typeof parsed === 'object' ? Object.values(parsed).find(Array.isArray) : undefined;
+  return Array.isArray(arr) ? arr.filter((l): l is string => typeof l === 'string') : [];
 }
 
 const snippet = (r?: ApiResponse): string => {
@@ -206,7 +182,7 @@ const snippet = (r?: ApiResponse): string => {
 
 /** Draft an OpenAPI 3 document (YAML) from what the crawl found. */
 export async function generateOpenApiSpec(endpoints: DiscoveredEndpoint[], baseUrl: string, signal: AbortSignal): Promise<string> {
-  const ai = await createClient();
+  const ai = requireAi();
   const simplified = endpoints.map((ep) => {
     const u = new URL(ep.url);
     return {
@@ -220,18 +196,18 @@ export async function generateOpenApiSpec(endpoints: DiscoveredEndpoint[], baseU
   });
   try {
     const response = await abortable(
-      ai.models.generateContent({
-        model: MODEL,
-        contents:
+      generate({
+        config: ai,
+        signal,
+        prompt:
           `Write a concise OpenAPI 3.0 specification in YAML for the API at ${new URL(baseUrl).origin}, based only on these observed GET requests ` +
           `and example responses. Turn concrete ids into path parameters (/users/123 -> /users/{id}), infer response schemas from the bodies, ` +
           `and do not invent endpoints that are not listed. Respond with YAML only.\n\n\`\`\`json\n${JSON.stringify(simplified, null, 2)}\n\`\`\``,
-        config: { abortSignal: signal },
       }),
       signal
     );
-    const yaml = (response.text ?? '').replace(/^\s*```(?:ya?ml)?\s*/i, '').replace(/```\s*$/, '').trim();
-    if (!yaml) throw new Error('Gemini returned an empty specification.');
+    const yaml = stripFences(response.text);
+    if (!yaml) throw new Error('The model returned an empty specification.');
     return yaml;
   } catch (e) {
     if (isAbortError(e) || signal.aborted) throw abortError();
@@ -246,14 +222,14 @@ export async function generateOpenApiSpec(endpoints: DiscoveredEndpoint[], baseU
 /**
  * Breadth-first crawl of an API, starting at `baseUrl`. Sends GET requests only, stays on the
  * same origin and stops after `maxRequests`. Each response is scanned for links locally and
- * with Gemini. Throws an AbortError when `signal` aborts.
+ * with the configured AI model. Throws an AbortError when `signal` aborts.
  */
 export async function* startDiscovery(
   baseUrl: string,
   signal: AbortSignal,
   maxRequests: number = MAX_DISCOVERY_REQUESTS
 ): AsyncGenerator<DiscoveryUpdate> {
-  const ai = await createClient();
+  const ai = requireAi();
   const start = canonicalUrl(baseUrl);
   const queue: string[] = [start];
   const seen = new Set<string>([start]);
@@ -329,8 +305,8 @@ export async function* startDiscovery(
       } catch (e) {
         if (isAbortError(e) || signal.aborted) throw abortError();
         aiFailures++;
-        if (isFatalAiError(e) || aiFailures >= 3) throw new Error(aiErrorMessage(e));
-        yield { log: [entry('warn', `Gemini could not analyse ${path}: ${aiErrorMessage(e)}`)] };
+        if (isFatal(e) || aiFailures >= 3) throw new Error(aiErrorMessage(e));
+        yield { log: [entry('warn', `The AI model could not analyse ${path}: ${aiErrorMessage(e)}`)] };
       }
     }
     if (local + aiAdded > 0) {
