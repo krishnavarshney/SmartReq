@@ -48,6 +48,7 @@ Selectors are paths of names separated by `/`. Matching ignores case, and the fi
 | `--bail` | Stop at the first failure. The rest are reported as skipped. |
 | `--junit <file>` | Write a JUnit XML report. |
 | `--json <file>` | Write a JSON report that includes full responses. |
+| `--no-redact` | Keep secret values in reports and notifications. By default they're replaced with `[redacted]`. |
 | `-q, --quiet` | Print only the summary. |
 | `--no-color` | Plain output. `NO_COLOR` is honoured too. |
 
@@ -115,6 +116,8 @@ smartreq run ./api -e staging --json api/baseline.json             # record (com
 smartreq run ./api -e staging --baseline api/baseline.json          # compare
 smartreq run ./api -e staging --baseline api/baseline.json --fail-if-slower 50
 ```
+
+Secrets are replaced with `[redacted]` in reports, so a baseline is safe to commit as far as SmartReq can tell: it knows the values of your secret variables and credentials, and fields with names like `token` or `password`. It can't recognise personal data, so look through the responses first. **Reports written by 0.1.0 contain secrets in plain text.** If you committed one, rotate those keys and record the baseline again.
 
 `--fail-if-slower 50` also fails requests that got 50% slower, as long as they're at least 50 ms slower; single requests are noisy, so pick a generous value. Data rows are matched by their values, not their position.
 

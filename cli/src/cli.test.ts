@@ -141,7 +141,36 @@ describe('smartreq CLI', () => {
     expect(r.code).toBe(0);
     const json = JSON.parse(await readFile(join(dir, 'out/r.json'), 'utf8'));
     expect(json.summary).toMatchObject({ total: 1, passed: 1 });
-    expect(json.results[0].response.body).toEqual({ token: 'tok-123' });
+    expect(json.results[0].response.body).toEqual({ token: '[redacted]' });
+  });
+
+  it('keeps secrets out of every report and notification unless --no-redact is passed', async () => {
+    const secret = 'SENTINEL/secret+1';
+    let posted = '';
+    const hook = createServer((q, s) => {
+      q.on('data', (d) => (posted += d));
+      q.on('end', () => s.end('ok'));
+    });
+    await new Promise<void>((r) => hook.listen(0, '127.0.0.1', r));
+    const args = (n: string) => [
+      'bulk', dir, 'Users/Admin/Get user', '-e', 'local', '--data', join(dir, 'secret-rows.csv'),
+      '--var', `session=${secret}`, '--junit', join(dir, `out/${n}.xml`), '--json', join(dir, `out/${n}.json`),
+    ];
+    // The id column puts the secret in the URL as well as in the Authorization header.
+    await writeFile(join(dir, 'secret-rows.csv'), `id,password\n${encodeURIComponent(secret)},hunter22\nbad,hunter33\n`);
+    await run(...args('clean'), '--notify', `http://127.0.0.1:${(hook.address() as { port: number }).port}`, '--notify-on', 'always');
+    hook.close();
+    const outputs = [await readFile(join(dir, 'out/clean.json'), 'utf8'), await readFile(join(dir, 'out/clean.xml'), 'utf8'), posted];
+    expect(posted).toContain('SmartReq bulk');
+    for (const text of outputs) for (const leak of [secret, encodeURIComponent(secret), 'hunter22', 'hunter33']) expect(text).not.toContain(leak);
+
+    // A redacted report still works as a baseline, row by row.
+    const again = await run(...args('again'), '--baseline', join(dir, 'out/clean.json'));
+    expect(again.out).toContain('2 requests matched');
+    expect(again.out).toContain('No regressions');
+
+    await run(...args('raw'), '--no-redact');
+    expect(await readFile(join(dir, 'out/raw.json'), 'utf8')).toContain(secret);
   });
 
   it('bulk runs a request once per CSV row, in parallel, and reports rows separately', async () => {

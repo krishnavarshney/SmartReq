@@ -5,6 +5,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import type { TestResult } from '../../src/types';
+import { makeRedactor } from '../../src/utils/redact';
 import { UsageError } from './errors';
 import type { CaseResult } from './run';
 
@@ -38,7 +39,22 @@ export interface BaselineReport {
 }
 
 export const caseKey = (c: { suite: string; name: string; data?: Record<string, string> }) =>
-  `${c.suite.replace(/ \[row \d+\]$/, '')}\u0000${c.name}\u0000${c.data ? JSON.stringify(c.data) : ''}`;
+  `${c.suite.replace(/ \[row \d+\]$/, '')}\u0000${c.name}\u0000${c.data ? JSON.stringify(byName(c.data)) : ''}`;
+
+/**
+ * Keys for a whole run, in order. Rows are matched by their values with secret columns blanked,
+ * since reports don't store those; rows that then look the same are matched in order.
+ */
+const byName = makeRedactor([]);
+const caseKeys = (cases: { suite: string; name: string; data?: Record<string, string> }[]) => {
+  const seen = new Map<string, number>();
+  return cases.map((c) => {
+    const key = caseKey(c);
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n > 1 ? `${key}\u0000#${n}` : key;
+  });
+};
 
 const label = (c: { suite: string; name: string }) => `${c.suite} / ${c.name}`;
 
@@ -120,15 +136,17 @@ export interface CompareOptions {
 }
 
 export const compareWithBaseline = (baseline: BaselineCase[], current: CaseResult[], opts: CompareOptions = {}): BaselineReport => {
-  const before = new Map(baseline.map((c) => [caseKey(c), c]));
+  const baselineKeys = caseKeys(baseline);
+  const before = new Map(baseline.map((c, i) => [baselineKeys[i], c]));
+  const currentKeys = caseKeys(current);
   const seen = new Set<string>();
   const cases: CaseComparison[] = [];
   const added: string[] = [];
   const minSlower = opts.minSlowerMs ?? 50;
 
-  for (const now of current) {
+  for (const [i, now] of current.entries()) {
     if (now.outcome === 'skipped') continue;
-    const key = caseKey(now);
+    const key = currentKeys[i];
     const was = before.get(key);
     if (!was) {
       added.push(label(now));
@@ -164,15 +182,16 @@ export const compareWithBaseline = (baseline: BaselineCase[], current: CaseResul
     }
     if (regressions.length || notes.length) cases.push({ key, label: label(now), regressions, notes });
   }
-  const missing = baseline.filter((c) => !seen.has(caseKey(c)) && c.outcome !== 'skipped').map(label);
+  const missing = baseline.filter((c, i) => !seen.has(baselineKeys[i]) && c.outcome !== 'skipped').map(label);
   return { compared: seen.size, added, missing, cases };
 };
 
 /** Attach the comparison to the results as a "Matches the baseline" test, so JUnit and the exit code see it. */
 export const applyBaseline = (results: CaseResult[], report: BaselineReport): CaseResult[] => {
   const byKey = new Map(report.cases.map((c) => [c.key, c]));
-  return results.map((r) => {
-    const cmp = byKey.get(caseKey(r));
+  const keys = caseKeys(results);
+  return results.map((r, i) => {
+    const cmp = byKey.get(keys[i]);
     if (!cmp?.regressions.length) return r;
     const test: TestResult = { name: 'Matches the baseline', passed: false, error: cmp.regressions.join('; ') };
     return {

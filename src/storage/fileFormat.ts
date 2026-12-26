@@ -18,12 +18,13 @@
  * Response history is never written: it stays in the browser.
  */
 import type { ApiRequest, AuthDetails, Collection, Environment, Flow, Folder, KeyValueItem, RequestItem, RequestNode, Workspace } from '../types';
+import { isSecretName } from '../utils/secrets';
 
 export const FORMAT = 'smartreq/1';
 export type FileMap = Record<string, string>;
 
-/** Variable names treated as secrets: their values go to *.secret.json, not Git. */
-export const isSecretName = (key: string) => /token|secret|password|passwd|api[-_]?key|auth|credential|private/i.test(key);
+/** Values of variables with these names go to *.secret.json, not Git. */
+export { isSecretName };
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -212,14 +213,45 @@ const requestIn = (raw: Record<string, unknown>): RequestItem => {
 
 const cryptoId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
+const GITIGNORE = '# Secret variable values stay on this machine.\n*.secret.json\n';
+
+/** Keep the rules someone already has in .gitignore; add ours only when it's missing. */
+const mergeGitignore = (existing: string | undefined): string => {
+  if (!existing?.trim()) return GITIGNORE;
+  if (existing.split(/\r?\n/).some((l) => l.trim() === '*.secret.json')) return existing;
+  return `${existing.replace(/\n*$/, '\n')}\n${GITIGNORE}`;
+};
+
+export interface SerializeOptions {
+  /**
+   * Files in the folder that SmartReq couldn't read or doesn't know (see ParseResult.kept).
+   * They're never part of the output, and no new file takes one of their names.
+   */
+  kept?: string[];
+  /** The folder's current .gitignore. */
+  gitignore?: string;
+}
+
 /** Serialize a workspace into files. Paths use forward slashes, relative to the workspace root. */
-export const workspaceToFiles = (ws: Workspace): FileMap => {
+export const workspaceToFiles = (ws: Workspace, { kept = [], gitignore }: SerializeOptions = {}): FileMap => {
   const files: FileMap = {};
-  const collectionDirs = new Set<string>();
+  /** Entry names in `dir` that belong to kept files. A folder SmartReq did load isn't reserved: its files are. */
+  const reserved = (dir: string) => {
+    const names = new Set<string>();
+    for (const path of kept) {
+      if (!path.startsWith(`${dir}/`)) continue;
+      const rest = path.slice(dir.length + 1).split('/');
+      const nested = rest.length > 1;
+      const metaKept = kept.includes(`${dir}/${rest[0]}/folder.json`) || kept.includes(`${dir}/${rest[0]}/collection.json`);
+      if (!nested || metaKept) names.add(rest[0].toLowerCase());
+    }
+    return names;
+  };
+  const collectionDirs = reserved('collections');
   const collectionOrder: string[] = [];
 
   const writeChildren = (dir: string, children: RequestNode[]): string[] => {
-    const taken = new Set<string>(['collection.json', 'folder.json']);
+    const taken = new Set<string>(['collection.json', 'folder.json', ...reserved(dir)]);
     return children.map((node) => {
       if (node.type === 'folder') {
         const slug = uniqueSlug(node.name, taken);
@@ -245,7 +277,8 @@ export const workspaceToFiles = (ws: Workspace): FileMap => {
     if (c.openapi?.spec) files[`collections/${slug}/openapi.json`] = json({ source: c.openapi.source ?? null, spec: c.openapi.spec });
   }
 
-  const envSlugs = new Set<string>();
+  // An environment is `<slug>.json` plus `<slug>.secret.json`: a kept file reserves the slug.
+  const envSlugs = new Set([...reserved('environments')].filter((n) => !n.endsWith('.secret.json')).map((n) => n.replace(/\.json$/, '')));
   const envOrder: string[] = [];
   for (const env of ws.environments) {
     const slug = uniqueSlug(env.name, envSlugs);
@@ -259,7 +292,7 @@ export const workspaceToFiles = (ws: Workspace): FileMap => {
   files['globals.json'] = json({ variables: globals.pub });
   if (globals.secret.length) files['globals.secret.json'] = json({ variables: globals.secret });
 
-  const flowSlugs = new Set<string>();
+  const flowSlugs = reserved('flows');
   const flowOrder: string[] = [];
   for (const flow of ws.flows ?? []) {
     const file = uniqueSlug(flow.name, flowSlugs, '.flow.json');
@@ -268,7 +301,8 @@ export const workspaceToFiles = (ws: Workspace): FileMap => {
   }
 
   files['smartreq.json'] = json({ format: FORMAT, id: ws.id, name: ws.name, collections: collectionOrder, environments: envOrder, flows: flowOrder });
-  files['.gitignore'] = '# Secret variable values stay on this machine.\n*.secret.json\n';
+  files['.gitignore'] = mergeGitignore(gitignore);
+  for (const path of kept) delete files[path];
   return files;
 };
 
@@ -276,17 +310,27 @@ export interface ParseResult {
   workspace: Workspace;
   /** Problems that didn't stop loading (unreadable file, unknown entry). */
   warnings: string[];
+  /**
+   * Files that aren't in `workspace`: they couldn't be parsed (a merge conflict, say), sit inside
+   * a folder that couldn't be, or aren't ours. Whoever writes the folder must leave them alone.
+   */
+  kept: string[];
 }
 
 /** Load a workspace from files. Ordered entries first, then any unlisted files (e.g. added by a merge) alphabetically. */
 export const filesToWorkspace = (files: FileMap): ParseResult => {
   const warnings: string[] = [];
+  /** Files whose content made it into the workspace. */
+  const used = new Set<string>();
   const parse = (path: string): Record<string, unknown> | null => {
     const text = files[path];
     if (text === undefined) return null;
     try {
       const value = JSON.parse(text);
-      if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        used.add(path);
+        return value as Record<string, unknown>;
+      }
       warnings.push(`${path}: expected a JSON object`);
     } catch (e) {
       warnings.push(`${path}: ${e instanceof Error ? e.message : 'invalid JSON'}`);
@@ -294,8 +338,12 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
     return null;
   };
 
+  /** A secret file's text, or undefined (with a warning) when it can't be parsed, so it's kept. */
+  const secretText = (path: string) => (files[path] === undefined || !parse(path) ? undefined : files[path]);
+
+  if (files['smartreq.json'] === undefined) throw new Error('This folder has no smartreq.json, so it is not a SmartReq workspace.');
   const manifest = parse('smartreq.json');
-  if (!manifest) throw new Error('This folder has no smartreq.json, so it is not a SmartReq workspace.');
+  if (!manifest) throw new Error(`Can't read ${warnings[0]}. Fix the file, then sync again.`);
   if (manifest.format !== FORMAT) warnings.push(`smartreq.json: unknown format "${String(manifest.format)}", reading as ${FORMAT}`);
 
   const paths = Object.keys(files);
@@ -332,7 +380,7 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
         type: 'folder',
         name: String(meta.name ?? entry),
         children: readChildren(`${dir}/${entry}`, meta.order),
-        ...nodeMetaIn(meta, files[`${dir}/${entry}/folder.secret.json`]),
+        ...nodeMetaIn(meta, secretText(`${dir}/${entry}/folder.secret.json`)),
       };
       return [folder];
     });
@@ -343,13 +391,14 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
     if (!meta) return [];
     const contract = parse(`collections/${slug}/openapi.json`);
     const spec = contract?.spec;
+    if (contract && (!spec || typeof spec !== 'object' || Array.isArray(spec))) used.delete(`collections/${slug}/openapi.json`);
     return [
       {
         id: String(meta.id ?? cryptoId()),
         type: 'collection' as const,
         name: String(meta.name ?? slug),
         children: readChildren(`collections/${slug}`, meta.order),
-        ...nodeMetaIn(meta, files[`collections/${slug}/collection.secret.json`]),
+        ...nodeMetaIn(meta, secretText(`collections/${slug}/collection.secret.json`)),
         ...(spec && typeof spec === 'object' && !Array.isArray(spec)
           ? { openapi: { spec: spec as Record<string, unknown>, ...(typeof contract.source === 'string' ? { source: contract.source } : {}) } }
           : {}),
@@ -366,18 +415,23 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
         id: String(raw.id ?? cryptoId()),
         name: String(raw.name ?? slug),
         ...(raw.protected === true ? { protected: true } : {}),
-        variables: mergeSecrets(kvIn(raw.variables), files[`environments/${slug}.secret.json`]),
+        variables: mergeSecrets(kvIn(raw.variables), secretText(`environments/${slug}.secret.json`)),
       },
     ];
   });
 
   const globalsRaw = parse('globals.json');
-  const globals = mergeSecrets(kvIn(globalsRaw?.variables), files['globals.secret.json']);
+  const globals = mergeSecrets(kvIn(globalsRaw?.variables), secretText('globals.secret.json'));
 
   const flowFiles = new Set(paths.filter((p) => /^flows\/[^/]+\.flow\.json$/.test(p)).map((p) => p.slice('flows/'.length)));
   const flows: Flow[] = ordered(manifest.flows, flowFiles).flatMap((file) => {
     const raw = parse(`flows/${file}`);
-    return raw && Array.isArray(raw.nodes) ? [raw as unknown as Flow] : [];
+    if (raw && Array.isArray(raw.nodes)) return [raw as unknown as Flow];
+    if (raw) {
+      used.delete(`flows/${file}`);
+      warnings.push(`flows/${file}: has no steps list`);
+    }
+    return [];
   });
 
   return {
@@ -391,6 +445,7 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
       flows,
     },
     warnings,
+    kept: paths.filter((p) => !used.has(p) && p !== '.gitignore').sort(),
   };
 };
 
@@ -399,3 +454,35 @@ export const diffFiles = (previous: FileMap, next: FileMap) => ({
   write: Object.keys(next).filter((p) => previous[p] !== next[p]),
   remove: Object.keys(previous).filter((p) => !(p in next)),
 });
+
+const without = (files: FileMap, paths: string[]): FileMap => {
+  const skip = new Set(paths);
+  return Object.fromEntries(Object.entries(files).filter(([p]) => !skip.has(p)));
+};
+
+/** The folder's files minus the kept ones: what a serialized workspace can be compared with. */
+export const ownFiles = without;
+
+/**
+ * Load a folder and work out how to bring its files to canonical form.
+ * Only files that made it into the workspace are ever rewritten or removed.
+ */
+export const planLoad = (files: FileMap) => {
+  const { workspace, warnings, kept } = filesToWorkspace(files);
+  const normalized = workspaceToFiles(workspace, { kept, gitignore: files['.gitignore'] });
+  return { workspace, warnings, kept, files: normalized, ...diffFiles(without(files, kept), normalized) };
+};
+
+/** Files in a folder that must survive a save, even when its manifest can't be read. */
+export const keptFiles = (files: FileMap): string[] => {
+  try {
+    return filesToWorkspace(files).kept;
+  } catch {
+    try {
+      // Read the rest without the manifest's ordering. The manifest itself is ours to rewrite.
+      return filesToWorkspace({ ...files, 'smartreq.json': `{"format":"${FORMAT}"}` }).kept;
+    } catch {
+      return [];
+    }
+  }
+};
