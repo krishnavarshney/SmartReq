@@ -1,9 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { Collection, RequestNode, Workspace } from '../types';
+import type { Collection, RequestNode, Snapshot, Workspace } from '../types';
 import { useWorkspace } from './WorkspaceContext';
 import { useToast } from './ToastContext';
 import { readMeta, writeMeta } from '../storage/db';
-import { diffFiles, keptFiles, ownFiles, planLoad, workspaceToFiles, type FileMap } from '../storage/fileFormat';
+import { canWriteSnapshot as canWrite, diffFiles, keptFiles, ownFiles, planLoad, workspaceToFiles, type FileMap } from '../storage/fileFormat';
 import { applyToFolder, fingerprint, hasPermission, isFolderSyncSupported, pickFolder, readFolder, type DirHandle } from '../storage/folderSync';
 
 export type FolderSyncStatus = 'unsupported' | 'disconnected' | 'needs-permission' | 'syncing' | 'synced' | 'conflict' | 'error';
@@ -21,6 +21,8 @@ interface FolderSyncContextType {
   disconnect: () => Promise<void>;
   /** Re-read the folder now (e.g. after `git pull`). */
   refresh: () => Promise<void>;
+  /** False when the folder's file for this snapshot can't be read: it's left alone, so saving stays in the browser. */
+  canWriteSnapshot: (snapshot: Snapshot) => boolean;
   /** Both sides changed: keep one. */
   resolveConflict: (keep: 'folder' | 'browser') => Promise<void>;
 }
@@ -107,6 +109,9 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       keptRef.current = kept;
       setWarnings(w);
       const merged = carryHistory(parsed, workspaceRef.current);
+      // Saved here while the folder's own file couldn't be read: the browser has the only copy.
+      const browserOnly = (workspaceRef.current.snapshots ?? []).filter((s) => !canWrite(merged, s, kept) && (s.environmentId === null || merged.environments.some((e) => e.id === s.environmentId)));
+      if (browserOnly.length) merged.snapshots = [...(merged.snapshots ?? []), ...browserOnly];
       loadingRef.current = true;
       workspaceRef.current = merged;
       setWorkspace(merged);
@@ -289,9 +294,11 @@ export const FolderSyncProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [loadFolder, writeLocal, fail]
   );
 
+  const canWriteSnapshot = useCallback((snapshot: Snapshot) => !handleRef.current || canWrite(workspaceRef.current, snapshot, keptRef.current ?? []), []);
+
   const value = useMemo(
-    () => ({ status, folderName, lastSyncedAt, error, warnings, connect, reconnect, disconnect, refresh, resolveConflict }),
-    [status, folderName, lastSyncedAt, error, warnings, connect, reconnect, disconnect, refresh, resolveConflict]
+    () => ({ canWriteSnapshot, status, folderName, lastSyncedAt, error, warnings, connect, reconnect, disconnect, refresh, resolveConflict }),
+    [canWriteSnapshot, status, folderName, lastSyncedAt, error, warnings, connect, reconnect, disconnect, refresh, resolveConflict]
   );
   return <FolderSyncContext.Provider value={value}>{children}</FolderSyncContext.Provider>;
 };

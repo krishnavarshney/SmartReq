@@ -26,7 +26,7 @@ export const hostOf = (url: string) => {
 
 export type ProtectedPrompt =
   | { kind: 'send'; envName: string; method: string; host: string; /** Lets the dialog offer "don't ask again" for this tab. */ skipKey?: string }
-  | { kind: 'run'; envName: string; what: 'bulk' | 'flow' };
+  | { kind: 'run'; envName: string; what: 'bulk' | 'flow' | 'compare' };
 
 interface Pending {
   prompt: ProtectedPrompt;

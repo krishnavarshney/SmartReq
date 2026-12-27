@@ -129,10 +129,16 @@ const removeFromTree = (nodes: AnyNode[], nodeId: string): AnyNode[] =>
     .filter((node) => node.id !== nodeId)
     .map((node) => (node.type !== 'request' ? { ...node, children: removeFromTree(node.children, nodeId) as RequestNode[] } : node));
 
-export const deleteNode = (workspace: Workspace, nodeId: string): Workspace => ({
-  ...workspace,
-  collections: removeFromTree(workspace.collections, nodeId) as Collection[],
-});
+const requestIdsIn = (node: AnyNode): string[] => (node.type === 'request' ? [node.id] : node.children.flatMap(requestIdsIn));
+
+export const deleteNode = (workspace: Workspace, nodeId: string): Workspace => {
+  const next = { ...workspace, collections: removeFromTree(workspace.collections, nodeId) as Collection[] };
+  if (!workspace.snapshots) return next;
+  // Snapshots go with their request.
+  const node = findNode(workspace, nodeId);
+  const gone = new Set(node ? requestIdsIn(node) : []);
+  return { ...next, snapshots: workspace.snapshots.filter((s) => !gone.has(s.request)) };
+};
 
 export const addNode = (workspace: Workspace, newNode: RequestNode | Collection, parentId?: string): Workspace => {
   if (!parentId) {
