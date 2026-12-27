@@ -42,11 +42,6 @@ type Reply = string | { status: number; error: string } | 'hang';
 /** Answers for the model, in order. The prompts it was sent are kept. */
 const mockAi = async (page: Page, replies: Reply[]) => {
   const prompts: string[] = [];
-  await page.addInitScript(() => {
-    localStorage.setItem('smartreq_ai_provider', 'openrouter');
-    localStorage.setItem('smartreq_openrouter_api_key', 'test-key');
-    localStorage.setItem('smartreq_ai_model_openrouter', 'test/model');
-  });
   await page.route('https://openrouter.ai/**', async (route) => {
     if (!route.request().url().endsWith('/chat/completions')) return route.fulfill({ json: { data: [] } });
     const reply = replies[Math.min(prompts.length, replies.length - 1)];
@@ -57,6 +52,14 @@ const mockAi = async (page: Page, replies: Reply[]) => {
   });
   return prompts;
 };
+
+/** Call after seed, which clears storage. */
+const setKey = (page: Page) =>
+  page.addInitScript(() => {
+    localStorage.setItem('smartreq_ai_provider', 'openrouter');
+    localStorage.setItem('smartreq_openrouter_api_key', 'test-key');
+    localStorage.setItem('smartreq_ai_model_openrouter', 'test/model');
+  });
 
 const plan = (steps: unknown[], extra = {}) => JSON.stringify({ name: 'Order a product', steps, missing: [], ...extra });
 const status = (equals: number) => [{ type: 'status', equals }];
@@ -71,11 +74,13 @@ const WRONG_CHECK = plan([USER, LOGIN, PRODUCTS, { ...ORDER, checks: [...status(
 interface Options {
   theme?: 'light' | 'dark';
   isProtected?: boolean;
+  key?: boolean;
 }
-const open = async (page: Page, { theme, isProtected }: Options = {}) => {
+const open = async (page: Page, { theme, isProtected, key = true }: Options = {}) => {
   const workspace = fixtureWorkspace([shopCollection()], base);
   if (isProtected) workspace.environments[0].protected = true;
-  await seed(page, { theme, storage: { apiWorkspace_v2: { workspaces: [workspace], activeWorkspaceId: workspace.id }, appMode_v1: 'flow' } });
+  await seed(page, { theme, storage: { apiWorkspace_v2: workspace, appMode_v1: 'flow' } });
+  if (key) await setKey(page);
   await openApp(page);
 };
 const flowArea = (page: Page) => page.getByRole('region', { name: 'Flow', exact: true });
@@ -242,7 +247,7 @@ test('a protected environment still asks before a draft runs', async ({ page, er
 });
 
 test('without a key or requests it says what to do', async ({ page, errors }) => {
-  await open(page);
+  await open(page, { key: false });
   await flowArea(page).getByRole('button', { name: 'Describe a flow' }).first().click();
   await page.getByRole('button', { name: 'Open AI settings' }).click();
   await expect(page.getByRole('dialog').getByText('Provider', { exact: false }).first()).toBeVisible();
@@ -251,6 +256,7 @@ test('without a key or requests it says what to do', async ({ page, errors }) =>
 test('with too few requests it offers to import, from the command palette', async ({ page, errors }) => {
   await mockAi(page, [GOOD]);
   await seed(page);
+  await setKey(page);
   await openApp(page);
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('describe a flow');
