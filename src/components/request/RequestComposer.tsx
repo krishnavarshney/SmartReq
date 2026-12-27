@@ -7,7 +7,7 @@ import { AuthorizationPanel } from './tabs/AuthorizationPanel';
 import { BodyBuilder } from './BodyBuilder';
 import { RequestSettingsPanel } from './tabs/RequestSettingsPanel';
 import { DescriptionPanel } from './tabs/DescriptionPanel';
-import { ScriptEditorPanel } from './tabs/ScriptEditorPanel';
+import { ScriptEditorPanel, type ScriptDraft } from './tabs/ScriptEditorPanel';
 import { BodyBuilderPanel } from './tabs/BodyBuilderPanel';
 import { IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
@@ -43,6 +43,8 @@ interface RequestComposerProps {
   scope?: RequestScope;
   /** The saved request's description. Omit for a request that isn't in a collection. */
   docs?: { itemId: string; value: string; onChange: (value: string) => void; actions?: React.ReactNode };
+  /** Tests the AI model is writing for this request. */
+  testsDraft?: ScriptDraft;
 }
 
 /** Tab values are stable identifiers (other code selects them by name); labels are what's shown. */
@@ -77,6 +79,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   onShare,
   scope,
   docs,
+  testsDraft,
 }) => {
   const [activeTab, setActiveTab] = useState('Params');
   const [isCodeModalOpen, setIsCodeModalOpen] = useState(false);
@@ -263,7 +266,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
             <ScriptEditorPanel script={request.preRequestScript || ''} onScriptChange={(preRequestScript) => update({ preRequestScript })} type="pre-request" />
           </TabsContent>
           <TabsContent value="Tests">
-            <ScriptEditorPanel script={request.testScript || ''} onScriptChange={(testScript) => update({ testScript })} type="test" testResults={testResults} />
+            <ScriptEditorPanel script={request.testScript || ''} onScriptChange={(testScript) => update({ testScript })} type="test" testResults={testResults} draft={testsDraft} />
           </TabsContent>
           <TabsContent value="Settings">
             <RequestSettingsPanel settings={request.settings} onSettingsChange={(settings) => update({ settings })} />

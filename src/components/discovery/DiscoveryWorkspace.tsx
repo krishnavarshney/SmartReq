@@ -7,6 +7,7 @@ import { Input } from '../ui/Input';
 import { Badge } from '../ui/Badge';
 import { Tooltip } from '../ui/Tooltip';
 import { Spinner } from '../ui/Spinner';
+import { StreamingCode } from '../ui/StreamingCode';
 import { EmptyState } from '../ui/EmptyState';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { useDiscovery, DiscoveryRun } from '../../context/DiscoveryContext';
@@ -251,6 +252,16 @@ const LogView: React.FC<{ log: DiscoveryLogEntry[] }> = ({ log }) => {
 const SpecView: React.FC<{ session: DiscoveryRun; onGenerate: () => void }> = ({ session, onGenerate }) => {
   const { addToast } = useToast();
   const [copied, setCopied] = useState(false);
+  if (session.specStatus === 'generating' && session.specDraft) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <p role="status" className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
+          <Spinner className="h-3 w-3" /> Writing the spec…
+        </p>
+        <StreamingCode code={session.specDraft} writing aria-label="Spec being written" className="min-h-0 flex-1" />
+      </div>
+    );
+  }
   if (session.specStatus === 'generating') {
     return <EmptyState compact icon={<Spinner className="h-4 w-4" />} title="Drafting the spec…" message="The AI model is describing the endpoints it saw." />;
   }

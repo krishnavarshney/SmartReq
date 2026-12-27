@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { ApiResponse, DiscoveredEndpoint } from '../types';
 import { realApiCall } from '../api';
 import { aiSetupIssue, getAiConfig, type AiConfig } from '../ai/config';
-import { generate, parseJsonLoose, stripFences } from '../ai/client';
+import { generate, parseJsonLoose, partialCode, stripFences } from '../ai/client';
 import { aiErrorMessage, isFatal } from '../ai/errors';
 
 /** Hard cap on requests per crawl, so a link-rich API can't make discovery run forever. */
@@ -181,7 +181,7 @@ const snippet = (r?: ApiResponse): string => {
 };
 
 /** Draft an OpenAPI 3 document (YAML) from what the crawl found. */
-export async function generateOpenApiSpec(endpoints: DiscoveredEndpoint[], baseUrl: string, signal: AbortSignal): Promise<string> {
+export async function generateOpenApiSpec(endpoints: DiscoveredEndpoint[], baseUrl: string, signal: AbortSignal, onText?: (yaml: string) => void): Promise<string> {
   const ai = requireAi();
   const simplified = endpoints.map((ep) => {
     const u = new URL(ep.url);
@@ -199,6 +199,7 @@ export async function generateOpenApiSpec(endpoints: DiscoveredEndpoint[], baseU
       generate({
         config: ai,
         signal,
+        onText: onText && ((text) => onText(partialCode(text))),
         prompt:
           `Write a concise OpenAPI 3.0 specification in YAML for the API at ${new URL(baseUrl).origin}, based only on these observed GET requests ` +
           `and example responses. Turn concrete ids into path parameters (/users/123 -> /users/{id}), infer response schemas from the bodies, ` +
@@ -208,6 +209,7 @@ export async function generateOpenApiSpec(endpoints: DiscoveredEndpoint[], baseU
     );
     const yaml = stripFences(response.text);
     if (!yaml) throw new Error('The model returned an empty specification.');
+    if (response.truncated) throw new Error('The model stopped before the specification was complete. Try again, or pick a model with a larger output limit in Settings › AI.');
     return yaml;
   } catch (e) {
     if (isAbortError(e) || signal.aborted) throw abortError();

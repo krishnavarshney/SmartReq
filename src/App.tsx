@@ -46,7 +46,7 @@ import { OnboardingModal } from './components/modals/OnboardingModal';
 import { FlowWorkspace } from './components/flow/FlowWorkspace';
 import { DiscoveryWorkspace } from './components/discovery/DiscoveryWorkspace';
 import { aiSetupIssue } from './ai/config';
-import { generate, stripFences } from './ai/client';
+import { useAiDraft } from './ai/useAiDraft';
 import { aiErrorMessage } from './ai/errors';
 import { DiscoveryProvider } from './context/DiscoveryContext';
 import type { CommandItem } from './components/ui/CommandPalette';
@@ -107,7 +107,15 @@ const AppContent: React.FC = () => {
   }, [mode, ensureBulkLoaded]);
   const [isTestSending, setIsTestSending] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [isGeneratingTests, setIsGeneratingTests] = useState(false);
+  const { draft: aiTests, run: runAiTests, stop: stopAiTests, discard: discardAiTests } = useAiDraft();
+  const [aiTestsTabId, setAiTestsTabId] = useState<string | null>(null);
+  // Closing the tab the tests are for stops the model.
+  useEffect(() => {
+    if (aiTestsTabId && !tabs.some((t) => t.id === aiTestsTabId)) {
+      discardAiTests();
+      setAiTestsTabId(null);
+    }
+  }, [tabs, aiTestsTabId, discardAiTests]);
   const [composerActiveTab, setComposerActiveTab] = useState<string | null>(null);
 
   const handleRequestUpdate = useCallback(
@@ -437,6 +445,22 @@ const AppContent: React.FC = () => {
     }
   }, [addToast]);
 
+  // Merge into the tab's latest state: the user may have edited the request while the model was answering.
+  const addAiTests = useCallback(
+    (tabId: string, code: string) => {
+      setTabs((prev) =>
+        prev.map((t) => {
+          if (t.id !== tabId) return t;
+          const current = t.request.testScript || '';
+          const testScript = current ? `${current}\n\n// AI generated tests\n${code}` : code;
+          return { ...t, request: { ...t.request, testScript }, isDirty: true };
+        })
+      );
+      addToast('Tests generated', 'success');
+    },
+    [setTabs, addToast]
+  );
+
   const handleGenerateTests = useCallback(async () => {
     if (!activeTab?.latestResponse) return;
     const issue = aiSetupIssue();
@@ -446,8 +470,9 @@ const AppContent: React.FC = () => {
       setIsSettingsOpen(true);
       return;
     }
-    setIsGeneratingTests(true);
     const tabId = activeTab.id;
+    setAiTestsTabId(tabId);
+    setComposerActiveTab('Tests');
     const response = await hydrateResponse(activeTab.latestResponse);
     const bodyString = typeof response.body === 'string' ? response.body : JSON.stringify(response.body, null, 2);
     const prompt = `You are an expert JavaScript developer writing test scripts for an API client. The test environment provides a 'pm' object.
@@ -464,28 +489,8 @@ Based on this API response:
 
 Write a comprehensive test suite. Include tests for status code, important headers like Content-Type, and key properties in the body. Check for data types and non-null values where appropriate.
 Respond ONLY with the raw JavaScript code. Do not include markdown fences or any explanatory text.`;
-    try {
-      const result = await generate({ prompt });
-      const generated = stripFences(result.text);
-      if (!generated) throw new Error('The model returned no code.');
-      // Merge into the tab's latest state: the user may have edited the request
-      // while the model was answering, and the closure's activeRequest is stale.
-      setTabs((prev) =>
-        prev.map((t) => {
-          if (t.id !== tabId) return t;
-          const current = t.request.testScript || '';
-          const testScript = current ? `${current}\n\n// AI generated tests\n${generated}` : generated;
-          return { ...t, request: { ...t.request, testScript }, isDirty: true };
-        })
-      );
-      setComposerActiveTab('Tests');
-      addToast('Tests generated', 'success');
-    } catch (e) {
-      addToast(`Test generation failed: ${aiErrorMessage(e)}`, 'error');
-    } finally {
-      setIsGeneratingTests(false);
-    }
-  }, [activeTab?.latestResponse, activeTab?.id, setTabs, addToast, setIsSettingsOpen, setSettingsSection]);
+    await runAiTests({ prompt }, (code) => addAiTests(tabId, code), (message) => addToast(`Test generation failed: ${message}`, 'error'));
+  }, [activeTab?.latestResponse, activeTab?.id, addAiTests, runAiTests, addToast, setIsSettingsOpen, setSettingsSection]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -614,7 +619,20 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
                   handleGenerateBulkData={handleGenerateBulkData}
                   handleSaveRequest={handleSaveRequest}
                   onGenerateTests={handleGenerateTests}
-                  isGeneratingTests={isGeneratingTests}
+                  isGeneratingTests={aiTests?.status === 'writing'}
+                  testsDraft={
+                    aiTests && aiTestsTabId === activeTab?.id
+                      ? {
+                          ...aiTests,
+                          onStop: stopAiTests,
+                          onDiscard: discardAiTests,
+                          onAdd: () => {
+                            addAiTests(aiTestsTabId, aiTests.code);
+                            discardAiTests();
+                          },
+                        }
+                      : undefined
+                  }
                   composerActiveTab={composerActiveTab}
                   setComposerActiveTab={setComposerActiveTab}
                 />

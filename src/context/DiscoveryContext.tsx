@@ -27,6 +27,8 @@ export interface DiscoveryRun {
   startedAt: number;
   finishedAt?: number;
   spec?: string;
+  /** The spec while the model is still writing it. */
+  specDraft?: string;
   specStatus: SpecStatus;
   specError?: string;
 }
@@ -69,17 +71,19 @@ export const DiscoveryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       specController.current?.abort();
       const controller = new AbortController();
       specController.current = controller;
-      patch(id, (s) => ({ ...s, specStatus: 'generating', specError: undefined, log: [...s.log, logEntry('ai', 'Drafting an OpenAPI spec from the discovered endpoints…')] }));
+      patch(id, (s) => ({ ...s, specStatus: 'generating', specDraft: undefined, specError: undefined, log: [...s.log, logEntry('ai', 'Drafting an OpenAPI spec from the discovered endpoints…')] }));
       try {
-        const spec = await generateOpenApiSpec(endpoints, baseUrl, controller.signal);
-        patch(id, (s) => ({ ...s, spec, specStatus: 'done', log: [...s.log, logEntry('ok', 'OpenAPI spec drafted.')] }));
+        const spec = await generateOpenApiSpec(endpoints, baseUrl, controller.signal, (specDraft) => {
+          if (!controller.signal.aborted) patch(id, (s) => ({ ...s, specDraft }));
+        });
+        patch(id, (s) => ({ ...s, spec, specDraft: undefined, specStatus: 'done', log: [...s.log, logEntry('ok', 'OpenAPI spec drafted.')] }));
       } catch (e) {
         if (isAbortError(e)) {
-          patch(id, (s) => ({ ...s, specStatus: s.spec ? 'done' : 'idle' }));
+          patch(id, (s) => ({ ...s, specDraft: undefined, specStatus: s.spec ? 'done' : 'idle' }));
           return;
         }
         const message = e instanceof Error ? e.message : 'Spec generation failed.';
-        patch(id, (s) => ({ ...s, specStatus: 'error', specError: message, log: [...s.log, logEntry('error', `Spec generation failed: ${message}`)] }));
+        patch(id, (s) => ({ ...s, specDraft: undefined, specStatus: 'error', specError: message, log: [...s.log, logEntry('error', `Spec generation failed: ${message}`)] }));
       } finally {
         if (specController.current === controller) specController.current = null;
       }
