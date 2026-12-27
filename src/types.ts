@@ -206,6 +206,19 @@ export interface VariableExtraction {
   path: string; // JSONPath-like string (e.g., 'data.token') or header name
 }
 
+/** JSON types a flow check can ask for. `integer` is a whole `number`. */
+export type CheckType = 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array' | 'null';
+
+/**
+ * What a flow step expects of its response. Checks are data and are evaluated by the engine, never
+ * turned into script, so one written by a model can't do more than pass or fail.
+ */
+export type Check =
+  | { type: 'status'; equals: number }
+  | { type: 'exists'; path: string }
+  | { type: 'type'; path: string; is: CheckType }
+  | { type: 'equals'; path: string; value: string | number | boolean | null };
+
 export interface FlowNode {
   id: string;
   requestId: string; // ID of the request in a collection ('' for a step with its own inline request)
@@ -213,6 +226,15 @@ export interface FlowNode {
   extractions: VariableExtraction[];
   /** Inline request owned by this step. Used when the step is not linked to a saved request. */
   request?: ApiRequest;
+  /**
+   * Values for the request's variables in this step only, e.g. `{ "id": "{{userId}}" }`. Two saved
+   * requests that both use `{{id}}` can then get different ids. Also fills `:id` in the path.
+   */
+  inputs?: Record<string, string>;
+  /** Run after the request's own tests. They belong to the step: one flow may expect 200, another 404. */
+  checks?: Check[];
+  /** Runs even after an earlier step failed, to remove what the flow created. */
+  cleanup?: boolean;
 }
 
 export interface Flow {

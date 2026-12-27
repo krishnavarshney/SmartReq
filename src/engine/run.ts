@@ -4,7 +4,8 @@
  */
 import { buildFinalRequest, normalizeUrl, realApiCall, type BuildOptions } from '../api';
 import { runTestScript } from '../utils/scripting';
-import { buildStepData, extractVariables, findUnresolved } from '../components/flow/flowRunner';
+import { findUnresolved, type StepRun } from '../components/flow/flowRunner';
+import { checkCleanup, checksStatus, cleanupBlocked, CleanupSkipped, newFlowValues, notRun, prepareStep, runChecks, saveValues } from './flowStep';
 import type { ApiRequest, ApiResponse, FinalApiRequest, Flow, KeyValueItem, RequestItem, TestResult } from '../types';
 
 export interface SelectedRequest {
@@ -62,16 +63,17 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Network failures always fail. A 4xx/5xx fails only when the request has no tests:
- * with tests, the tests decide, so negative cases ("returns 404") can pass.
+ * with tests, the tests decide, so negative cases ("returns 404") can pass. The same goes for
+ * a flow step with its own status check (`statusChecked`).
  */
-export const judge = (request: ApiRequest, response: ApiResponse, tests: TestResult[]): Pick<CaseResult, 'outcome' | 'message'> => {
+export const judge = (request: ApiRequest, response: ApiResponse, tests: TestResult[], statusChecked = false): Pick<CaseResult, 'outcome' | 'message'> => {
   if (!response.status) {
     const detail = typeof response.body === 'object' && response.body && 'message' in response.body ? String((response.body as { message: unknown }).message) : '';
     return { outcome: 'error', message: `${response.statusText || 'Network error'}${detail ? `: ${detail}` : ''}` };
   }
   const failed = tests.filter((t) => !t.passed);
   if (failed.length) return { outcome: 'failed', message: `${failed.length} of ${tests.length} tests failed: ${failed.map((t) => `${t.name}${t.error ? ` (${t.error})` : ''}`).join('; ')}` };
-  if (!request.testScript?.trim() && response.status >= 400) return { outcome: 'failed', message: `Responded ${response.status} ${response.statusText}`.trim() };
+  if (!request.testScript?.trim() && !statusChecked && response.status >= 400) return { outcome: 'failed', message: `Responded ${response.status} ${response.statusText}`.trim() };
   return { outcome: 'passed' };
 };
 
@@ -259,7 +261,10 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
   return results.flat();
 };
 
-/** Run a flow: steps in order, with variable extraction and {{steps.N...}} references. */
+/**
+ * Run a flow: steps in order, with variable extraction and {{steps.N...}} references. Cleanup
+ * steps run even after a failure, including with --bail.
+ */
 export const runFlow = async (
   flow: Flow,
   resolve: (requestId: string) => RequestItem | undefined,
@@ -269,8 +274,9 @@ export const runFlow = async (
   }
 ): Promise<CaseResult[]> => {
   const results: CaseResult[] = [];
-  const done: Parameters<typeof buildStepData>[1] = [];
-  let variables: Record<string, string> = {};
+  /** One entry per step so far, sent or not, so `{{steps.2}}` is always the second step. */
+  const done: StepRun[] = [];
+  const values = newFlowValues();
   let halted = false;
   const stopOnFailure = flow.stopOnFailure !== false || !!opts.bail;
 
@@ -281,47 +287,62 @@ export const runFlow = async (
     const request = node.request ?? (node.requestId ? resolve(node.requestId)?.request : undefined);
     const fail = (message: string): CaseResult => ({ ...base, method: request?.method ?? 'GET', url: request?.url ?? '', outcome: 'error', message });
 
-    if (halted) {
-      const r: CaseResult = { ...base, method: request?.method ?? 'GET', url: request?.url ?? '', outcome: 'skipped', message: 'Skipped after an earlier step failed' };
+    const skip = (message: string): CaseResult => ({ ...base, method: request?.method ?? 'GET', url: request?.url ?? '', outcome: 'skipped', message });
+    const cleanup = node.cleanup === true;
+    const stepVariables = (!node.request && node.requestId && opts.variablesFor?.(node.requestId)) || opts.variables;
+
+    if (halted && !cleanup) {
+      const r = skip('Skipped after an earlier step failed');
+      done.push(notRun(node.id));
       results.push(r);
       opts.onResult?.(r);
       continue;
     }
     let result: CaseResult;
+    let step = notRun(node.id);
+    const blocked = cleanup && request ? cleanupBlocked(flow, i, request, values, done, stepVariables) : null;
     if (!request) result = fail('The saved request this step points to no longer exists.');
     else if (!request.url.trim()) result = fail('This step has no URL.');
+    else if (blocked) result = skip(`Cleanup skipped: ${blocked}`);
     else {
-      const { data, warnings } = buildStepData(request, done, variables);
-      const stepVariables = (!node.request && node.requestId && opts.variablesFor?.(node.requestId)) || opts.variables;
-      const { final, response, tests } = await sendOne(request, data, stepVariables, opts.timeoutMs, opts.contract);
-      const extraction = extractVariables(node.extractions, response);
-      variables = { ...variables, ...extraction.values };
-      const stepWarnings = [...warnings, ...findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`), ...extraction.warnings];
-      done.push({
-        nodeId: node.id,
-        status: response.status && response.status < 400 ? 'passed' : 'failed',
-        request: final,
-        response: { ...response, testResults: tests },
-        extracted: extraction.values,
-        warnings: stepWarnings,
-      });
-      const verdict = final.preRequestError ? { outcome: 'error' as const, message: `Pre-request script failed: ${final.preRequestError}` } : judge(request, response, tests);
-      result = {
-        ...base,
-        method: final.method,
-        url: final.url,
-        status: response.status,
-        statusText: response.statusText,
-        durationMs: response.duration,
-        ...verdict,
-        tests,
-        warnings: stepWarnings,
-        ...(opts.keepResponses ? { response, request: final } : {}),
-      };
+      const { request: prepared, data, warnings } = prepareStep(node, request, done, values.variables, stepVariables);
+      try {
+        const { final, response, tests: scriptTests } = await sendOne(prepared, data, stepVariables, opts.timeoutMs, opts.contract, cleanup ? { beforeSend: checkCleanup } : {});
+        const tests = [...scriptTests, ...runChecks(node, response)];
+        const saved = saveValues(node, response, values);
+        const stepWarnings = [...warnings, ...findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`), ...saved.warnings];
+        step = {
+          nodeId: node.id,
+          status: response.status && response.status < 400 ? 'passed' : 'failed',
+          request: final,
+          response: { ...response, testResults: tests },
+          extracted: saved.extracted,
+          warnings: stepWarnings,
+        };
+        const verdict = final.preRequestError
+          ? { outcome: 'error' as const, message: `Pre-request script failed: ${final.preRequestError}` }
+          : judge(request, response, tests, checksStatus(node));
+        result = {
+          ...base,
+          method: final.method,
+          url: final.url,
+          status: response.status,
+          statusText: response.statusText,
+          durationMs: response.duration,
+          ...verdict,
+          tests,
+          warnings: stepWarnings,
+          ...(opts.keepResponses ? { response, request: final } : {}),
+        };
+      } catch (e) {
+        if (!(e instanceof CleanupSkipped)) throw e;
+        result = skip(`Cleanup skipped: ${e.message}`);
+      }
     }
+    done.push(step);
     results.push(result);
     opts.onResult?.(result);
-    if (result.outcome !== 'passed' && stopOnFailure) halted = true;
+    if (result.outcome !== 'passed' && result.outcome !== 'skipped' && stopOnFailure) halted = true;
     if (opts.delayMs && i < flow.nodes.length - 1) await sleep(opts.delayMs);
   }
   return results;
