@@ -62,7 +62,7 @@ const leakyWorkspace = (): Workspace => {
     components: {
       securitySchemes: { oauth: { type: 'oauth2', flows: { clientCredentials: { tokenUrl: `https://${s('TokenUrl')}.corp.internal`, scopes: {} } } } },
       schemas: {
-        Order: { type: 'object', required: ['id', 'margin'], properties: { id: { type: 'string', example: s('SchemaExample') }, margin: { type: 'number', 'x-internal': true, description: s('InternalField') } }, 'x-table': s('SchemaExt'), example: { id: s('ObjectExample') } },
+        Order: { type: 'object', required: ['id', 'markup_rate'], properties: { id: { type: 'string', example: s('SchemaExample') }, markup_rate: { type: 'number', 'x-internal': true, description: s('InternalField') } }, 'x-table': s('SchemaExt'), example: { id: s('ObjectExample') } },
         Unused: { type: 'object', properties: { [s('UnusedSchema')]: { type: 'string' } } },
       },
     },
@@ -159,7 +159,7 @@ describe('What becomes public', () => {
   it('leaves x-internal fields out of the document and the pages', async () => {
     const ws = leakyWorkspace();
     const { files } = await site(ws);
-    expect(allText(files)).not.toContain('margin');
+    expect(allText(files)).not.toContain('markup_rate');
     expect(JSON.parse(String(files['openapi.json'])).components.schemas.Order.required).toEqual(['id']);
   });
 

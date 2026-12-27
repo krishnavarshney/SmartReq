@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import type { MenuItemComponent } from './menu';
 import { Collection, Folder, RequestItem, RequestNode } from '../../types';
 import { ArrowDown, ArrowUp, ChevronRight, Copy, Trash2, FilePlus, FolderPlus, ExternalLink, FolderKanban, Link, Search } from '../icons';
-import { FolderClosed, FolderInput, CopyPlus, Settings2 } from 'lucide-react';
+import { BookOpenText, FolderClosed, FolderInput, CopyPlus, Settings2 } from 'lucide-react';
 import { FolderOpen, MoreHorizontal, Pencil, Plus } from './icons';
 import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from './ContextMenu';
@@ -43,6 +43,8 @@ interface TreeViewProps {
   /** Adds a "Settings…" item for collections (and folders, when `settingsForFolders`). */
   onOpenSettings?: (nodeId: string) => void;
   settingsForFolders?: boolean;
+  /** Adds a "Publish docs…" item for collections. */
+  onPublishDocs?: (nodeId: string) => void;
   /** Providing this enables drag and drop (disabled while `highlight` is set). */
   onMoveNode?: (dragId: string, targetId: string, position: DropPosition) => void;
   canMoveNode?: (dragId: string, targetId: string, position: DropPosition) => boolean;
@@ -283,6 +285,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
   onShareNode,
   onOpenSettings,
   settingsForFolders = false,
+  onPublishDocs,
   onMoveNode,
   canMoveNode,
   collapsedIds,
@@ -581,6 +584,11 @@ export const TreeView: React.FC<TreeViewProps> = ({
         {onOpenSettings && (node.type === 'collection' || (settingsForFolders && node.type === 'folder')) && (
           <Item onClick={() => onOpenSettings(node.id)}>
             <Settings2 /> Settings…
+          </Item>
+        )}
+        {node.type === 'collection' && onPublishDocs && (
+          <Item onClick={() => onPublishDocs(node.id)}>
+            <BookOpenText /> Publish docs…
           </Item>
         )}
         {dndEnabled && (

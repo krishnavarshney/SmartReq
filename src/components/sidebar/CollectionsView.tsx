@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { NodeSettingsModal } from '../modals/NodeSettingsModal';
 import { FolderSyncButton } from '../FolderSyncPanel';
 import { v4 as uuidv4 } from 'uuid';
@@ -17,6 +17,8 @@ import { useTabs } from '../../context/TabsContext';
 import { Input } from '../ui/Input';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useShareRequest } from '../../hooks/useShareLink';
+
+const PublishDocsModal = lazy(() => import('../docs/PublishDocsModal').then((m) => ({ default: m.PublishDocsModal })));
 
 interface CollectionsViewProps {
   workspace: Workspace;
@@ -58,6 +60,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   const { addToast } = useToast();
   const shareRequest = useShareRequest();
   const [filter, setFilter] = useState('');
+  const [publishingId, setPublishingId] = useState<string | null>(null);
   const [collapsedIds, setCollapsedIds] = usePersistentState<string[]>('collectionsCollapsed_v1', []);
   const [pendingDelete, setPendingDelete] = useState<RequestNode | Collection | null>(null);
   const [settingsNodeId, setSettingsNodeId] = useState<string | null>(null);
@@ -141,6 +144,8 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   })();
 
   const isEmpty = workspace.collections.length === 0;
+
+  const publishing = workspace.collections.find((c) => c.id === publishingId);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -229,6 +234,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
             onShareNode={(node) => void shareRequest(node.request, node.name)}
             onOpenSettings={setSettingsNodeId}
             settingsForFolders
+            onPublishDocs={setPublishingId}
             onMoveNode={moveNode}
             canMoveNode={(dragId, targetId, position) => canMoveNode(workspace, dragId, targetId, position)}
             onStartEdit={setRenamingNodeId}
@@ -238,6 +244,12 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
       </div>
 
       <NodeSettingsModal nodeId={settingsNodeId} onClose={() => setSettingsNodeId(null)} />
+
+      {publishing && (
+        <Suspense fallback={null}>
+          <PublishDocsModal collection={publishing} onClose={() => setPublishingId(null)} />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         show={!!pendingDelete}
