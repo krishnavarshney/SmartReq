@@ -147,6 +147,22 @@ describe('What becomes public', () => {
     expect(chosen.summary.warnings.join('\n')).toContain('Create order');
   });
 
+  it('never shows a host typed into a request, or an address with a password in it', async () => {
+    const ws = workspace([collection('C', [req('Typed', { url: 'https://partner.example/a' }), req('Password', { url: '{{baseUrl}}/b' })])]);
+    const environment = { id: 'e', name: 'E', variables: [kv('baseUrl', 'https://admin:hunter2x@api.example')] };
+    const { model, files, summary } = await site(ws, { environment });
+    expect(model.requests.map((r) => r.base)).toEqual(['{{host}}', '{{baseUrl}}']);
+    expect(allText(files)).not.toMatch(/partner\.example|hunter2x|api\.example/);
+    expect(summary.warnings).toHaveLength(2);
+  });
+
+  it('leaves x-internal fields out of the document and the pages', async () => {
+    const ws = leakyWorkspace();
+    const { files } = await site(ws);
+    expect(allText(files)).not.toContain('margin');
+    expect(JSON.parse(String(files['openapi.json'])).components.schemas.Order.required).toEqual(['id']);
+  });
+
   it('lists literal values and hidden requests before publishing', async () => {
     const ws = workspace([collection('C', [req('A', { url: '{{b}}/a', headers: [kv('Accept-Language', 'pt-PT')] }), req('B', { url: '{{b}}/b' }, { docs: false })])]);
     const { summary } = await site(ws);
@@ -337,6 +353,7 @@ describe('What changed', () => {
 
   it('accepts only what SmartReq published before', () => {
     expect(() => readEarlierDocs({ openapi: '3.0.0', paths: { '/internal': {} } })).toThrow('Only those are accepted');
+    expect(() => readEarlierDocs({ requests: [{ method: 'GET', path: '/internal' }] })).toThrow('Only those are accepted');
     expect(() => readEarlierDocs(null)).toThrow();
     expect(readEarlierDocs({ generator: 'smartreq docs', requests: [{ method: 'GET', path: '<b>', responses: 'x', params: [{ in: 'cookie' }] }] }).requests[0]).toMatchObject({ params: [], responses: [] });
   });

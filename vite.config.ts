@@ -97,6 +97,8 @@ export default defineConfig({
   test: {
     // Agent worktrees under .claude/ hold full copies of the repo; never collect their tests.
     exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', 'e2e/**'],
+    // Vitest hands out empty stylesheets by default; the docs tests read this one.
+    css: { include: [/engine\/docs\/assets/] },
   },
   optimizeDeps: {
     esbuildOptions: {
