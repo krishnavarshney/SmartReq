@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { StepRun } from '../../components/flow/flowRunner';
 import type { ApiResponse, Flow } from '../../types';
+import { filesToWorkspace, workspaceToFiles } from '../../storage/fileFormat';
 import { stepInputs } from '../flowStep';
 import { buildCatalogue, selectEntries } from './catalogue';
 import { adoptNodes, askForPlan, catalogueForFlow, flowToPlan, planToNodes, proposePlan, PlanError, type Ask } from './draft';
 import { describeFailure, diffNodes, failedStep, redactPlan } from './fix';
-import { demoVariables, row, savedRequest, shopCollection, trackerCollection } from './fixtures';
+import { demoVariables, fixtureWorkspace, row, savedRequest, shopCollection, trackerCollection } from './fixtures';
 import { checkPlan, parsePlan, wirePlan, type Plan } from './plan';
 import { fixPrompt, planPrompt, type Prompt } from './prompt';
 
@@ -293,6 +294,14 @@ describe('flows and plans', () => {
     expect(flow.nodes[2]).toMatchObject({ requestId: 't-get-task', name: 'Get task', inputs: { id: '{{taskId}}' } });
     const request = trackerCollection().children[6];
     expect(request.type === 'request' && stepInputs(flow.nodes, 2, request.request, demoVariables()).find((n) => n.name === 'id')?.sources).toEqual([{ from: 'step', step: 2 }]);
+  });
+
+  it('keeps inputs, checks and cleanup when saved to files', () => {
+    const flow = flowOf(plan([{ requestId: 'create-project' }, { requestId: 'create-task', checks: [{ type: 'equals', path: 'data.done', value: false }] }, { requestId: 'delete-task', cleanup: true }]));
+    expect(flow.nodes[2]).toMatchObject({ inputs: { id: '{{taskId}}' }, cleanup: true });
+    const { workspace, warnings } = filesToWorkspace(workspaceToFiles({ ...fixtureWorkspace(), flows: [flow] }));
+    expect(warnings).toEqual([]);
+    expect(workspace.flows).toEqual([flow]);
   });
 
   it('round-trips a hand-built flow without losing what a plan cannot express', () => {
