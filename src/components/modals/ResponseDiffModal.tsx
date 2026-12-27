@@ -355,7 +355,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
                         </Select>
                     </label>}
                     <span className="hidden flex-1 sm:block" />
-                    <SegmentedControl aria-label="Diff layout" size="sm" value={viewType} onChange={(v) => setViewType(v as 'split' | 'unified')} options={[{ value: 'split', label: 'Split' }, { value: 'unified', label: 'Unified' }]} />
+                    {!(against && section === 'changes') && <SegmentedControl aria-label="Diff layout" size="sm" value={viewType} onChange={(v) => setViewType(v as 'split' | 'unified')} options={[{ value: 'split', label: 'Split' }, { value: 'unified', label: 'Unified' }]} />}
                 </div>
 
                 {previous && (

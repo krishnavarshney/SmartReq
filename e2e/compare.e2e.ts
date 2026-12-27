@@ -141,10 +141,11 @@ test('compares a response with another environment, without showing either secre
 
   await dialog.getByRole('button', { name: 'Ignore $.total' }).click();
   await expect(dialog.getByText('No differences', { exact: true })).toBeVisible();
-  await dialog.getByRole('radio', { name: 'Values too' }).or(dialog.getByRole('tab', { name: 'Values too' })).or(dialog.getByRole('button', { name: 'Values too' })).first().click();
+  await dialog.getByText('Values too', { exact: true }).click();
   // The address and the echoed key differ, and neither is a change.
   await expect(dialog.getByText('No differences', { exact: true })).toBeVisible();
-  await dialog.getByText('Body', { exact: true }).click();
+  await dialog.getByText(/^Body/).click();
+  await expect(dialog).toContainText('[redacted]');
   await expect(dialog).not.toContainText('key-0001');
   expect(errors).toEqual([]);
 });
@@ -244,8 +245,9 @@ test('writes snapshots to the folder, picks up others, and leaves an unreadable 
   const conflicted = `<<<<<<< HEAD\n${text}`;
   await writeFile(page, path, conflicted);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page.getByRole('button', { name: 'Save snapshot' })).toBeVisible();
-  await saveSnapshot(page);
+  // The last version that could be read is still checked against.
+  await page.getByRole('button', { name: '1 change', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Accept', exact: true }).click();
   await expect(page.getByText(/Saved in this browser only\. The snapshot file in your folder can't be read/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Matches snapshot' })).toBeVisible();
   await page.waitForTimeout(1500);

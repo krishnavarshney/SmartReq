@@ -129,7 +129,7 @@ export const EnvironmentCompareModal: React.FC<{
           </div>
         ),
         changes: (
-          <>
+          <div className="flex min-h-full flex-col [&_[data-slot=empty]]:h-auto [&_[data-slot=empty]]:flex-1">
             <div className="border-b border-border px-5 py-2.5">
               <RulesEditor rules={rules} onChange={setRules} suggestedMatchBy={compared?.suggested} />
             </div>
@@ -138,7 +138,7 @@ export const EnvironmentCompareModal: React.FC<{
               onIgnore={(rule) => setRules((r) => ({ ...r, ignore: [...new Set([...r.ignore, rule])] }))}
               empty={{ title: 'No differences', message: rules.mode === 'shape' ? 'Both have the same status, fields and types. Choose “Values too” to compare what is in them.' : 'Both have the same status, fields and values.' }}
             />
-          </>
+          </div>
         ),
       }}
     />
