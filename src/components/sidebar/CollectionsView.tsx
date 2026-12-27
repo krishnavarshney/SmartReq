@@ -20,6 +20,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { useShareRequest } from '../../hooks/useShareLink';
 
 const FuzzSheet = lazy(() => import('../fuzz/FuzzSheet'));
+const FolderCompareModal = lazy(() => import('../compare/FolderCompareModal').then((m) => ({ default: m.FolderCompareModal })));
 
 interface CollectionsViewProps {
   workspace: Workspace;
@@ -65,6 +66,9 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   const [pendingDelete, setPendingDelete] = useState<RequestNode | Collection | null>(null);
   const [settingsNodeId, setSettingsNodeId] = useState<string | null>(null);
   const [fuzzItem, setFuzzItem] = useState<RequestItem | null>(null);
+
+  const [compareNodeId, setCompareNodeId] = useState<string | null>(null);
+  const compareNode = compareNodeId ? findNode(compareNodeId) : undefined;
 
   const query = filter.trim().toLowerCase();
   const filteredCollections = useMemo(() => (query ? filterNodes(workspace.collections, query) : workspace.collections), [workspace.collections, query]);
@@ -241,6 +245,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
             onFuzzNode={setFuzzItem}
             onOpenSettings={setSettingsNodeId}
             settingsForFolders
+            onCompareNode={workspace.environments?.length ? setCompareNodeId : undefined}
             onMoveNode={moveNode}
             canMoveNode={(dragId, targetId, position) => canMoveNode(workspace, dragId, targetId, position)}
             onStartEdit={setRenamingNodeId}
@@ -261,6 +266,12 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
               if (isMobile) setIsSidebarOpen(false);
             }}
           />
+        </Suspense>
+      )}
+
+      {compareNode && (
+        <Suspense fallback={null}>
+          <FolderCompareModal node={compareNode} onClose={() => setCompareNodeId(null)} />
         </Suspense>
       )}
 

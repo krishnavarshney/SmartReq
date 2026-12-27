@@ -3,7 +3,7 @@
  * errors quote responses, so all of it is text from elsewhere that ends up on a page: every value
  * goes through code() or pre(), and nothing else is interpolated.
  */
-import { SNAPSHOT_TEST_NAME } from '../../src/engine/ci/snapshotName';
+import { SNAPSHOT_TEST } from '../../src/engine/snapshot';
 import type { CaseResult } from './run';
 import type { Summary } from './report';
 
@@ -56,7 +56,7 @@ export const toMarkdown = (results: CaseResult[], summary: Summary, meta: Summar
     return `| ${code(`${r.method} ${r.suite} / ${r.name}`)} | ${r.status || 'no response'} | ${reason} |\n`;
   });
   const changes = failed.flatMap((r) => {
-    const test = r.tests.find((t) => !t.passed && t.name === SNAPSHOT_TEST_NAME);
+    const test = r.tests.find((t) => !t.passed && t.name === SNAPSHOT_TEST);
     return test ? [() => `${code(`${r.method} ${r.suite} / ${r.name}`)}\n\n${pre(test.error ?? 'The response changed.')}\n\n`] : [];
   });
 

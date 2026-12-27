@@ -51,9 +51,12 @@ import { aiErrorMessage } from './ai/errors';
 import { DiscoveryProvider } from './context/DiscoveryContext';
 import type { CommandItem } from './components/ui/CommandPalette';
 import { useBulkRunner } from './hooks/useBulkRunner';
-import { ensureVaultFor, redactVault, vaultVariables } from './storage/vault';
+import { ensureVaultFor, redactVault, VAULT_PREFIX, vaultVariables } from './storage/vault';
 import { VaultUnlockDialog } from './components/vault/VaultUnlockDialog';
 import { ProtectedEnvDialog } from './components/ProtectedEnvDialog';
+import { CompareProvider, type CompareApi } from './context/CompareContext';
+import { requireSafeMethod } from './engine/compare';
+import { collectSecrets } from './utils/redact';
 import { askProtected, hostOf, needsConfirmation, skipKeyFor } from './utils/protectedEnv';
 
 // Heavy parsers (OpenAPI, curl/tree-sitter) only load when the import dialog opens.
@@ -144,10 +147,11 @@ const AppContent: React.FC = () => {
 
   /** A saved request's inherited auth and folder/collection variables, applied at send time. */
   const scoped = useCallback(
-    (request: ApiRequest, sourceRequestId?: string) => {
+    (request: ApiRequest, sourceRequestId?: string, /** Another environment than the active one (null: none). */ environmentId?: string | null) => {
       const scope = scopeOf(workspaceRef.current.collections, sourceRequestId);
+      const environment = environmentId === undefined ? envVariables : (workspaceRef.current.environments.find((e) => e.id === environmentId)?.variables ?? []);
       // Vault values are added last (their `vault.` names can't clash) and only here, on the way out.
-      return { request: applyScope(request, scope), variables: [...layerVariables(globals, scope, envVariables), ...vaultVariables(true)] };
+      return { request: applyScope(request, scope), variables: [...layerVariables(globals, scope, environment), ...vaultVariables(true)] };
     },
     [globals, envVariables]
   );
@@ -159,10 +163,13 @@ const AppContent: React.FC = () => {
       dataForRow: Record<string, string> = {},
       signal?: AbortSignal,
       /** The saved request this came from: its collection's OpenAPI spec is checked first. */
-      sourceRequestId?: string
+      sourceRequestId?: string,
+      /** For comparing: another environment, and a last look at the request that can stop it by throwing. */
+      other: { environmentId?: string | null; beforeSend?: (final: FinalApiRequest) => void } = {}
     ): Promise<{ request: FinalApiRequest; response: ApiResponse }> => {
-      const { request: withScope, variables } = scoped(requestToSend, sourceRequestId);
+      const { request: withScope, variables } = scoped(requestToSend, sourceRequestId, other.environmentId);
       const finalRequest = buildFinalRequest(withScope, dataForRow, variables);
+      other.beforeSend?.(finalRequest);
       const sent = await sendRequest(finalRequest, { signal });
       let response = sent.response;
       if (sent.fellBack && shouldWarnFallback()) {
@@ -220,6 +227,23 @@ const AppContent: React.FC = () => {
     [activeEnvironment, scoped]
   );
 
+  const compareApi = useMemo<CompareApi>(() => {
+    const contextFor: CompareApi['contextFor'] = (request, environmentId, requestId) => {
+      const { request: withScope, variables } = scoped(request, requestId, environmentId);
+      // Vault values are already masked in every response, so they don't leave this function.
+      const visible = variables.filter((v) => !v.key.startsWith(VAULT_PREFIX));
+      return { variables: visible, secrets: collectSecrets(visible, [withScope.auth]) };
+    };
+    return {
+      contextFor,
+      sendTo: async (request, environmentId, { requestId, signal } = {}) => {
+        if (!ensureVaultFor(scoped(request, requestId, environmentId))) throw new Error('The vault is locked. Unlock it, then try again.');
+        const sent = await executeRequest(request, {}, signal, requestId, { environmentId, beforeSend: requireSafeMethod });
+        return { url: sent.request.url, response: { ...sent.response, environmentId }, ...contextFor(request, environmentId, requestId) };
+      },
+    };
+  }, [scoped, executeRequest]);
+
   const sendControllerRef = useRef<AbortController | null>(null);
   const handleCancelRequest = useCallback(() => sendControllerRef.current?.abort(), []);
 
@@ -257,7 +281,7 @@ const AppContent: React.FC = () => {
       sendControllerRef.current = controller;
       try {
         const { request, response: rawResponse } = await executeRequest(requestToSend, {}, controller.signal, scopeId);
-        const response = registerResponseBody(rawResponse);
+        const response = registerResponseBody({ ...rawResponse, environmentId: activeEnvironment?.id ?? null });
         const newLog: SingleRequestLog = {
           id: nextLogId(),
           mode: 'single',
@@ -293,7 +317,7 @@ const AppContent: React.FC = () => {
         setIsLoading(false);
       }
     },
-    [isLoading, executeRequest, addLog, updateNode, updateTab, addToast, scoped, confirmProtectedSend]
+    [isLoading, executeRequest, addLog, updateNode, updateTab, addToast, scoped, confirmProtectedSend, activeEnvironment]
   );
 
   const handleSingleSend = useCallback(async () => {
@@ -586,6 +610,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
   const showWelcomeScreen = workspace.collections.length === 0 && tabs.length === 0;
 
   return (
+    <CompareProvider value={compareApi}>
     <div className="flex h-full flex-col overflow-hidden bg-background text-foreground antialiased">
       <a
         href="#main"
@@ -705,6 +730,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       <ToastContainer />
       <PwaUpdater />
     </div>
+    </CompareProvider>
   );
 };
 

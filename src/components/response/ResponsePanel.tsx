@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
-import { ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex } from 'lucide-react';
+import { Camera, ChevronsDownUp, ChevronsUpDown, GitCompareArrows, Regex } from 'lucide-react';
 import { BookmarkPlus, SendHorizontal, Trash2 } from '../ui/icons';
 import { ResponseExample, SingleRequestLog } from '../../types';
 import { EmptyState } from '../ui/EmptyState';
@@ -17,6 +17,7 @@ import { getStatusTone } from '../../utils/http-ui';
 import { formatBytes, formatDuration } from '../../utils/formatters';
 import { exportDataAsCsv, exportDataAsXls } from '../../utils/export';
 import { useDebounce } from '../../hooks/useDebounce';
+import type { ResponseCompare } from '../compare/useSnapshots';
 import { CodeView, FoldCommand, MenuAnchor, SearchResults } from './CodeView';
 import { useValueActions, ValueActionHandlers } from './ValueActions';
 import { TableView, describeTableData } from './TableView';
@@ -65,6 +66,8 @@ interface ResponsePanelProps {
   valueActions?: ValueActionHandlers;
   /** Open the Pre-request Script tab when a script precheck error is shown. */
   onOpenScriptTab?: () => void;
+  /** Comparing with another environment, and snapshots. */
+  compare?: ResponseCompare;
 }
 
 type Format = 'pretty' | 'raw' | 'table' | 'source' | 'preview' | 'image';
@@ -137,6 +140,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
   onDeleteExample,
   valueActions,
   onOpenScriptTab,
+  compare,
 }) => {
   const { addToast } = useToast();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -394,7 +398,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
         <Timer className="h-3.5 w-3.5" aria-hidden="true" />
         <span className="font-mono text-foreground">{formatDuration(response.duration)}</span>
       </MetricPopover>
-      {!isNetworkError && (
+      {!isNetworkError && !(compact && compare?.snapshot?.changes !== undefined) && (
         <MetricPopover
           label={`Response size ${formatBytes(response.size?.total || 0)}. Show size details`}
           content={<SizeMetrics requestSize={currentLog.request?.size} responseSize={response.size} />}
@@ -404,7 +408,32 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
         </MetricPopover>
       )}
       <span className="flex-1" />
-      {otherHistory.length > 0 && (
+      {compare?.snapshot?.changes !== undefined && (
+        <Tooltip content={compare.snapshot.changes ? 'See what changed since the snapshot' : 'Show the snapshot'}>
+          <button type="button" onClick={compare.snapshot.onOpen} className="shrink-0 rounded focus-ring touch:py-2">
+            <Badge tone={compare.snapshot.changes ? 'error' : 'success'}>
+              {compare.snapshot.changes ? `${compare.snapshot.changes} change${compare.snapshot.changes === 1 ? '' : 's'}` : compact ? 'Matches' : 'Matches snapshot'}
+            </Badge>
+          </button>
+        </Tooltip>
+      )}
+      {compare?.onCompareEnvironment ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="ghost" aria-label="Compare" className={compact ? '!px-2' : ''}>
+              <GitCompareArrows className="h-3.5 w-3.5" />
+              {!compact && 'Compare'}
+              <ChevronDown className="h-3 w-3 opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-60">
+            <DropdownMenuItem onClick={compare.onCompareEnvironment}>With another environment…</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setIsDiffOpen(true)} disabled={!otherHistory.length}>
+              With an earlier response…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : otherHistory.length > 0 && (
         <Tooltip content={`Compare with ${otherHistory.length} previous response${otherHistory.length === 1 ? '' : 's'}`}>
           {compact ? (
             <IconButton size="sm" aria-label="Compare with previous responses" onClick={() => setIsDiffOpen(true)}>
@@ -542,6 +571,11 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
       <ToolbarButton label={`Download ${filename}`} onClick={handleDownload}>
         <Download />
       </ToolbarButton>
+      {compare?.snapshot && !compact && (
+        <ToolbarButton label={compare.snapshot.changes === undefined ? 'Save snapshot' : 'Snapshot'} onClick={compare.snapshot.onOpen}>
+          <Camera />
+        </ToolbarButton>
+      )}
       {examples && (
         <DropdownMenu>
           <Tooltip content="Examples (served by smartreq mock)">
@@ -561,6 +595,11 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
             <DropdownMenuItem onClick={onSaveExample} disabled={!onSaveExample || isNetworkError}>
               <BookmarkPlus /> Save this response as an example
             </DropdownMenuItem>
+            {compact && compare?.snapshot && (
+              <DropdownMenuItem onClick={compare.snapshot.onOpen}>
+                <Camera /> {compare.snapshot.changes === undefined ? 'Save snapshot' : 'Snapshot'}
+              </DropdownMenuItem>
+            )}
             {!onSaveExample && <p className="px-2 pb-1.5 text-xs text-muted-foreground">Save the request to a collection first.</p>}
             {examples.length > 0 && <DropdownMenuSeparator />}
             {examples.map((ex) => (

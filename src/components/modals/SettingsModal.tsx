@@ -118,6 +118,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
         environments: Array.isArray(ws.environments) ? ws.environments : [],
         activeEnvironmentId: ws.activeEnvironmentId ?? null,
         flows: Array.isArray(ws.flows) ? ws.flows : [],
+        ...(Array.isArray(ws.snapshots) ? { snapshots: ws.snapshots.filter((s) => typeof s?.request === 'string' && Array.isArray(s.ignore)) } : {}),
       });
     } catch (err) {
       setImportError(err instanceof SyntaxError ? 'The file is not valid JSON.' : err instanceof Error ? err.message : 'Could not read the file.');

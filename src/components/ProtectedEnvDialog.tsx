@@ -27,7 +27,7 @@ export const ProtectedEnvDialog: React.FC = () => {
       onClose={() => answerProtected(false)}
       size="md"
       icon={<ShieldAlert className="text-destructive" />}
-      title={p?.kind === 'run' ? `${p.what === 'bulk' ? 'Bulk run' : 'Flow run'} blocked` : `Send ${p?.method ?? ''} to a protected environment?`}
+      title={p?.kind === 'run' ? `${p.what === 'bulk' ? 'Bulk run' : p.what === 'flow' ? 'Flow run' : 'Comparison'} blocked` : `Send ${p?.method ?? ''} to a protected environment?`}
       description={p?.kind === 'run' ? <>{env} is protected.</> : <>{env} is protected. Check before changing data there.</>}
       footer={
         p?.kind === 'run' ? (
@@ -53,8 +53,14 @@ export const ProtectedEnvDialog: React.FC = () => {
     >
       {p?.kind === 'run' ? (
         <p className="text-body text-muted-foreground">
-          {p.what === 'bulk' ? 'A bulk run sends many requests' : 'A flow sends several requests in a row'}, and some may change data. Runs against
-          protected environments are blocked so this does not happen by accident. Switch environments, or run it this once.
+          {p.what === 'compare' ? (
+            'Comparing sends every GET, HEAD and OPTIONS request in the folder. Nothing that changes data is sent, but it can be many requests at once. Pick another environment, or run it this once.'
+          ) : (
+            <>
+              {p.what === 'bulk' ? 'A bulk run sends many requests' : 'A flow sends several requests in a row'}, and some may change data. Runs against
+              protected environments are blocked so this does not happen by accident. Switch environments, or run it this once.
+            </>
+          )}
         </p>
       ) : p?.kind === 'send' ? (
         <>

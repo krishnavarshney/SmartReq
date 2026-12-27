@@ -11,6 +11,7 @@ import { loadRows, runFlow, runRequests, type CaseResult } from './run';
 import { loadContract, makeContractCheck } from './contract';
 import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit, toJson, type Colors, type Summary } from './report';
 import { applyBaseline, compareWithBaseline, loadBaseline, type BaselineReport } from './baseline';
+import { snapshotRun, type SnapshotRun } from './snapshots';
 import { evaluateThreshold, parseDuration, parseThreshold, runLoad, type LoadStats, type Threshold } from './loadtest';
 import { COMMENT_LIMIT, updateComment } from './comment';
 import { SUMMARY_LIMIT, toMarkdown } from './summary';
@@ -84,6 +85,10 @@ Options
                             that were removed or changed type
       --fail-if-slower <%>  With --baseline, also fail when a request got this much slower
                             (and at least 50ms slower), e.g. --fail-if-slower 50
+      --snapshots           With run: check each response against its approved one in snapshots/.
+                            Never writes. A request without a snapshot passes
+      --require-snapshots   With --snapshots, fail requests that have no snapshot
+      --update-snapshots    With run: save each response that passed as the approved one
       --notify <url>        POST a summary to a webhook (Slack, Teams, Discord, Google Chat...)
       --notify-on <when>    failure (default) or always
   -q, --quiet               Only print the summary
@@ -139,6 +144,9 @@ const OPTIONS = {
   'no-contract': { type: 'boolean' },
   baseline: { type: 'string' },
   'fail-if-slower': { type: 'string' },
+  snapshots: { type: 'boolean' },
+  'update-snapshots': { type: 'boolean' },
+  'require-snapshots': { type: 'boolean' },
   notify: { type: 'string' },
   'notify-on': { type: 'string' },
   rate: { type: 'string', short: 'r' },
@@ -392,6 +400,12 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     if (o.notify && !/^https?:\/\//i.test(o.notify)) throw new UsageError('--notify must be an http(s) webhook URL.');
     if (command === 'load' && (o.baseline || o.bail)) throw new UsageError('--baseline and --bail are for run, bulk and flow.');
     if (!['run', 'bulk', 'flow'].includes(command) && (o.summary !== undefined || o.comment)) throw new UsageError('--summary and --comment are for run, bulk and flow.');
+    if (o.snapshots || o['update-snapshots'] || o['require-snapshots']) {
+      if (command !== 'run') throw new UsageError('Snapshots are for "smartreq run".');
+      if (o.data) throw new UsageError('A request has one snapshot, so --data can\'t be used with snapshots. Use --baseline for data rows.');
+      if (o.snapshots && o['update-snapshots']) throw new UsageError('Use --snapshots to check or --update-snapshots to save, not both.');
+      if (o['require-snapshots'] && !o.snapshots) throw new UsageError('--require-snapshots needs --snapshots.');
+    }
     if (!folder) throw new UsageError(`"smartreq ${command}" needs the workspace folder, e.g. smartreq ${command} ./api-tests`);
 
     if (command === 'mock') return await runMock(folder, o, io, c);
@@ -487,6 +501,7 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     const stream = o.quiet ? undefined : prettyStream(io.out, c);
     const started = Date.now();
     let results: CaseResult[];
+    let snapshots: SnapshotRun | undefined;
     /** Auth and variables behind the requests in this run, for redaction. */
     let sent: { auth?: AuthDetails; variables?: KeyValueItem[] }[];
     const contract = o['no-contract'] ? undefined : makeContractCheck(ws, o.contract ? await loadContract(o.contract) : undefined);
@@ -518,7 +533,12 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
       const selected = scoped(selectRequests(ws, rest));
       guardProtected(named(selected));
       sent = selected.map((s) => ({ auth: s.item.request.auth, variables: s.variables }));
-      results = await runRequests(selected, { ...common, rows, concurrency: concurrency ?? (command === 'bulk' ? 5 : 1) });
+      if (o.snapshots || o['update-snapshots']) {
+        // Snapshots are committed, so they're redacted whatever --no-redact says.
+        const secrets = collectSecrets([...variables, ...sent.flatMap((s) => s.variables ?? [])], sent.map((s) => s.auth));
+        snapshots = snapshotRun(loaded, env, { update: !!o['update-snapshots'], required: !!o['require-snapshots'], redact: makeRedactor(secrets) }, c);
+      }
+      results = await runRequests(selected, { ...common, review: snapshots?.review, rows, concurrency: concurrency ?? (command === 'bulk' ? 5 : 1) });
     }
     // Reports get committed as baselines and uploaded as CI artifacts, so secrets stay out of them.
     const redact: Redactor = o['no-redact']
@@ -534,6 +554,7 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     }
     const summary: Summary = summarize(results, Date.now() - started);
     io.out(prettySummary(summary, c));
+    if (snapshots) io.out(await snapshots.finish());
 
     results = results.map(redact);
     const runMeta = { ...meta, startedAt: new Date(started).toISOString() };
