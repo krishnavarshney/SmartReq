@@ -56,6 +56,20 @@ export interface RunOptions {
   /** Contract check for a response; adds a test result when a spec describes the request. */
   contract?: ContractCheck;
   onResult?: (result: CaseResult) => void;
+  /** Hooks for each send, for callers that act on someone else's input. A hook that throws refuses that request: it fails and nothing is sent. */
+  hooksFor?: (ctx: HookContext) => SendHooks | undefined;
+}
+
+/** What a hook needs to know about the request it's about to guard. */
+export interface HookContext {
+  request: ApiRequest;
+  /** Row values, values from earlier requests or steps, and step references. */
+  data: Record<string, string>;
+  variables: KeyValueItem[];
+  /** The saved request. Undefined for a flow step with its own inline request. */
+  requestId?: string;
+  /** A flow step's own inputs, as [variable, template]. */
+  inputs?: [string, string][];
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -86,16 +100,23 @@ export interface SendHooks {
    * when it points elsewhere. Only works outside browsers, which hide unfollowed redirects.
    */
   sameOriginRedirects?: boolean;
+  /** Called before each redirect that is followed (with sameOriginRedirects). Throw to stop there. */
+  beforeRedirect?: (next: FinalApiRequest) => void;
   signal?: AbortSignal;
 }
 
 const MAX_REDIRECTS = 10;
 
-const callSameOrigin = async (final: FinalApiRequest, options: Parameters<typeof realApiCall>[1]): Promise<ApiResponse> => {
+export const callSameOrigin = async (
+  final: FinalApiRequest,
+  options: Parameters<typeof realApiCall>[1],
+  beforeRedirect?: (next: FinalApiRequest) => void,
+  call = realApiCall
+): Promise<ApiResponse> => {
   const follow = final.settings?.followRedirects !== false;
   let request: FinalApiRequest = { ...final, settings: { ...final.settings, followRedirects: false } };
   for (let hops = 0; ; hops++) {
-    const response = await realApiCall(request, options);
+    const response = await call(request, options);
     const location = response.headers.location;
     if (!follow || hops >= MAX_REDIRECTS || ![301, 302, 303, 307, 308].includes(response.status) || !location) return response;
     const from = new URL(normalizeUrl(request.url));
@@ -108,6 +129,7 @@ const callSameOrigin = async (final: FinalApiRequest, options: Parameters<typeof
       url: to.href,
       ...(toGet ? { method: 'GET' as const, body: undefined, headers: request.headers.filter((h) => !/^content-/i.test(h.key)) } : {}),
     };
+    beforeRedirect?.(request);
   }
 };
 
@@ -123,7 +145,7 @@ export const sendOne = async (
   const final = buildFinalRequest(request, data, variables, hooks.build);
   hooks.beforeSend?.(final);
   const callOptions = { ...(timeoutMs !== undefined ? { timeoutMs } : {}), ...(hooks.signal ? { signal: hooks.signal } : {}) };
-  const response = await (hooks.sameOriginRedirects ? callSameOrigin(final, callOptions) : realApiCall(final, callOptions));
+  const response = await (hooks.sameOriginRedirects ? callSameOrigin(final, callOptions, hooks.beforeRedirect) : realApiCall(final, callOptions));
   let tests: TestResult[] = [];
   const out: { variables?: Record<string, string> } = {};
   // Without a response, tests would only add noise to the real failure.
@@ -137,6 +159,12 @@ export const sendOne = async (
   const contractResult = response.status && contract ? contract(final.method, final.url, response) : null;
   if (contractResult) tests = [...tests, contractResult];
   return { final, response, tests, setVariables: out.variables ?? {} };
+};
+
+/** Why a guarded send was refused. Without hooks nothing is expected to throw, so the error goes on. */
+const refusal = (e: unknown, opts: Pick<RunOptions, 'hooksFor'>): string => {
+  if (!opts.hooksFor) throw e;
+  return e instanceof Error ? e.message : String(e);
 };
 
 /** Variables a test script changed, compared with what it started from (lower-cased keys). */
@@ -231,13 +259,37 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
       }
       if (i > 0 && opts.delayMs) await sleep(opts.delayMs);
       const data = { ...(row ?? {}), ...runtime };
-      const { final, response, tests, setVariables } = await sendOne(
-        sel.item.request,
-        data,
-        sel.variables ?? opts.variables,
-        opts.timeoutMs,
-        opts.contract && ((m, u, r) => opts.contract!(m, u, r, sel.collectionId))
-      );
+      let sent: Awaited<ReturnType<typeof sendOne>>;
+      try {
+        sent = await sendOne(
+          sel.item.request,
+          data,
+          sel.variables ?? opts.variables,
+          opts.timeoutMs,
+          opts.contract && ((m, u, r) => opts.contract!(m, u, r, sel.collectionId)),
+          opts.hooksFor?.({ request: sel.item.request, data, variables: sel.variables ?? opts.variables, requestId: sel.item.id })
+        );
+      } catch (e) {
+        const refused: CaseResult = {
+          suite,
+          name: sel.path.slice(1).join(' / '),
+          method: sel.item.request.method,
+          url: sel.item.request.url,
+          status: 0,
+          statusText: '',
+          durationMs: 0,
+          outcome: 'error',
+          message: refusal(e, opts),
+          tests: [],
+          warnings: [],
+          ...(row ? { data: row } : {}),
+        };
+        results[rowIndex].push(refused);
+        opts.onResult?.(refused);
+        if (opts.bail) bailed = true;
+        continue;
+      }
+      const { final, response, tests, setVariables } = sent;
       const startVars: Record<string, string> = {};
       (sel.variables ?? opts.variables).forEach((v) => v.enabled !== false && v.key && (startVars[v.key] = v.value));
       Object.assign(runtime, changedVariables({ ...startVars, ...data }, setVariables));
@@ -259,6 +311,19 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
   return results.flat();
 };
 
+/**
+ * A step's inputs as [variable, template]. Read loosely: the field is optional, and a file can
+ * hold a map, pairs, or key/value rows.
+ */
+export const flowInputs = (node: object): [string, string][] => {
+  const raw = (node as { inputs?: unknown }).inputs;
+  if (!raw || typeof raw !== 'object') return [];
+  const pairs: unknown[][] = Array.isArray(raw)
+    ? raw.map((r) => (Array.isArray(r) ? r : r && typeof r === 'object' && r.enabled !== false ? [r.key ?? r.name, r.value] : []))
+    : Object.entries(raw);
+  return pairs.flatMap(([name, value]): [string, string][] => (typeof name === 'string' && name.trim() && value !== undefined ? [[name.trim(), String(value)]] : []));
+};
+
 /** Run a flow: steps in order, with variable extraction and {{steps.N...}} references. */
 export const runFlow = async (
   flow: Flow,
@@ -266,11 +331,13 @@ export const runFlow = async (
   opts: Omit<RunOptions, 'rows' | 'concurrency'> & {
     /** Variables for a step linked to a saved request whose collection or folders define some. */
     variablesFor?: (requestId: string) => KeyValueItem[] | undefined;
+    /** Values the flow starts with. Steps can replace them by extracting the same name. */
+    initial?: Record<string, string>;
   }
 ): Promise<CaseResult[]> => {
   const results: CaseResult[] = [];
   const done: Parameters<typeof buildStepData>[1] = [];
-  let variables: Record<string, string> = {};
+  let variables: Record<string, string> = { ...opts.initial };
   let halted = false;
   const stopOnFailure = flow.stopOnFailure !== false || !!opts.bail;
 
@@ -287,37 +354,49 @@ export const runFlow = async (
       opts.onResult?.(r);
       continue;
     }
-    let result: CaseResult;
+    let result!: CaseResult;
     if (!request) result = fail('The saved request this step points to no longer exists.');
     else if (!request.url.trim()) result = fail('This step has no URL.');
     else {
       const { data, warnings } = buildStepData(request, done, variables);
       const stepVariables = (!node.request && node.requestId && opts.variablesFor?.(node.requestId)) || opts.variables;
-      const { final, response, tests } = await sendOne(request, data, stepVariables, opts.timeoutMs, opts.contract);
-      const extraction = extractVariables(node.extractions, response);
-      variables = { ...variables, ...extraction.values };
-      const stepWarnings = [...warnings, ...findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`), ...extraction.warnings];
-      done.push({
-        nodeId: node.id,
-        status: response.status && response.status < 400 ? 'passed' : 'failed',
-        request: final,
-        response: { ...response, testResults: tests },
-        extracted: extraction.values,
-        warnings: stepWarnings,
-      });
-      const verdict = final.preRequestError ? { outcome: 'error' as const, message: `Pre-request script failed: ${final.preRequestError}` } : judge(request, response, tests);
-      result = {
-        ...base,
-        method: final.method,
-        url: final.url,
-        status: response.status,
-        statusText: response.statusText,
-        durationMs: response.duration,
-        ...verdict,
-        tests,
-        warnings: stepWarnings,
-        ...(opts.keepResponses ? { response, request: final } : {}),
-      };
+      let sent: Awaited<ReturnType<typeof sendOne>> | undefined;
+      try {
+        const inputs = flowInputs(node);
+        const hooks = opts.hooksFor?.({ request, data, variables: stepVariables, ...(node.request ? {} : { requestId: node.requestId }), ...(inputs.length ? { inputs } : {}) });
+        sent = await sendOne(request, data, stepVariables, opts.timeoutMs, opts.contract, hooks);
+      } catch (e) {
+        result = fail(refusal(e, opts));
+        // Keeps its place, so {{steps.N}} in later steps still counts right.
+        done.push({ nodeId: node.id, status: 'failed', extracted: {}, warnings: [] });
+      }
+      if (sent) {
+        const { final, response, tests } = sent;
+        const extraction = extractVariables(node.extractions, response);
+        variables = { ...variables, ...extraction.values };
+        const stepWarnings = [...warnings, ...findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`), ...extraction.warnings];
+        done.push({
+          nodeId: node.id,
+          status: response.status && response.status < 400 ? 'passed' : 'failed',
+          request: final,
+          response: { ...response, testResults: tests },
+          extracted: extraction.values,
+          warnings: stepWarnings,
+        });
+        const verdict = final.preRequestError ? { outcome: 'error' as const, message: `Pre-request script failed: ${final.preRequestError}` } : judge(request, response, tests);
+        result = {
+          ...base,
+          method: final.method,
+          url: final.url,
+          status: response.status,
+          statusText: response.statusText,
+          durationMs: response.duration,
+          ...verdict,
+          tests,
+          warnings: stepWarnings,
+          ...(opts.keepResponses ? { response, request: final } : {}),
+        };
+      }
     }
     results.push(result);
     opts.onResult?.(result);
