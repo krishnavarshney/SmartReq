@@ -134,6 +134,7 @@ export const EnvironmentCompareModal: React.FC<{
               <RulesEditor rules={rules} onChange={setRules} suggestedMatchBy={compared?.suggested} />
             </div>
             <ChangesView
+              mode={rules.mode}
               changes={compared?.result.changes ?? []}
               onIgnore={(rule) => setRules((r) => ({ ...r, ignore: [...new Set([...r.ignore, rule])] }))}
               empty={{ title: 'No differences', message: rules.mode === 'shape' ? 'Both have the same status, fields and types. Choose “Values too” to compare what is in them.' : 'Both have the same status, fields and values.' }}

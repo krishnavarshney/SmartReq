@@ -205,6 +205,7 @@ export const FolderCompareModal: React.FC<{ node: RequestNode | Collection; onCl
                 {isOpen && (
                   <div className="border-t border-border/60 bg-muted/20">
                     <ChangesView
+                      mode={rules.mode}
                       changes={comparison.changes}
                       onIgnore={(rule) => setRules((r) => ({ ...r, ignore: [...new Set([...r.ignore, rule])] }))}
                       empty={{ title: 'No differences', message: '' }}

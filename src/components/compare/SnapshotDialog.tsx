@@ -187,13 +187,14 @@ export const SnapshotDialog: React.FC<{
         </div>
         {saved && (
           <ChangesView
+            mode={saved.mode}
             changes={changes}
             onIgnore={(rule) => setRules((r) => ({ ...r, ignore: [...new Set([...r.ignore, rule])] }))}
             empty={{ title: 'Matches the snapshot', message: rulesChanged ? 'With these rules, nothing has changed. Save the rules to keep them.' : 'Nothing has changed since it was saved.' }}
           />
         )}
         {file && (
-          <details open={!saved} className="border-t border-border/60 first:border-t-0">
+          <details open={!saved} className={saved ? 'border-t border-border/60' : undefined}>
             <summary className="cursor-pointer px-5 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-ring">{saved ? `The file if you accept${failures ? ' these changes' : ''}` : 'What is saved'}</summary>
             <p className="px-5 pb-2 text-xs text-muted-foreground">
               Goes to <code className="font-mono text-foreground [overflow-wrap:anywhere]">{file.path}</code> when a folder is connected. Secrets are replaced with [redacted].

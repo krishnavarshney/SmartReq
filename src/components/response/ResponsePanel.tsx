@@ -398,7 +398,7 @@ export const ResponsePanel: React.FC<ResponsePanelProps> = ({
         <Timer className="h-3.5 w-3.5" aria-hidden="true" />
         <span className="font-mono text-foreground">{formatDuration(response.duration)}</span>
       </MetricPopover>
-      {!isNetworkError && (
+      {!isNetworkError && !(compact && compare?.snapshot?.changes !== undefined) && (
         <MetricPopover
           label={`Response size ${formatBytes(response.size?.total || 0)}. Show size details`}
           content={<SizeMetrics requestSize={currentLog.request?.size} responseSize={response.size} />}
