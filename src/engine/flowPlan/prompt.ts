@@ -117,6 +117,8 @@ export interface FailureForModel {
   step: number;
   status: number;
   failedChecks: string[];
+  /** Why nothing came back, when nothing did. Redacted. */
+  reason?: string;
   /** Redacted, and only when the user left it in. */
   errorBody?: string;
 }
@@ -125,7 +127,7 @@ export const fixPrompt = (plan: Plan, failure: FailureForModel, selection: Selec
   system: `You fix API test flows for an API client, using only the requests its user has saved. One step of the flow failed. Change as little as you can. If the flow is right and the server is at fault, return the flow unchanged and explain in "missing".\n\n${FORMAT}`,
   prompt: `The flow:\n${section('plan', serializePlan(plan))}\n\nStep ${failure.step} failed:\n${section(
     'failure',
-    data({ step: failure.step, status: failure.status || 'no response', failedChecks: failure.failedChecks, ...(failure.errorBody ? { responseBody: failure.errorBody } : {}) })
+    data({ step: failure.step, status: failure.status || 'no response', ...(failure.reason ? { reason: failure.reason } : {}), failedChecks: failure.failedChecks, ...(failure.errorBody ? { responseBody: failure.errorBody } : {}) })
   )}\n\nThe saved requests, one JSON object per line:\n${catalogueSection(selection)}`,
 });
 

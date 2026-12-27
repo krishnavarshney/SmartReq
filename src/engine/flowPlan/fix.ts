@@ -54,7 +54,8 @@ export const describeFailure = (input: FailureInput): FailureForModel => {
     const text = typeof clean === 'string' ? clean : JSON.stringify(clean, null, 2) ?? '';
     errorBody = text.length > MAX_BODY ? `${text.slice(0, MAX_BODY)}\n… (shortened)` : text;
   }
-  return { step: index + 1, status: response?.status ?? 0, failedChecks: [...new Set(failedChecks)], ...(errorBody ? { errorBody } : {}) };
+  const reason = !response?.status && run.error ? plainText(redact(run.error), 300) : '';
+  return { step: index + 1, status: response?.status ?? 0, failedChecks: [...new Set(failedChecks)], ...(reason ? { reason } : {}), ...(errorBody ? { errorBody } : {}) };
 };
 
 /** The first failure that isn't a cleanup step: later failures often follow from it. */

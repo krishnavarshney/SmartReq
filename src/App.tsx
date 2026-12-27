@@ -4,7 +4,7 @@ import { nextLogId } from './context/LogContext';
 import { PwaUpdater } from './components/PwaUpdater';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { v4 as uuidv4 } from 'uuid';
-import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe, Info } from './components/icons';
+import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe, Info, Sparkles } from './components/icons';
 import { Monitor } from 'lucide-react';
 import { Moon, Sun, PanelLeft } from './components/ui/icons';
 import {
@@ -107,6 +107,7 @@ const AppContent: React.FC = () => {
   }, [mode, ensureBulkLoaded]);
   const [isTestSending, setIsTestSending] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [describeFlowSignal, setDescribeFlowSignal] = useState(0);
   const { draft: aiTests, run: runAiTests, stop: stopAiTests, discard: discardAiTests } = useAiDraft();
   const [aiTestsTabId, setAiTestsTabId] = useState<string | null>(null);
   // Closing the tab the tests are for stops the model.
@@ -520,6 +521,17 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
     const items: CommandItem[] = [
       { id: 'new-request', title: 'New request', group: 'Actions', icon: <FilePlus />, action: handleNewRequest },
       { id: 'new-collection', title: 'New collection', group: 'Actions', icon: <FolderPlus />, action: handleCreateCollection },
+      {
+        id: 'describe-flow',
+        title: 'Describe a flow',
+        group: 'Actions',
+        icon: <Sparkles />,
+        keywords: 'ai plan generate chain steps',
+        action: () => {
+          setMode('flow');
+          setDescribeFlowSignal((n) => n + 1);
+        },
+      },
       { id: 'import', title: 'Import collection…', group: 'Actions', icon: <Import />, keywords: 'openapi swagger postman insomnia bruno har curl', action: () => setIsImportModalOpen(true) },
       ...MODES.map((m) => ({
         id: `mode-${m.value}`,
@@ -663,7 +675,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
           </section>
           <section aria-label="Flow" hidden={mode !== 'flow'} className="absolute inset-0">
             <ErrorBoundary area="Flow mode" resetKey={mode}>
-              <FlowWorkspace />
+              <FlowWorkspace describeSignal={describeFlowSignal} />
             </ErrorBoundary>
           </section>
           <section aria-label="Discovery" hidden={mode !== 'discovery'} className="absolute inset-0">

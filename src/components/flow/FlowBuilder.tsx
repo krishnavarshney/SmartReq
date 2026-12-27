@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CopyPlus, Eraser, FolderInput, GripVertical } from 'lucide-react';
-import { ArrowDown, ArrowUp, Check, Ellipsis, Link2, Plus, Route, Trash2, TriangleAlert } from '../ui/icons';
+import { ArrowDown, ArrowUp, Check, Ellipsis, Link2, Pencil, Plus, Route, Trash2, TriangleAlert } from '../ui/icons';
 import { ApiRequest, Flow, FlowNode } from '../../types';
 import { Button, IconButton } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { getMethodClass, getMethodShort, getStatusTone } from '../../utils/http-ui';
 import { FlowRun } from './flowRunner';
 import { StepMarker, formatMs } from './flowUi';
+import type { StepNote } from './flowDraft';
 
 export interface StepView {
   node: FlowNode;
@@ -30,6 +31,8 @@ interface FlowBuilderProps {
   onDuplicate: (nodeId: string) => void;
   onRemove: (nodeId: string) => void;
   onToggleCleanup: (nodeId: string) => void;
+  /** For a draft: what each step does and where its values come from, by node id. */
+  notes?: Map<string, StepNote>;
 }
 
 const SyntaxHint: React.FC = () => (
@@ -61,6 +64,7 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
   onDuplicate,
   onRemove,
   onToggleCleanup,
+  notes,
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -99,6 +103,7 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
           const selected = selectedNodeId === node.id;
           const method = request?.method;
           const extracted = stepRun?.extracted ?? {};
+          const note = notes?.get(node.id);
           const checkCount = Array.isArray(node.checks) ? node.checks.length : 0;
           const isDropTarget = overIndex === index && dragIndex !== null && dragIndex !== index;
           return (
@@ -142,8 +147,19 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                   <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">
                     {request ? request.url || 'No URL yet' : 'Saved request was deleted'}
                   </span>
-                  {(node.cleanup || checkCount > 0 || node.extractions.some((e) => e.name.trim())) && (
+                  {note?.why && <span className="mt-1 block text-xs text-muted-foreground">{note.why}</span>}
+                  {(note?.writes || !!note?.sources.length || node.cleanup || checkCount > 0 || node.extractions.some((e) => e.name.trim())) && (
                     <span className="mt-1.5 flex flex-wrap gap-1">
+                      {note?.writes && (
+                        <span title="This step changes data on the server" className="inline-flex items-center gap-1 rounded bg-warning-bg px-1.5 py-0.5 text-meta text-warning-text">
+                          <Pencil className="h-3 w-3" /> Changes data
+                        </span>
+                      )}
+                      {note?.sources.map((s) => (
+                        <span key={s} className="inline-flex max-w-full items-center gap-1 rounded bg-info-bg px-1.5 py-0.5 text-meta text-info-text">
+                          <span className="truncate">{s}</span>
+                        </span>
+                      ))}
                       {node.cleanup && (
                         <span title="Runs even if an earlier step failed" className="inline-flex items-center gap-1 rounded bg-info-bg px-1.5 py-0.5 text-meta text-info-text">
                           <Eraser className="h-3 w-3" /> Cleanup
@@ -168,6 +184,15 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                         ))}
                     </span>
                   )}
+                  {note?.problems.map((p) => (
+                    <span key={p.message} className={`mt-1.5 flex items-start gap-1 text-xs ${p.severity === 'error' ? 'text-destructive-text' : p.severity === 'unconfirmed' ? 'text-warning-text' : 'text-muted-foreground'}`}>
+                      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span className="min-w-0 break-words">
+                        {p.severity === 'unconfirmed' && 'Not confirmed. '}
+                        {p.message}
+                      </span>
+                    </span>
+                  ))}
                   {stepRun?.status === 'failed' && stepRun.error && (
                     <span className="mt-1.5 block text-xs text-destructive-text">{stepRun.error}</span>
                   )}
