@@ -126,7 +126,9 @@ describe('smartreq compare', () => {
     expect(r.out).toMatch(/2 the same, 2 skipped of 4/);
     expect(new Set(hits.map((h) => h.method))).toEqual(new Set(['GET']));
     expect(hits.some((h) => /sneaky/.test(h.url))).toBe(false);
-    expect((await compare(await folder(), 'Shop/Create user')).code).toBe(2);
+    const none = await compare(await folder(), 'Shop/Create user');
+    expect(none.code).toBe(2);
+    expect(none.err).toContain('Nothing to compare');
   });
 
   it('sends each side its own variables, and hides both secrets everywhere', async () => {
