@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import type { MenuItemComponent } from './menu';
 import { Collection, Folder, RequestItem, RequestNode } from '../../types';
 import { ArrowDown, ArrowUp, ChevronRight, Copy, Trash2, FilePlus, FolderPlus, ExternalLink, FolderKanban, Link, Search } from '../icons';
-import { FolderClosed, FolderInput, CopyPlus, Settings2 } from 'lucide-react';
+import { FolderClosed, FolderInput, CopyPlus, GitCompareArrows, Settings2 } from 'lucide-react';
 import { FolderOpen, MoreHorizontal, Pencil, Plus } from './icons';
 import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from './ContextMenu';
@@ -42,6 +42,8 @@ interface TreeViewProps {
   onShareNode?: (node: RequestItem) => void;
   /** Adds a "Settings…" item for collections (and folders, when `settingsForFolders`). */
   onOpenSettings?: (nodeId: string) => void;
+  /** Compare a folder's or collection's requests between two environments. */
+  onCompareNode?: (nodeId: string) => void;
   settingsForFolders?: boolean;
   /** Providing this enables drag and drop (disabled while `highlight` is set). */
   onMoveNode?: (dragId: string, targetId: string, position: DropPosition) => void;
@@ -282,6 +284,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
   onDuplicateNode,
   onShareNode,
   onOpenSettings,
+  onCompareNode,
   settingsForFolders = false,
   onMoveNode,
   canMoveNode,
@@ -576,6 +579,11 @@ export const TreeView: React.FC<TreeViewProps> = ({
         {node.type === 'request' && onShareNode && (
           <Item onClick={() => onShareNode(node)} disabled={!node.request.url}>
             <Link /> Copy share link
+          </Item>
+        )}
+        {onCompareNode && node.type !== 'request' && (
+          <Item onClick={() => onCompareNode(node.id)}>
+            <GitCompareArrows /> Compare environments…
           </Item>
         )}
         {onOpenSettings && (node.type === 'collection' || (settingsForFolders && node.type === 'folder')) && (

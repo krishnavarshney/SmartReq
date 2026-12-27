@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { NodeSettingsModal } from '../modals/NodeSettingsModal';
 import { FolderSyncButton } from '../FolderSyncPanel';
 import { v4 as uuidv4 } from 'uuid';
@@ -17,6 +17,8 @@ import { useTabs } from '../../context/TabsContext';
 import { Input } from '../ui/Input';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useShareRequest } from '../../hooks/useShareLink';
+
+const FolderCompareModal = lazy(() => import('../compare/FolderCompareModal').then((m) => ({ default: m.FolderCompareModal })));
 
 interface CollectionsViewProps {
   workspace: Workspace;
@@ -61,6 +63,9 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   const [collapsedIds, setCollapsedIds] = usePersistentState<string[]>('collectionsCollapsed_v1', []);
   const [pendingDelete, setPendingDelete] = useState<RequestNode | Collection | null>(null);
   const [settingsNodeId, setSettingsNodeId] = useState<string | null>(null);
+
+  const [compareNodeId, setCompareNodeId] = useState<string | null>(null);
+  const compareNode = compareNodeId ? findNode(compareNodeId) : undefined;
 
   const query = filter.trim().toLowerCase();
   const filteredCollections = useMemo(() => (query ? filterNodes(workspace.collections, query) : workspace.collections), [workspace.collections, query]);
@@ -229,6 +234,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
             onShareNode={(node) => void shareRequest(node.request, node.name)}
             onOpenSettings={setSettingsNodeId}
             settingsForFolders
+            onCompareNode={workspace.environments?.length ? setCompareNodeId : undefined}
             onMoveNode={moveNode}
             canMoveNode={(dragId, targetId, position) => canMoveNode(workspace, dragId, targetId, position)}
             onStartEdit={setRenamingNodeId}
@@ -238,6 +244,12 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
       </div>
 
       <NodeSettingsModal nodeId={settingsNodeId} onClose={() => setSettingsNodeId(null)} />
+
+      {compareNode && (
+        <Suspense fallback={null}>
+          <FolderCompareModal node={compareNode} onClose={() => setCompareNodeId(null)} />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         show={!!pendingDelete}

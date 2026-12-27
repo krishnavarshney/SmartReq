@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useCallback, useState, useSyncExternalStore } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { ButtonGroup } from '../ui/ButtonGroup';
-import { ApiRequest, HttpMethod, RequestProtocol, SingleRequestLog } from '../../types';
+import { ApiRequest, Collection, HttpMethod, RequestNode, RequestProtocol, SingleRequestLog } from '../../types';
 import { RealtimePanel } from '../response/RealtimePanel';
 import { clearRealtimeLog, disconnectRealtime, getRealtimeSession, sendRealtime, subscribeRealtime } from '../../api/realtime';
 import { RequestTabs } from './RequestTabs';
@@ -10,6 +10,7 @@ import { RequestComposer } from './RequestComposer';
 import { SplitPane } from './SplitPane';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { ResponsePanel } from '../response/ResponsePanel';
+import { useResponseCompare } from '../compare/useSnapshots';
 import { useApp } from '../../context/AppContext';
 import { useTabs } from '../../context/TabsContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -32,6 +33,16 @@ import { vaultVariables } from '../../storage/vault';
 import { useVault } from '../vault/useVault';
 import { useHydratedResponse } from '../../hooks/useHydratedResponse';
 import { hydrateResponse } from '../../storage/db';
+
+/** Names from the collection down to a request, as in `smartreq` selectors. */
+const pathOf = (nodes: (RequestNode | Collection)[], id: string): string[] | undefined => {
+  for (const node of nodes) {
+    if (node.id === id) return [node.name];
+    const inside = node.type === 'request' ? undefined : pathOf(node.children, id);
+    if (inside) return [node.name, ...inside];
+  }
+  return undefined;
+};
 
 interface SingleRequestViewProps {
   handleNewRequest: () => void;
@@ -128,6 +139,9 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
     [savedId, savedDescription, updateNode]
   );
   const examples = savedNode?.type === 'request' ? (savedNode.examples ?? []) : [];
+
+  const savedPath = useMemo(() => (savedId ? pathOf(workspace.collections, savedId) : undefined) ?? [], [workspace.collections, savedId]);
+  const { compare, dialogs: compareDialogs } = useResponseCompare(activeLogForResponsePanel, savedId, savedPath.join(' / '));
 
   const handleSaveExample = useCallback(() => {
     const rawResponse = hydratedLatestResponse ?? activeTab?.latestResponse;
@@ -376,6 +390,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   onDeleteExample={handleDeleteExample}
                   valueActions={valueActions}
                   onOpenScriptTab={openScriptTab}
+                  compare={compare}
                 />
                 )}
               </section>
@@ -412,6 +427,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
               />
             );
           })()}
+          {compareDialogs}
           {isCodeOpen && (
         <Suspense fallback={null}>
           <CodeSnippetModal request={applyScope(activeRequest, scope)} globals={allVariables} onClose={() => setIsCodeOpen(false)} />
