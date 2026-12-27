@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { CopyPlus, FolderInput, GripVertical } from 'lucide-react';
-import { ArrowDown, ArrowUp, Ellipsis, Link2, Plus, Route, Trash2, TriangleAlert } from '../ui/icons';
+import { CopyPlus, Eraser, FolderInput, GripVertical } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Ellipsis, Link2, Plus, Route, Trash2, TriangleAlert } from '../ui/icons';
 import { ApiRequest, Flow, FlowNode } from '../../types';
 import { Button, IconButton } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -29,6 +29,7 @@ interface FlowBuilderProps {
   onMove: (from: number, to: number) => void;
   onDuplicate: (nodeId: string) => void;
   onRemove: (nodeId: string) => void;
+  onToggleCleanup: (nodeId: string) => void;
 }
 
 const SyntaxHint: React.FC = () => (
@@ -59,6 +60,7 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
   onMove,
   onDuplicate,
   onRemove,
+  onToggleCleanup,
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -97,6 +99,7 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
           const selected = selectedNodeId === node.id;
           const method = request?.method;
           const extracted = stepRun?.extracted ?? {};
+          const checkCount = Array.isArray(node.checks) ? node.checks.length : 0;
           const isDropTarget = overIndex === index && dragIndex !== null && dragIndex !== index;
           return (
             <li
@@ -139,8 +142,18 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                   <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">
                     {request ? request.url || 'No URL yet' : 'Saved request was deleted'}
                   </span>
-                  {node.extractions.some((e) => e.name.trim()) && (
+                  {(node.cleanup || checkCount > 0 || node.extractions.some((e) => e.name.trim())) && (
                     <span className="mt-1.5 flex flex-wrap gap-1">
+                      {node.cleanup && (
+                        <span title="Runs even if an earlier step failed" className="inline-flex items-center gap-1 rounded bg-info-bg px-1.5 py-0.5 text-meta text-info-text">
+                          <Eraser className="h-3 w-3" /> Cleanup
+                        </span>
+                      )}
+                      {checkCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-meta text-muted-foreground">
+                          <Check className="h-3 w-3" /> {checkCount} {checkCount === 1 ? 'check' : 'checks'}
+                        </span>
+                      )}
                       {node.extractions
                         .filter((e) => e.name.trim())
                         .map((e) => (
@@ -158,6 +171,7 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                   {stepRun?.status === 'failed' && stepRun.error && (
                     <span className="mt-1.5 block text-xs text-destructive-text">{stepRun.error}</span>
                   )}
+                  {stepRun?.skipReason && <span className="mt-1.5 block text-xs text-muted-foreground">{stepRun.skipReason}</span>}
                   {!request && !stepRun && (
                     <span className="mt-1.5 flex items-center gap-1 text-xs text-warning-text">
                       <TriangleAlert className="h-3.5 w-3.5" /> Remove this step or point it at another request.
@@ -207,6 +221,9 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => onDuplicate(node.id)}>
                         <CopyPlus /> Duplicate
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onToggleCleanup(node.id)}>
+                        <Eraser /> {node.cleanup ? 'Make a normal step' : 'Make a cleanup step'}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem destructive onClick={() => onRemove(node.id)}>

@@ -278,3 +278,72 @@ export const cleanupBlocked = (flow: Flow, index: number, request: ApiRequest, v
 
 /** A step that didn't run, kept so `{{steps.N}}` still counts steps by their place in the flow. */
 export const notRun = (nodeId: string): StepRun => ({ nodeId, status: 'skipped', extracted: {}, warnings: [] });
+
+/* ------------------------------------------------------------------ */
+/* Where a step's values come from                                     */
+/* ------------------------------------------------------------------ */
+
+export type InputSource =
+  /** Saved by (or read from) an earlier step, counted from 1. */
+  | { from: 'step'; step: number }
+  | { from: 'environment'; empty: boolean }
+  | { from: 'dynamic' }
+  | { from: 'vault' }
+  /** Nothing sets it before this step. `laterStep` does, but too late. */
+  | { from: 'nowhere'; laterStep?: number };
+
+export const sourceOfVariable = (nodes: FlowNode[], index: number, name: string, env: KeyValueItem[]): InputSource => {
+  const key = lower(name);
+  const ref = /^steps\.(\d+)/i.exec(key);
+  if (ref) return Number(ref[1]) <= index && Number(ref[1]) > 0 ? { from: 'step', step: Number(ref[1]) } : { from: 'nowhere' };
+  const saves = (n: FlowNode) => n.extractions.some((e) => lower(e.name) === key);
+  for (let i = index - 1; i >= 0; i--) if (saves(nodes[i])) return { from: 'step', step: i + 1 };
+  if (isDynamicVariable(name)) return { from: 'dynamic' };
+  if (key.startsWith('vault.')) return { from: 'vault' };
+  const value = buildVariableMap(env)[key];
+  const later = nodes.findIndex((n, i) => i > index && saves(n));
+  if (value !== undefined && (value !== '' || later === -1)) return { from: 'environment', empty: value === '' };
+  return { from: 'nowhere', ...(later === -1 ? {} : { laterStep: later + 1 }) };
+};
+
+export interface StepInput {
+  name: string;
+  /** `:name` in the path, rather than `{{name}}`. */
+  pathVariable: boolean;
+  /** The step's own value for it, when it has one. */
+  template?: string;
+  /** One per variable that ends up in it. Empty when the value is fixed text. */
+  sources: InputSource[];
+}
+
+/** What a step's request needs, and where each value will come from. The host is left out: it isn't the step's to choose. */
+export const stepInputs = (nodes: FlowNode[], index: number, request: ApiRequest, env: KeyValueItem[]): StepInput[] => {
+  const templates = new Map(inputsOf(nodes[index]).map(([name, template]) => [lower(name), template]));
+  const pathVariables = (request.pathVariables ?? []).filter((p) => !templates.has(lower(p.key)));
+  const seen = new Set<string>();
+  return variableUses({ ...request, pathVariables }).flatMap((use): StepInput[] => {
+    if (use.place === 'host' || seen.has(lower(use.name))) return [];
+    seen.add(lower(use.name));
+    const template = templates.get(lower(use.name));
+    const names = template === undefined ? (use.pathVariable ? [] : [use.name]) : extractVariableNames(template);
+    const sources: InputSource[] = names.map((n) => sourceOfVariable(nodes, index, n, env));
+    if (template === undefined && use.pathVariable) sources.push({ from: 'nowhere' });
+    return [{ name: use.name, pathVariable: !!use.pathVariable, ...(template === undefined ? {} : { template }), sources }];
+  });
+};
+
+/** Plain words for a source, e.g. "from step 1". */
+export const describeSource = (source: InputSource): string => {
+  switch (source.from) {
+    case 'step':
+      return `from step ${source.step}`;
+    case 'environment':
+      return source.empty ? 'empty in your variables' : 'from your variables';
+    case 'dynamic':
+      return 'new on every send';
+    case 'vault':
+      return 'from the vault';
+    case 'nowhere':
+      return source.laterStep ? `set by step ${source.laterStep}, which runs later` : 'not set';
+  }
+};

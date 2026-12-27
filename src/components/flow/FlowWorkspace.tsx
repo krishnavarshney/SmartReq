@@ -24,6 +24,7 @@ import { AvailableVariable, FlowNodePanel, InspectorTab } from './FlowNodePanel'
 import { SequenceDiagram } from './SequenceDiagram';
 import { useFlowRunner } from './useFlowRunner';
 import { askProtected } from '../../utils/protectedEnv';
+import { stepInputs } from '../../engine/flowStep';
 import { FlowRun } from './flowRunner';
 import { formatMs, summarizeRun } from './flowUi';
 
@@ -383,6 +384,12 @@ export const FlowWorkspace: React.FC = () => {
     return out;
   }, [steps, selectedIndex, activeRun]);
 
+  const selectedInputs = useMemo(() => {
+    const request = selectedStep && resolveRequest(selectedStep.node);
+    if (!activeFlow || !selectedStep || !request) return [];
+    return stepInputs(activeFlow.nodes, selectedIndex, request, variablesFor(selectedStep.node) ?? env);
+  }, [activeFlow, selectedStep, selectedIndex, resolveRequest, variablesFor, env]);
+
   /* ---------------- render ---------------- */
 
   const flowList = (
@@ -457,6 +464,7 @@ export const FlowWorkspace: React.FC = () => {
         step={selectedStep}
         stepRun={activeRun?.steps.find((s) => s.nodeId === selectedStep.node.id)}
         availableVariables={availableVariables}
+        inputs={selectedInputs}
         globals={env}
         tab={inspectorTab}
         onTabChange={setInspectorTab}
@@ -645,6 +653,7 @@ export const FlowWorkspace: React.FC = () => {
               onMove={moveStep}
               onDuplicate={duplicateStep}
               onRemove={removeStep}
+              onToggleCleanup={(id) => changeNode(id, { cleanup: activeFlow.nodes.find((n) => n.id === id)?.cleanup ? undefined : true })}
             />
           ) : (
             <SequenceDiagram
