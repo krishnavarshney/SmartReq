@@ -18,7 +18,8 @@ const start = async (env: string) => {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     if (rq.method === 'OPTIONS') return void rs.writeHead(204, cors).end();
     hits.push({ env, method: rq.method!, path: rq.url!, key: String(rq.headers['x-api-key'] ?? '') });
-    const body = { ...order(servers[env].url), echo: `key ${rq.headers['x-api-key']}` };
+    const { total, ...rest } = order(servers[env].url);
+    const body = { ...rest, echo: `key ${rq.headers['x-api-key']}`, total };
     rs.writeHead(200, { ...cors, 'content-type': 'application/json' });
     rs.end(JSON.stringify(patch[env]?.(body) ?? body));
   });
