@@ -288,12 +288,16 @@ const overviewPage = (ctx: SiteContext): string => {
     ['For tools', [...specs.map((s) => `<a href="${s.path}">${specs.length > 1 ? `${esc(s.title)} OpenAPI` : 'OpenAPI'}</a>`), '<a href="llms.txt">llms.txt</a>'].join(' ')],
     ...(changes && hasChanges(changes) ? ([['Latest changes', `<a href="changes/index.html">${esc(changeCount(changes))}</a>`]] as [string, string][]) : []),
   ];
+  // The opening paragraph, then the address and the rest: a long introduction shouldn't bury it.
+  const intro = model.description ? richText(model.description) : '';
+  const opening = intro.startsWith('<p>') ? intro.slice(0, intro.indexOf('</p>') + 5) : '';
   const body = `<article class="overview">
 <div class="lead">
 <h1>${esc(model.title)}${model.version ? ` <span class="version">${esc(model.version)}</span>` : ''}</h1>
 ${checkSummary(model)}
-${model.description ? `<div class="text">${richText(model.description)}</div>` : ''}
+${opening ? `<div class="text">${opening}</div>` : ''}
 <dl class="glance">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+${intro.length > opening.length ? `<div class="text rest">${intro.slice(opening.length)}</div>` : ''}
 </div>
 ${first ? `<aside class="side" aria-label="Sample"><div class="panel-title"><h2>Start here</h2><a href="${first.slug}/index.html">${esc(first.name)}</a></div>${samplePanel(first).replace('<h2 class="sr">Code samples</h2>', '')}</aside>` : ''}
 <div class="details">${single ? '<h2 class="sr">Requests</h2>' : ''}

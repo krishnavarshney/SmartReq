@@ -237,7 +237,7 @@ export const buildDocs = async (ws: Workspace, options: DocsOptions = {}): Promi
       const operation = p.template ? clean.paths[p.template]?.[request.method.toLowerCase()] : undefined;
       const publish = (name: string, value: string) => {
         const v = publicLiteral(name, value, scrub);
-        if (v !== undefined) summary.values.push({ where: label, name, value: v });
+        if (v !== undefined && !summary.values.some((x) => x.where === label && x.name === name && x.value === v)) summary.values.push({ where: label, name, value: v });
         return v;
       };
 

@@ -18,7 +18,7 @@ export const searchRows = (model: DocsModel): SearchRow[] => {
   const groups = new Map(model.groups.map((g) => [g.slug, g.name]));
   return model.requests.map((r) => {
     const found = names([...r.params, ...(r.body?.fields ?? []), ...r.responses.flatMap((x) => x.fields)], new Set());
-    return [r.slug, r.name, r.method, r.path, groups.get(r.group) ?? '', [...found].join(' '), plainText(r.description, 200)];
+    return [r.slug, r.name, r.method, r.path, groups.get(r.group) ?? '', [...found].join(' '), plainText(r.description, 200, true)];
   });
 };
 

@@ -45,12 +45,13 @@ export const richText = (source: string, level = 2): string => {
   return md.renderer.render(tokens, md.options, {});
 };
 
-/** The first sentence or so, without markup. */
-export const plainText = (source: string | undefined, max = 160): string => {
+/** The first paragraph without markup, or everything with `all`. */
+export const plainText = (source: string | undefined, max = 160, all = false): string => {
   if (!source) return '';
-  const text = md
-    .parse(source, {})
-    .filter((t) => t.type === 'inline')
+  const tokens = md.parse(source, {});
+  const first = tokens.findIndex((t) => t.type === 'paragraph_open');
+  const text = tokens
+    .filter((t, i) => t.type === 'inline' && (all || first < 0 || i === first + 1))
     .map((t) => (t.children ?? []).map((c) => (c.type === 'text' || c.type === 'code_inline' ? c.content : c.type.endsWith('break') ? ' ' : '')).join(''))
     .join(' ')
     .replace(/\s+/g, ' ')

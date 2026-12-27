@@ -78,7 +78,7 @@ main:focus { outline: none; }
 .icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 6px; color: var(--muted-foreground); transition: background-color 120ms, color 120ms, transform 160ms var(--ease-out); }
 .icon:active, .button:active { transform: scale(0.97); }
 .search-button { align-items: center; gap: 8px; width: 240px; height: 34px; padding: 0 8px 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); font-size: 13px; transition: border-color 120ms, color 120ms; }
-.search-button span { margin-right: auto; }
+.search-button span { margin-right: auto; line-height: 20px; }
 kbd { padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--muted); font-size: 11px; line-height: 16px; }
 .menu-button { display: none; }
 .i-moon { display: none; }
@@ -149,6 +149,7 @@ h1 { font-size: 30px; line-height: 38px; letter-spacing: -0.02em; overflow-wrap:
 .details section > h2, .group > h2 { font-size: 18px; line-height: 26px; letter-spacing: -0.01em; }
 .details section > h2 + * { margin-top: 10px; }
 h3 { font-size: 15px; }
+section > .media + .fields { margin-top: 12px; }
 .media { color: var(--muted-foreground); font-size: 13.5px; }
 .count { color: var(--muted-foreground); font-weight: 400; }
 
@@ -167,7 +168,8 @@ h3 { font-size: 15px; }
 .text img { max-width: 100%; }
 .text hr { border: 0; border-top: 1px solid var(--border); }
 .scroll { overflow-x: auto; }
-table { border-collapse: collapse; font-size: 14px; }
+table { border-collapse: collapse; font-size: 14px; overflow-wrap: break-word; }
+table code { white-space: nowrap; }
 th, td { padding: 7px 16px 7px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 th { font-weight: 600; }
 
@@ -207,9 +209,12 @@ th { font-weight: 600; }
 .side { position: sticky; top: calc(var(--bar) + 40px); align-self: start; display: flex; flex-direction: column; gap: 16px; max-height: calc(100dvh - var(--bar) - 64px); min-width: 0; }
 .panel { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow: hidden; }
 .request-panel { flex: 0 1 auto; min-height: 150px; }
+.overview .request-panel { min-height: 0; }
 .example-panel { flex: 0 1 auto; min-height: 180px; }
 .tabs { display: flex; flex-direction: column; min-height: 0; }
 .tabs fieldset { display: flex; flex: none; gap: 2px; padding: 6px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.js .tabs fieldset { padding-right: 0; margin-right: 44px; border-bottom: 0; }
+.js .pane { border-top: 1px solid var(--border); }
 .tab { position: relative; flex: none; }
 .tab input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .tab span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted-foreground); font-size: 13px; font-weight: 500; line-height: 20px; transition: background-color 120ms, color 120ms; }
@@ -236,7 +241,7 @@ fieldset:has(label:nth-of-type(n + 12) :checked) ~ .pane:nth-of-type(n + 12) { d
 .pane pre code { font-size: inherit; }
 .copy { display: none; }
 .js .copy { display: inline-flex; }
-.pane > .copy { position: absolute; top: 8px; right: 8px; background: var(--card); }
+.pane > .copy { position: absolute; top: -39px; right: 6px; }
 .copy .i-done { display: none; color: var(--success-text); }
 .copy.done .i-done { display: block; }
 .copy.done .i-copy { display: none; }
@@ -255,6 +260,7 @@ fieldset:has(label:nth-of-type(n + 12) :checked) ~ .pane:nth-of-type(n + 12) { d
 /* Overview --------------------------------------------------------- */
 .glance { border-top: 1px solid var(--border); font-size: 14px; }
 .lead > .glance { margin-top: 24px; }
+.lead > .rest { margin-top: 28px; }
 .glance > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .glance dt { color: var(--muted-foreground); }
 .glance dd { margin: 0; overflow-wrap: anywhere; }
@@ -279,6 +285,7 @@ fieldset:has(label:nth-of-type(n + 12) :checked) ~ .pane:nth-of-type(n + 12) { d
 .change-head code { padding: 0; background: none; color: var(--muted-foreground); font-weight: 400; }
 .changes ul { margin-top: 8px; padding-left: 0; list-style: none; font-size: 14px; }
 .changes ul li { display: flex; align-items: baseline; gap: 8px; }
+@media (min-width: 600px) { .changes ul:has(.tag) li:not(:has(.tag)) { padding-left: 68px; } }
 .changes ul li + li { margin-top: 5px; }
 .changes ul span { min-width: 0; }
 .changes ul .tag { flex: none; vertical-align: 0; }
@@ -373,7 +380,7 @@ dialog.search::backdrop { background: hsl(240 10% 4% / 0.5); }
   .children > summary { padding-top: 6px; padding-bottom: 6px; }
   .children > .fields { padding-left: 12px; }
   .response .inner { padding-left: 0; }
-  .side .copy { top: 4px; right: 4px; }
+  .pane > .copy { top: -45px; right: 4px; }
   .button, .try :is(input, select, textarea) { min-height: 42px; }
   .try :is(input, select, textarea) { font-size: 16px; }
   dialog.search { margin-top: 12px; }

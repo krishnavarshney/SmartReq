@@ -48,7 +48,7 @@ const facts = (f: DocsField & { value?: string }) =>
 const fieldList = (fields: DocsField[], pad = ''): string[] =>
   fields.flatMap((f) => {
     const extra = facts(f);
-    const line = `${pad}- ${code(f.name)} (${inline(f.type)}${f.required ? ', required' : ''}${f.deprecated ? ', deprecated' : ''})${f.description ? `: ${inline(plainText(f.description, 600))}` : ''}${extra ? ` [${extra}]` : ''}`;
+    const line = `${pad}- ${code(f.name)} (${inline(f.type)}${f.required ? ', required' : ''}${f.deprecated ? ', deprecated' : ''})${f.description ? `: ${inline(plainText(f.description, 600, true))}` : ''}${extra ? ` [${extra}]` : ''}`;
     return [line, ...fieldList(f.children ?? [], `${pad}  `), ...(f.variants ?? []).flatMap((v) => [`${pad}  - ${inline(v.label)}`, ...fieldList(v.children, `${pad}    `)])];
   });
 
@@ -71,7 +71,7 @@ export const requestMarkdown = (r: DocsRequest): string => {
     out.push('## Responses');
     for (const x of r.responses) {
       out.push(`### ${inline(x.status)}`);
-      const about = [x.description ? inline(plainText(x.description, 600)) : '', x.contentType ? code(x.contentType) : '', x.type ? inline(x.type) : ''].filter(Boolean).join(' · ');
+      const about = [x.description ? inline(plainText(x.description, 600, true)) : '', x.contentType ? code(x.contentType) : '', x.type ? inline(x.type) : ''].filter(Boolean).join(' · ');
       if (about) out.push(about);
       if (x.fields.length) out.push(fieldList(x.fields).join('\n'));
       if (x.example) out.push(x.exampleFrom === 'saved' ? 'Saved example:' : 'Example made from the schema:', fence(x.example, /json/i.test(x.contentType ?? '') ? 'json' : ''));

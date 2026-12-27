@@ -165,6 +165,8 @@ const BY_NAME: [RegExp, string][] = [
   [/^(full|display|customer|user)_?name$/i, 'Jane Doe'],
   [/email$/i, 'jane@example.com'],
   [/^city$/i, 'Lisbon'],
+  [/^(name|title)$/i, 'Example'],
+  [/(^id|_id|[a-z]Id)$/, 'id_123'],
   [/^country(_?code)?$/i, 'PT'],
   [/^currency(_?code)?$/i, 'EUR'],
   [/^(postal|zip)_?code$/i, '1100-148'],
