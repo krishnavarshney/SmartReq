@@ -4,7 +4,7 @@
  */
 import type { ApiResponse, Snapshot, TestResult } from '../types';
 import type { Redactor } from '../utils/redact';
-import { cleanBody, compareBodies, compareHead, compareShape, describeChange, isBreaking, mediaType, parsePath, readBody, shapeOfBody, sortKeys, withoutIgnored, type Body, type Change, type CompareRules } from './compare';
+import { cleanBody, compareBodies, compareHead, compareShape, describeChange, dropIgnored, isBreaking, mediaType, parsePath, readBody, shapeOfBody, sortKeys, withoutIgnored, type Body, type Change, type CompareRules } from './compare';
 
 /** Name of the test result a snapshot check adds to a request. */
 export const SNAPSHOT_TEST = 'Matches the snapshot';
@@ -63,7 +63,7 @@ export const buildSnapshot = ({ environmentId, request, name, response, redact, 
   const matchBy = rules?.matchBy ?? previous?.matchBy;
   const wanted = rules?.mode ?? previous?.mode ?? 'shape';
   const values =
-    wanted !== 'values' || body.kind === 'empty' ? {} : body.kind === 'text' ? { text: body.text } : { body: sortDeep(body.value) };
+    wanted !== 'values' || body.kind === 'empty' ? {} : body.kind === 'text' ? { text: body.text } : { body: sortDeep(dropIgnored(body.value, ignore)) };
   const fits = new TextEncoder().encode(JSON.stringify(values, null, 2)).length <= MAX_VALUES_BYTES;
   const mode = wanted === 'values' && fits ? 'values' : 'shape';
   let shape: Record<string, string> | undefined;
@@ -94,6 +94,19 @@ export const buildSnapshot = ({ environmentId, request, name, response, redact, 
     ...(matchBy && Object.keys(matchBy).length ? { matchBy: sortKeys(matchBy) } : {}),
     ...(shape ? { shape } : values),
     ...(previous?.extra ? { extra: previous.extra } : {}),
+  };
+};
+
+/** The same approved response with other rules. Returns a copy; what was approved doesn't change. */
+export const withRules = (s: Snapshot, rules: Pick<CompareRules, 'ignore' | 'matchBy'>): Snapshot => {
+  const { matchBy: _, ...rest } = s;
+  const ignore = [...new Set(rules.ignore)].sort();
+  return {
+    ...rest,
+    ignore,
+    ...(rules.matchBy && Object.keys(rules.matchBy).length ? { matchBy: sortKeys(rules.matchBy) } : {}),
+    ...(s.shape ? { shape: withoutIgnored(s.shape, ignore) } : {}),
+    ...(s.body !== undefined ? { body: dropIgnored(s.body, ignore) } : {}),
   };
 };
 

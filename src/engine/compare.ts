@@ -177,6 +177,23 @@ export const shapeOfBody = (body: Body, ignore: string[] = []): Shape => {
   return sortKeys(Object.fromEntries([...types].map(([p, t]) => [p, [...t].sort((a, b) => (a === 'null' ? 1 : b === 'null' ? -1 : a < b ? -1 : 1)).join('|')])));
 };
 
+/** A JSON value without what the rules ignore, so noise doesn't end up in a saved file. Other items keep their position. */
+export const dropIgnored = (value: unknown, ignore: string[]): unknown => {
+  const ignored = compileRules(ignore);
+  const walk = (v: unknown, path: Segment[]): unknown => {
+    if (Array.isArray(v)) {
+      if (ignored([...path, ANY_ITEM])) return [];
+      return v.map((x, i) => {
+        const at: Segment[] = [...path, { t: 'item', at: String(i) }];
+        return ignored(at) ? null : walk(x, at);
+      });
+    }
+    if (!v || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.entries(v).flatMap(([k, x]) => (ignored([...path, { t: 'key', name: k }]) ? [] : [[k, walk(x, [...path, { t: 'key', name: k }])]])));
+  };
+  return ignore.length ? walk(value, []) : value;
+};
+
 /** Drop ignored paths from a shape that was saved before the rule existed. */
 export const withoutIgnored = (shape: Shape, ignore: string[]): Shape => {
   const ignored = compileRules(ignore);

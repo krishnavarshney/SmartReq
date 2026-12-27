@@ -3,7 +3,7 @@ import type { ApiResponse, Snapshot, Workspace } from '../types';
 import { collectSecrets, makeRedactor } from '../utils/redact';
 import { canWriteSnapshot, filesToWorkspace, planLoad, snapshotFile, workspaceToFiles } from '../storage/fileFormat';
 import { describeChange, isBreaking } from './compare';
-import { buildSnapshot, checkSnapshot, findSnapshot, MAX_VALUES_BYTES, putSnapshot, SNAPSHOT_TEST, SnapshotError, snapshotTest, type SnapshotInput } from './snapshot';
+import { buildSnapshot, checkSnapshot, findSnapshot, MAX_VALUES_BYTES, putSnapshot, SNAPSHOT_TEST, SnapshotError, snapshotTest, withRules, type SnapshotInput } from './snapshot';
 
 const none = makeRedactor([]);
 const response = (body: unknown, patch: Partial<ApiResponse> = {}): ApiResponse => ({ status: 200, statusText: 'OK', headers: { 'content-type': 'application/json; charset=utf-8' }, body, duration: 1, ...patch });
@@ -36,6 +36,16 @@ describe('snapshots', () => {
     expect(s.body).toEqual({ price: 100, token: '[redacted]', otpSecret: 0, echo: 'key [redacted]' });
     expect(checkSnapshot(s, response(body), redact)).toEqual([]);
     expect(checkSnapshot(s, response({ ...body, price: 0 }), redact).map(describeChange)).toEqual(['$.price changed: 100 → 0']);
+  });
+
+  it('leaves ignored values out of the file, and still matches', () => {
+    const body = { at: 'now', items: [{ id: 1, seen: 1 }, { id: 2, seen: 2 }], log: ['a'] };
+    const s = build(body, { rules: { mode: 'values', ignore: ['$.at', '$.items[*].seen', '$.log[*]', '$.items[0]'] } });
+    expect(s.body).toEqual({ items: [null, { id: 2 }], log: [] });
+    expect(check(s, { ...body, at: 'later', log: ['b', 'c'] })).toEqual([]);
+    const full = build(body, { rules: { mode: 'values' } });
+    expect(withRules(full, { ignore: ['$.at'] })).toEqual(build(body, { rules: { mode: 'values', ignore: ['$.at'] } }));
+    expect(withRules(build(body), { ignore: ['$.at'] })).toEqual(build(body, { rules: { ignore: ['$.at'] } }));
   });
 
   it('saves a response over the size limit as fields and types', () => {

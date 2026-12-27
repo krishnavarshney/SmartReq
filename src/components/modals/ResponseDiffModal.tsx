@@ -26,6 +26,21 @@ interface ResponseDiffModalProps {
     onClose: () => void;
     currentLogId?: number;
     currentTimestamp?: string;
+    /** Compare with this instead of a response from `history`. */
+    against?: {
+        /** Missing until there is something to compare with; `status` is shown meanwhile. */
+        response?: ApiResponse;
+        status: React.ReactNode;
+        title: string;
+        description: string;
+        /** What the left and right side are. */
+        names: [string, string];
+        /** Takes the place of the list of earlier responses. */
+        picker: React.ReactNode;
+        /** Takes the place of the changed fields, and is shown first. */
+        changes: React.ReactNode;
+        changeCount: number;
+    };
 }
 
 type Section = 'body' | 'headers' | 'changes';
@@ -211,7 +226,7 @@ const Metric: React.FC<{ label: string; children: React.ReactNode }> = ({ label,
     </div>
 );
 
-export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentResponse, history, onClose, currentLogId, currentTimestamp }) => {
+export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentResponse, history, onClose, currentLogId, currentTimestamp, against }) => {
     const candidates = useMemo(
         () =>
             history
@@ -229,12 +244,12 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
     const [viewType, setViewType] = useState<'split' | 'unified'>(() => (window.innerWidth < 900 ? 'unified' : 'split'));
     const [normalizeJson, setNormalizeJson] = useState(true);
     const [ignoreWhitespace, setIgnoreWhitespace] = useState(true);
-    const [section, setSection] = useState<Section>('body');
+    const [section, setSection] = useState<Section>(against ? 'changes' : 'body');
     const [cursor, setCursor] = useState(-1);
     const scrollRef = useRef<HTMLDivElement>(null);
 
     const selectedLog = candidates.find((log) => String(log.id) === selectedLogId);
-    const previous = useHydratedResponse(selectedLog?.response);
+    const previous = useHydratedResponse(against ? against.response : selectedLog?.response);
 
     const prepared = useMemo(() => {
         if (!previous) return null;
@@ -289,7 +304,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
 
     const footer = <Button variant="secondary" onClick={onClose}>Close</Button>;
 
-    if (candidates.length === 0) {
+    if (!against && candidates.length === 0) {
         return (
             <Modal show onClose={onClose} size="md" title="Compare responses" icon={<GitCompareArrows />} footer={footer}>
                 <EmptyState
@@ -304,9 +319,10 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
 
     const stats = prepared ? (section === 'headers' ? prepared.headerStats : prepared.bodyStats) : { added: 0, removed: 0 };
     const sectionOptions = [
+        ...(against ? [{ value: 'changes', label: `Changes${against.changeCount ? ` (${against.changeCount})` : ''}` }] : []),
         { value: 'body', label: `Body${prepared && (prepared.bodyStats.added || prepared.bodyStats.removed) ? ' •' : ''}` },
         { value: 'headers', label: `Headers${prepared && (prepared.headerStats.added || prepared.headerStats.removed) ? ' •' : ''}` },
-        ...(prepared?.isJson ? [{ value: 'changes', label: `Changed fields${prepared.summary.length ? ` (${prepared.summary.length})` : ''}` }] : []),
+        ...(!against && prepared?.isJson ? [{ value: 'changes', label: `Changed fields${prepared.summary.length ? ` (${prepared.summary.length})` : ''}` }] : []),
     ];
 
     return (
@@ -316,14 +332,14 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
             size="6xl"
             flush
             icon={<GitCompareArrows />}
-            title="Compare responses"
-            description="See what changed between an earlier response and the current one."
+            title={against?.title ?? 'Compare responses'}
+            description={against?.description ?? 'See what changed between an earlier response and the current one.'}
             footer={footer}
             className="sm:h-[min(860px,calc(100vh-3rem))]"
         >
             <div className="flex h-full min-h-0 flex-col">
                 <div className="flex flex-wrap items-end gap-3 border-b border-border px-5 py-3">
-                    <label className="flex min-w-[14rem] flex-1 flex-col gap-1 sm:max-w-sm">
+                    {against ? against.picker : <label className="flex min-w-[14rem] flex-1 flex-col gap-1 sm:max-w-sm">
                         <span className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Earlier response</span>
                         <Select value={selectedLogId} onValueChange={setSelectedLogId}>
                             <SelectTrigger aria-label="Earlier response to compare with">
@@ -337,7 +353,7 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
                                 ))}
                             </SelectContent>
                         </Select>
-                    </label>
+                    </label>}
                     <span className="hidden flex-1 sm:block" />
                     <SegmentedControl aria-label="Diff layout" size="sm" value={viewType} onChange={(v) => setViewType(v as 'split' | 'unified')} options={[{ value: 'split', label: 'Split' }, { value: 'unified', label: 'Unified' }]} />
                 </div>
@@ -404,7 +420,11 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
                 </div>
 
                 <div ref={scrollRef} className="min-h-[16rem] flex-1 overflow-auto bg-card" style={DIFF_THEME}>
-                    {!prepared ? (
+                    {against && !prepared ? (
+                        against.status
+                    ) : against && section === 'changes' ? (
+                        against.changes
+                    ) : !prepared ? (
                         <EmptyState compact message="Choose an earlier response to compare." />
                     ) : section === 'changes' ? (
                         prepared.summary.length === 0 ? (
@@ -461,6 +481,11 @@ export const ResponseDiffModal: React.FC<ResponseDiffModalProps> = ({ currentRes
                         </>
                     )}
                 </div>
+                {against?.response && (
+                    <div className="shrink-0 truncate border-t border-border px-5 py-1.5 text-meta text-muted-foreground">
+                        Comparing {against.names[0]} (left) with {against.names[1]} (right)
+                    </div>
+                )}
                 {currentTimestamp && previous && (
                     <div className="shrink-0 border-t border-border px-5 py-1.5 text-meta text-muted-foreground">
                         Comparing {formatWhen(selectedLog?.timestamp)} (left) with {formatWhen(currentTimestamp)} (right)
