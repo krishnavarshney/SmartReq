@@ -42,26 +42,19 @@ export const mcpCommand: Command = {
     const rateLimit = whole('rate-limit', 60, 1)!;
     const timeoutMs = whole('timeout', undefined, 0);
 
-    // Editors start this in the background, where an exit is easy to miss. A secret that isn't
-    // there yet is a note to the assistant instead.
+    // Editors start this in the background, where an exit is easy to miss. So a value that isn't
+    // there yet doesn't stop it: the workspace's own value is used, and if that's empty too the
+    // assistant is told.
     const shellNames: string[] = [];
     const vars: string[] = [];
     for (const raw of list(o, 'var')) {
-      const name = raw.split('=')[0].trim();
-      if (raw.includes('=')) {
-        const value = raw.slice(raw.indexOf('=') + 1);
-        vars.push(UNFILLED.test(value) ? `${name}=` : raw);
-        if (UNFILLED.test(value)) io.err(c.yellow(`! ${name} was given as ${value}, so the editor didn't fill it in. It's treated as empty.`));
-        continue;
-      }
+      const eq = raw.indexOf('=');
+      const name = (eq === -1 ? raw : raw.slice(0, eq)).trim();
       if (!name) throw new UsageError(`--var "${raw}" has no name. Use --var NAME=value or --var NAME.`);
-      shellNames.push(name);
-      const value = io.env[name];
+      if (eq === -1) shellNames.push(name);
+      const value = eq === -1 ? io.env[name] : raw.slice(eq + 1);
       if (value !== undefined && !UNFILLED.test(value)) vars.push(`${name}=${value}`);
-      else {
-        vars.push(`${name}=`);
-        io.err(c.yellow(value === undefined ? `! ${name} isn't set in the environment, so requests that need it will fail.` : `! ${name} is the text ${value}: the editor didn't fill it in. Set ${name} where the editor starts, or in an env file it reads.`));
-      }
+      else io.err(c.yellow(`! ${name} ${value === undefined ? "isn't set in the environment" : `is the text ${value}, so the editor didn't fill it in`}. The value saved in the workspace is used if there is one.`));
     }
 
     const { root, workspace } = await loadWorkspace(folder);

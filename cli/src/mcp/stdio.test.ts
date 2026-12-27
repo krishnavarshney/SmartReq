@@ -153,6 +153,16 @@ describe('smartreq mcp over stdio', () => {
       expect(c.stderr()).toMatch(env.apiKey ? /didn't fill it in/ : /isn't set in the environment/);
       await c.close();
     }
+    // A secret saved next to the workspace is used when the shell doesn't have one.
+    const file = join(ws, 'environments/local.secret.json');
+    await writeFile(file, JSON.stringify({ variables: [{ key: 'apiKey', value: KEY }] }));
+    const c = connect([], {});
+    await hello(c);
+    const r = await c.ask('tools/call', { name: 'send_request', arguments: { id: 'get-user' } });
+    expect(hits[0].key).toBe(KEY);
+    expect(r.result.content[0].text).not.toContain(KEY);
+    await c.close();
+    await rm(file);
   });
 
   it('explains a bad command line and exits with 2', async () => {
