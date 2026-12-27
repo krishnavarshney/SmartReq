@@ -44,15 +44,16 @@ export const mcpConfig = ({ editor, folder, environment, secretNames, allowWrite
   const relative = !/^([/~\\]|[a-z]:|\$\{)/i.test(path);
   // Cursor doesn't say which folder it starts servers in, so the path is spelled out.
   const where = editor === 'cursor' && relative ? `\${workspaceFolder}/${path.replace(/^\.\/+/, '')}` : path;
-  const args = ['-y', 'smartreq', 'mcp', where, ...(environment ? ['-e', environment] : []), ...(allowWrites ? ['--allow-writes'] : []), ...secretNames.flatMap((n) => ['--var', n])];
+  // One line per option, so a flag stays next to its value.
+  const lines = [['-y', 'smartreq', 'mcp', where], ...(environment ? [['-e', environment]] : []), ...(allowWrites ? [['--allow-writes']] : []), ...secretNames.map((n) => ['--var', n])];
   const env = Object.fromEntries(secretNames.map((n) => [n, editor === 'cursor' ? `\${env:${shellName(n)}}` : `\${${shellName(n)}}`]));
   const server = {
     ...(editor === 'claude' ? {} : { type: 'stdio' }),
     command: 'npx',
-    args,
+    args: '@args',
     ...(secretNames.length ? { env } : {}),
     ...(editor === 'vscode' ? { tools: ['*'] } : {}),
   };
-  // Arguments on one line: a flag and its value belong together, and it's shorter to read.
-  return JSON.stringify({ mcpServers: { smartreq: { ...server, args: '@args' } } }, null, 2).replace('"@args"', () => `[${args.map((a) => JSON.stringify(a)).join(', ')}]`);
+  const args = lines.map((line) => `        ${line.map((a) => JSON.stringify(a)).join(', ')}`).join(',\n');
+  return JSON.stringify({ mcpServers: { smartreq: server } }, null, 2).replace('"@args"', () => `[\n${args}\n      ]`);
 };

@@ -21,7 +21,7 @@ test('copies a config for each editor, with secret names and no values', async (
   await page.getByRole('button', { name: 'Open settings' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('tab', { name: 'Agent' }).click();
-  const section = dialog.getByRole('group', { name: 'Connect to an AI editor' });
+  const section = dialog.locator('fieldset', { hasText: 'Connect to an AI editor' });
   const config = section.getByTestId('mcp-config');
   const server = async () => JSON.parse((await config.textContent())!).mcpServers.smartreq;
 
