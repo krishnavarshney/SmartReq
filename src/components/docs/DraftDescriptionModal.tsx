@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { diffWords } from 'diff';
+import { diffSentences } from 'diff';
 import { Settings, Sparkles } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -68,7 +68,7 @@ export const DraftDescriptionModal: React.FC<{ node: Collection | RequestNode; o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
-  const parts = useMemo(() => (state.status === 'writing' ? [] : diffWords(before, state.text)), [before, state]);
+  const parts = useMemo(() => (state.status === 'writing' ? [] : diffSentences(before, state.text)), [before, state]);
   const title = `Draft a description of “${node.name}”`;
 
   if (!ai.ready) {
@@ -117,7 +117,7 @@ export const DraftDescriptionModal: React.FC<{ node: Collection | RequestNode; o
         ) : (
           <>
             <Button variant="secondary" onClick={onClose}>
-              {before ? 'Keep the current one' : 'Discard'}
+              {before ? 'Keep current' : 'Discard'}
             </Button>
             <Button variant="secondary" onClick={() => void run()}>
               Draft again
@@ -142,7 +142,7 @@ export const DraftDescriptionModal: React.FC<{ node: Collection | RequestNode; o
             <p className="flex min-h-32 items-center justify-center rounded-lg border border-border text-body text-muted-foreground">Waiting for the model…</p>
           ))}
         {!writing && state.text && (
-          <div role="region" aria-label={before ? 'Changes to the description' : 'Draft'} tabIndex={0} className="focus-ring max-h-96 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs leading-5 whitespace-pre-wrap text-foreground">
+          <div role="region" aria-label={before ? 'Changes to the description' : 'Draft'} tabIndex={0} className="focus-ring max-h-96 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs leading-5 whitespace-pre-wrap wrap-anywhere text-foreground">
             {parts.map((p, i) =>
               p.added && before ? (
                 <ins key={i} className="rounded-xs bg-success/15 text-success-text no-underline">

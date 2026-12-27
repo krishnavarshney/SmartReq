@@ -116,6 +116,15 @@ export const PublishDocsModal: React.FC<{ collection: Collection; onClose: () =>
   }, [workspace, collection, title, environment, includeExamples, tryIt]);
 
   const summary = built?.build.summary;
+  // The same value in many requests is one thing to check.
+  const values = useMemo(() => {
+    const byText = new Map<string, string[]>();
+    for (const v of summary?.values ?? []) {
+      const text = `${v.name}: ${v.value}`;
+      byText.set(text, [...(byText.get(text) ?? []), v.where]);
+    }
+    return [...byText];
+  }, [summary]);
   const empty = !!summary && summary.requests === 0;
   const command = [
     'npx smartreq docs ./api',
@@ -218,7 +227,7 @@ export const PublishDocsModal: React.FC<{ collection: Collection; onClose: () =>
               </Select>
               <p className="text-xs text-muted-foreground">Only its address is published, never another value.</p>
             </div>
-            <Option label="Include saved responses" hint="Known secrets are removed. Other data in them is published as it is." checked={includeExamples} onChange={setIncludeExamples} />
+            <Option label="Include examples" hint="Saved responses and the spec's own examples. Known secrets are removed, other data is published as it is." checked={includeExamples} onChange={setIncludeExamples} />
             <Option label="Let readers try requests" hint="Adds a form that calls the API from the page. Needs an address." checked={tryIt} onChange={setTryIt} />
           </div>
 
@@ -244,13 +253,12 @@ export const PublishDocsModal: React.FC<{ collection: Collection; onClose: () =>
                     {summary.bases.length ? <Rows items={summary.bases.map((b) => <code className="font-mono text-xs">{b}</code>)} /> : 'None'}
                   </Fact>
                   <Fact label="Values written in requests">
-                    {summary.values.length ? (
+                    {values.length ? (
                       <Rows
-                        items={summary.values.map((v) => (
-                          <span title={v.where}>
-                            <code className="font-mono text-xs">
-                              {v.name}: {v.value}
-                            </code>
+                        items={values.map(([text, where]) => (
+                          <span title={where.join('\n')}>
+                            <code className="font-mono text-xs">{text}</code>
+                            {where.length > 1 && <span className="text-xs text-muted-foreground"> in {where.length} requests</span>}
                           </span>
                         ))}
                       />

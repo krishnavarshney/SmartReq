@@ -445,7 +445,7 @@ test('an AI draft is shown as changes, and saved only when accepted', async ({ p
   expect(sent).toContain('GET /orders');
   expect(sent).not.toMatch(/tok-secret-99|api\.shop\.example|\b20\b|Old words/);
 
-  await dialog.getByRole('button', { name: 'Keep the current one' }).click();
+  await dialog.getByRole('button', { name: 'Keep current' }).click();
   await expect(field).toHaveValue('Old words here.');
   await page.getByRole('button', { name: 'Draft with AI' }).click();
   await dialog.getByRole('button', { name: 'Use this' }).click();

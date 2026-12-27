@@ -79,7 +79,7 @@ main:focus { outline: none; }
 .icon:active, .button:active { transform: scale(0.97); }
 .search-button { align-items: center; gap: 8px; width: 240px; height: 34px; padding: 0 8px 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); font-size: 13px; transition: border-color 120ms, color 120ms; }
 .search-button span { margin-right: auto; line-height: 20px; }
-kbd { padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--muted); font-size: 11px; line-height: 16px; }
+kbd { flex: none; white-space: nowrap; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--muted); font-size: 11px; line-height: 16px; }
 .menu-button { display: none; }
 .i-moon { display: none; }
 :root[data-theme='light'] .i-moon { display: block; }
@@ -304,6 +304,8 @@ fieldset:has(label:nth-of-type(n + 12) :checked) ~ .pane:nth-of-type(n + 12) { d
 .button.quiet { border: 1px solid var(--border); background: var(--card); color: var(--foreground); }
 .try-open { align-self: flex-start; flex: none; }
 .try { flex: 0 1 auto; min-height: 220px; overflow-y: auto; }
+/* The real answer takes the example's place while there is one column of both. */
+@media (min-width: 1181px) { .side:has(.result:not([hidden])) .example-panel { display: none; } }
 .try form { display: grid; gap: 14px; padding: 16px; }
 .try-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
 .try-head h2 { font-size: 14px; }

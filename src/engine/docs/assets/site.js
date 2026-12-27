@@ -341,7 +341,12 @@
 
       function problem(title, text) {
         result.replaceChildren(el('div', { class: 'problem' }, [el('strong', { text: title }), el('span', { text: text })]));
+        show();
+      }
+
+      function show() {
         result.hidden = false;
+        result.scrollIntoView({ block: 'nearest' });
       }
 
       function submit(e) {
@@ -406,7 +411,7 @@
                 el('p', { class: 'top' }, [el('span', { class: 'status ' + (res.ok ? 'ok' : 'bad'), text: String(res.status) }), el('span', { text: res.statusText }), el('span', { class: 'type', text: ms + ' ms' })]),
                 el('pre', { tabindex: '0', 'aria-label': 'Response body', text: pretty || '(empty)' })
               );
-              result.hidden = false;
+              show();
             });
           })
           .catch(function () {
