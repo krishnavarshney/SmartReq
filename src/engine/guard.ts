@@ -108,16 +108,17 @@ export interface TakenVariable {
 }
 
 /**
- * Turn a literal `:name` path segment into a variable, so it can be given like any other.
- * A segment already filled from a variable is left alone.
+ * Turn literal `:name` path segments into variables of that name, so they can be given like any
+ * other. A segment already filled from a variable is left alone. Without `names`, opens them all.
  */
-export const openPathVariables = (request: ApiRequest): ApiRequest => ({
-  ...request,
-  ...(request.pathVariables ? { pathVariables: request.pathVariables.map((p) => (p.key && !namesIn(p.value).length ? { ...p, value: `{{${p.key}}}` } : p)) } : {}),
-});
-
-/** Variables that keep the workspace's `:name` values when openPathVariables was used and none was given. */
-export const pathDefaults = (request: ApiRequest): KeyValueItem[] => on(request.pathVariables).filter((p) => p.value && !namesIn(p.value).length);
+export const openPathVariables = (request: ApiRequest, names?: string[]): ApiRequest => {
+  if (!request.pathVariables?.length) return request;
+  const wanted = names && new Set(names.map(lower));
+  return {
+    ...request,
+    pathVariables: request.pathVariables.map((p) => (p.key && !namesIn(p.value).length && (!wanted || wanted.has(lower(p.key))) ? { ...p, value: `{{${p.key}}}`, enabled: true } : p)),
+  };
+};
 
 /** Every variable the request uses, and which of them a model may not set. */
 export const variablesTaken = (
@@ -293,6 +294,7 @@ export const createGuard = (options: GuardOptions) => {
     }
 
     const derived = new Set<string>();
+    let values = data;
     let check: ((final: FinalApiRequest) => void) | undefined;
     let onScript: NonNullable<SendHooks['build']>['onScript'];
 
@@ -307,20 +309,20 @@ export const createGuard = (options: GuardOptions) => {
         return { final, scriptVariables };
       };
       const plain = without('1', false);
-      const scripted = !!request.preRequestScript?.trim();
       onScript = (result) => {
+        values = result.variables;
         for (const [k, v] of Object.entries(result.variables)) if (!untrusted.has(k) && plain.scriptVariables[k] !== v) derived.add(k);
         return derived;
       };
       check = (final) => {
         if (route(final) !== route(plain.final)) throw new GuardError('The values given change the host, the method or a routing header of this request.');
-        if (!scripted || final.preRequestError) return;
-        // Templates escape what they insert. A script doesn't, so check it kept every value in its place.
+        if (final.preRequestError) return;
+        // Templates escape most of what they insert. A script doesn't, so check every value kept to its place.
         const mine = layout(final);
         const [one, two] = [without('1', true).final, without('2', true).final];
         const same = layout(plain.final);
         const ok = fits(mine, same, same) || (!one.preRequestError && !two.preRequestError && fits(mine, layout(one), layout(two)));
-        if (!ok) throw new GuardError("The values given change more than their own place in the request, through its pre-request script.");
+        if (!ok) throw new GuardError("The values given change more than their own place in the request.");
       };
     }
 
@@ -331,7 +333,7 @@ export const createGuard = (options: GuardOptions) => {
       beforeRedirect: () => options.beforeSend?.(),
       beforeSend: (final) => {
         check?.(final);
-        if (untrusted.size) checkRawBody(request, final, new Set([...untrusted, ...derived]), data, lookup);
+        if (untrusted.size) checkRawBody(request, final, new Set([...untrusted, ...derived]), values, lookup);
         const method = writeMethod(final);
         const refused = method && options.refuseWrite(ctx, method);
         if (refused) throw new GuardError(refused);
