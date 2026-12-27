@@ -19,7 +19,7 @@ const start = async (env: string) => {
     if (rq.method === 'OPTIONS') return void rs.writeHead(204, cors).end();
     hits.push({ env, method: rq.method!, path: rq.url!, key: String(rq.headers['x-api-key'] ?? '') });
     const { total, ...rest } = order(servers[env].url);
-    const body = { ...rest, echo: `key ${rq.headers['x-api-key']}`, total };
+    const body = { ...rest, seen: `key ${rq.headers['x-api-key']}`, total };
     rs.writeHead(200, { ...cors, 'content-type': 'application/json' });
     rs.end(JSON.stringify(patch[env]?.(body) ?? body));
   });
