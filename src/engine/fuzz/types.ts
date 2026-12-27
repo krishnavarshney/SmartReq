@@ -37,6 +37,8 @@ export interface FuzzCase {
   n: number;
   kind: CaseKind;
   changes: Change[];
+  /** Which change breaks the rule, in an invalid case. */
+  broken?: number;
 }
 
 export type FindingType =

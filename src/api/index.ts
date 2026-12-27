@@ -114,6 +114,8 @@ export interface ApiCallOptions {
   signal?: AbortSignal;
   /** Override the request's own timeout. 0 disables it. */
   timeoutMs?: number;
+  /** The fetch cache mode. `no-store` makes sure the server answers, not the browser's cache. */
+  cache?: RequestCache;
 }
 
 /** Problems found before sending (script error, unresolved variable, bad URL), as a status-0 response. */
@@ -183,6 +185,7 @@ export const realApiCall = async (req: FinalApiRequest, options: ApiCallOptions 
       body: hasBody ? req.body : undefined,
       signal: controller.signal,
       redirect: req.settings?.followRedirects === false ? 'manual' : 'follow',
+      ...(options.cache ? { cache: options.cache } : {}),
     });
 
     if (response.type === 'opaqueredirect') {

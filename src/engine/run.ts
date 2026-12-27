@@ -91,11 +91,21 @@ export interface SendHooks {
 
 const MAX_REDIRECTS = 10;
 
-const callSameOrigin = async (final: FinalApiRequest, options: Parameters<typeof realApiCall>[1]): Promise<ApiResponse> => {
+/**
+ * Send a built request, following redirects only within its own origin.
+ * @param beforeRedirect Called with each follow-up request. Throw to stop it.
+ * @param call What sends one request, e.g. the app's agent-aware sender.
+ */
+export const callSameOrigin = async (
+  final: FinalApiRequest,
+  options: Parameters<typeof realApiCall>[1],
+  beforeRedirect?: (next: FinalApiRequest) => void,
+  call: typeof realApiCall = realApiCall
+): Promise<ApiResponse> => {
   const follow = final.settings?.followRedirects !== false;
   let request: FinalApiRequest = { ...final, settings: { ...final.settings, followRedirects: false } };
   for (let hops = 0; ; hops++) {
-    const response = await realApiCall(request, options);
+    const response = await call(request, options);
     const location = response.headers.location;
     if (!follow || hops >= MAX_REDIRECTS || ![301, 302, 303, 307, 308].includes(response.status) || !location) return response;
     const from = new URL(normalizeUrl(request.url));
@@ -108,6 +118,7 @@ const callSameOrigin = async (final: FinalApiRequest, options: Parameters<typeof
       url: to.href,
       ...(toGet ? { method: 'GET' as const, body: undefined, headers: request.headers.filter((h) => !/^content-/i.test(h.key)) } : {}),
     };
+    beforeRedirect?.(request);
   }
 };
 

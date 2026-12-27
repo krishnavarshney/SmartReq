@@ -487,7 +487,7 @@ export const planCases = (input: { key: string; request: ApiRequest; final: Fina
   for (let i = 0; singles.length < usable.length; i++) for (const q of queues) if (q[i]) singles.push(q[i]);
 
   const cases: FuzzCase[] = [];
-  const push = (kind: CaseKind, changes: Change[]) => cases.push({ n: cases.length + 1, kind, changes });
+  const push = (kind: CaseKind, changes: Change[], broken = 0) => cases.push({ n: cases.length + 1, kind, changes, ...(kind === 'invalid' ? { broken } : {}) });
 
   if (security?.required) {
     const plan = planWithoutAuth(security, request, final, body, {
@@ -499,6 +499,20 @@ export const planCases = (input: { key: string; request: ApiRequest; final: Fina
   }
 
   const harmless = usable.filter((c) => c.kind !== 'invalid');
+  // Bugs that need two values usually need an unusual state of each: a flag, a choice, something
+  // left out or empty. There are few of those, so every pair gets its turn before the random mixes.
+  const states = harmless.filter((c) => /:(missing|true|false|null|empty|zero|enum-.*)$/.test(c.changes[0].rule)).slice(0, 60);
+  const pairs = rng.shuffle(states.flatMap((a, i) => states.slice(i + 1).flatMap((b) => (overlaps(a.changes[0], b.changes[0]) ? [] : [[a, b]]))));
+  const pair = (): boolean => {
+    for (let p = pairs.pop(); p; p = pairs.pop()) {
+      const kind = p.some((c) => c.kind === 'probe') ? 'probe' : 'valid';
+      const changes = p.flatMap((c) => c.changes);
+      if (!allowed(kind, changes) || !isNew(changes)) continue;
+      push(kind, changes);
+      return true;
+    }
+    return false;
+  };
   /** Several values at once, at most one of them breaking a rule. */
   const combination = (): boolean => {
     for (let attempt = 0; attempt < 10; attempt++) {
@@ -514,6 +528,7 @@ export const planCases = (input: { key: string; request: ApiRequest; final: Fina
       const changes = picked.flatMap((p) => p.changes);
       // An invalid value next to one there's no spec for can't be judged, but can still crash.
       if (!allowed(kind, changes) || !isNew(changes)) continue;
+      // The invalid value, if there is one, was picked first.
       push(kind, changes);
       return true;
     }
@@ -523,12 +538,14 @@ export const planCases = (input: { key: string; request: ApiRequest; final: Fina
   const fields = byField.size;
   let next = 0;
   let misses = 0;
+  let mixed = 0;
+  const mix = () => (mixed++ % 2 ? combination() || pair() : pair() || combination());
   while (cases.length < maxCases && misses < 20) {
     // Three single values, then a combination: single ones say more about what went wrong.
     if (next < singles.length && (cases.length % 4 !== 3 || fields < 2)) {
       const c = singles[next++];
       push(c.kind, c.changes);
-    } else if (fields > 1 && combination()) misses = 0;
+    } else if (fields > 1 && mix()) misses = 0;
     else if (next < singles.length) {
       const c = singles[next++];
       push(c.kind, c.changes);

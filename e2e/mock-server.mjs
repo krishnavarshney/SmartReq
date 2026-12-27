@@ -9,9 +9,11 @@
 //   GET /echo      -> the request's method, path and headers as JSON
 //   GET /no-cors   -> JSON with NO Access-Control-* headers (browsers block it; the agent doesn't),
 //                     echoing the Cookie header and setting two cookies
+//   /fuzz/…        -> routes with planted bugs for the fuzzer, see fuzz-routes.mjs
 import http from 'node:http';
 import { buildSchema, graphql } from 'graphql';
 import { createHash } from 'node:crypto';
+import { handleFuzz } from './fuzz-routes.mjs';
 
 const port = Number(process.env.MOCK_PORT || 4010);
 
@@ -49,6 +51,7 @@ http
       res.writeHead(204);
       return res.end();
     }
+    if (handleFuzz(req, res)) return;
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/echo') {
       res.setHeader('Content-Type', 'application/json');
