@@ -59,7 +59,8 @@ const showBody = (response: ApiResponse, redact: <T>(v: T) => T, limit: number, 
   if (typeof response.body === 'string' && response.body.startsWith('data:') && /^image\//i.test(response.headers['content-type'] ?? '')) {
     return { body: `[${response.headers['content-type']}, ${kb(response.size?.body ?? 0)}, not shown]` };
   }
-  let body: unknown = redact(parseBody(response.body));
+  // As text, so a secret used as a JSON key goes too.
+  let body: unknown = parseBody(redact(typeof response.body === 'string' ? response.body : (JSON.stringify(response.body) ?? '')));
   if (path) {
     const at = getValueAtPath(body, path);
     if (!at.found) throw new ToolError(`The request was sent and answered ${response.status}, but there is nothing at "${path}" in the response. ${outline(body) ? `It has: ${outline(body)}.` : "The body isn't JSON."}`);
@@ -473,7 +474,8 @@ export const createTools = async (options: McpOptions) => {
     call: async (tool: ToolDefinition, input: Record<string, unknown>, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> => {
       try {
         const result = await tool.run(input, signal);
-        return { text: JSON.stringify((await workspace.get()).redact(result), null, 1), isError: false };
+        const { redact } = await workspace.get();
+        return { text: redact(JSON.stringify(redact(result), null, 1)), isError: false };
       } catch (e) {
         return { text: workspace.redactMessage(e instanceof Error ? e.message : String(e)), isError: true };
       }

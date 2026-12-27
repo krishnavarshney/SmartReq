@@ -86,6 +86,8 @@ const workspace = (): Workspace => ({
         req('xml', 'XML', { method: 'POST', url: '{{baseUrl}}/xml', body: { type: 'raw', rawContentType: 'application/xml', rawBody: '<a>{{text}}</a>' } }),
         req('cookie', 'Cookie', { url: '{{baseUrl}}/users/1', preRequestScript: "pm.request.headers.add('Cookie', 'theme=' + pm.variables.get('theme'));" }),
         req('partner', 'Partner', { url: '{{baseUrl}}/echo', queryParams: [kv('p', '{{partner}}')] }),
+        req('straddle', 'Straddle', { url: '{{baseUrl}}/straddle', headers: key }),
+        req('account', 'Account', { url: '{{baseUrl}}/users/1', headers: [kv('X-Access-Token', '{{account}}')] }),
         req('ws', 'Socket', { protocol: 'ws', url: 'ws://x' }),
       ],
     },
@@ -110,7 +112,7 @@ const workspace = (): Workspace => ({
       ],
     },
     { id: 'f3', name: 'Writes', nodes: [step('one', { requestId: 'get' }), step('two', { name: 'Inline write', request: inline({ method: 'POST', url: '{{baseUrl}}/users' }) })] },
-    { id: 'f4', name: 'Script writes', stopOnFailure: false, nodes: [step('one', { requestId: 'get' }), step('two', { name: 'Hidden', request: inline({ url: '{{baseUrl}}/users/9', preRequestScript: "pm.request.method='DELETE'" }) }), step('three', { name: 'Uses step 1 and 3', request: inline({ url: '{{baseUrl}}/users/{{steps.1.body.next}}' }) })] },
+    { id: 'f4', name: 'Script writes', stopOnFailure: false, nodes: [step('one', { requestId: 'get' }), step('two', { name: 'Hidden', request: inline({ url: '{{baseUrl}}/users/9', preRequestScript: "pm.request.method='DELETE'" }) }), step('three', { name: 'Uses step 1 and 3', request: inline({ url: '{{baseUrl}}/users/{{steps.1.body.next}}' }) }), step('four', { name: 'Uses step 3', request: inline({ url: '{{baseUrl}}/users/{{steps.3.body.id}}/after' }) })] },
     { id: 'f5', name: 'Linked write', nodes: [step('one', { requestId: 'create' })] },
     { id: 'f6', name: 'Server picks the host', nodes: [step('one', { requestId: 'get', extractions: [{ id: 'x', name: 'self', source: 'BODY_JSON', path: 'self' }] }), step('two', { name: 'Follow', request: inline({ url: '{{self}}/users/5' }) })] },
   ],
@@ -192,7 +194,9 @@ beforeAll(async () => {
     if (url.pathname === '/redirect-in') return { status: 302, headers: { location: '/users/3' }, body: {} };
     if (url.pathname === '/say') return { body: { said: url.searchParams.get('v') } };
     if (url.pathname === '/big') return { body: { items: Array.from({ length: 3000 }, (_, i) => ({ id: i, text: 'é'.repeat(10) })), note: 'end' } };
-    if (url.pathname === '/echo') return { headers: { 'x-echo': String(h.headers['x-api-key'] ?? '') }, body: { headers: h.headers, url: h.url, token: 'server-made-token' } };
+    if (url.pathname === '/echo') return { headers: { 'x-echo': String(h.headers['x-api-key'] ?? '') }, body: { headers: h.headers, seen: Object.values(h.headers), [`key ${h.headers['x-api-key']}`]: 1, url: h.url, token: 'server-made-token' } };
+    // The key starts just before the 20 KB cut and ends after it.
+    if (url.pathname === '/straddle') return { body: { pad: 'x'.repeat(20 * 1024 - 32), k: `${h.headers['x-api-key']}`.repeat(3) } };
     return { body: { id: url.pathname.split('/').pop(), next: '42', self: base } };
   });
 });
@@ -212,7 +216,7 @@ describe('finding and sending', () => {
   it('lists, filters and pages', async () => {
     const c = await open();
     const all = (await c.use('list_requests')).json;
-    expect(all.total).toBe(25);
+    expect(all.total).toBe(27);
     expect(all.requests[0]).toEqual({ id: 'get', path: 'Users/Get user', method: 'GET', url: '{{baseUrl}}/users/{{userId}}', description: 'One user' });
     expect(all.flows.map((f: { name: string }) => f.name)).toContain('Read twice');
     expect((await c.use('list_requests', { folder: 'orders' })).json.requests.map((r: { id: string }) => r.id)).toEqual(['list-orders']);
@@ -370,6 +374,7 @@ describe('the host and credentials', () => {
     refused(await send(c, 'nested-host', { hostName: new URL(evilBase).host }), /"hostName" decides which host/);
     refused(await send(c, 'get', { apiKey: 'mine' }), /"apiKey" is a credential/);
     refused(await send(c, 'basic', { signer: 'mine' }), /"signer" is a credential/);
+    refused(await send(c, 'account', { account: 'mine' }), /"account" is a credential/);
     refused(await send(c, 'basic', { login: 'admin:x' }), /"login" is a credential/);
   });
 
@@ -494,6 +499,8 @@ describe('secrets', () => {
     const r = await send(c, 'throws');
     expect(r.json.message).toMatch(/not valid JSON/);
     expect(r.text).not.toMatch(/SENTINEL|secret-9/);
+    expect((await send(c, SENTINEL)).text).not.toMatch(/SENTINEL/);
+    expect((await send(c, 'echo', undefined, { response_path: 'nope' })).text).not.toMatch(/SENTINEL/);
   });
 
   it('say when one is missing', async () => {
@@ -539,8 +546,8 @@ describe('running tests and flows', () => {
 
   it("refuses a step whose script writes, and keeps its place in {{steps.N}}", async () => {
     const r = (await (await open()).use('run_flow', { flow: 'Script writes' })).json;
-    expect(r.steps.map((s: { outcome: string }) => s.outcome)).toEqual(['passed', 'error', 'passed']);
-    expect(hits.map((h) => `${h.method} ${h.url}`)).toEqual(['GET /users/1', 'GET /users/42']);
+    expect(r.steps.map((s: { outcome: string }) => s.outcome)).toEqual(['passed', 'error', 'passed', 'passed']);
+    expect(hits.map((h) => `${h.method} ${h.url}`)).toEqual(['GET /users/1', 'GET /users/42', 'GET /users/42/after']);
   });
 
   it("doesn't follow a host the assistant had the server repeat", async () => {
