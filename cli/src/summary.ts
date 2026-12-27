@@ -11,7 +11,8 @@ import type { Summary } from './report';
 export const SUMMARY_LIMIT = 900 * 1024;
 
 const bytes = (s: string) => Buffer.byteLength(s, 'utf8');
-const clip = (s: string, max: number) => ([...s.slice(0, max + 1)].length > max ? `${[...s.slice(0, max)].join('').replace(/[\ud800-\udbff]$/, '')}...` : s);
+/** Never ends on half of a surrogate pair. */
+const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max).replace(/[\ud800-\udbff]$/, '')}...` : s);
 /** Characters that hide or reorder text, and control characters other than line breaks. */
 // eslint-disable-next-line no-control-regex
 const clean = (s: string) => s.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ');
@@ -48,25 +49,27 @@ export const toMarkdown = (results: CaseResult[], summary: Summary, meta: Summar
     '',
   ].join('\n');
 
-  const rows = failed.map((r) => {
+  // Built one at a time: only what fits is worth escaping.
+  const rows = failed.map((r) => () => {
     const test = r.tests.find((t) => !t.passed);
     const reason = test ? `${code(test.name)}${test.error ? `<br>${code(test.error, 300)}` : ''}` : code(r.message ?? r.outcome, 300);
     return `| ${code(`${r.method} ${r.suite} / ${r.name}`)} | ${r.status || 'no response'} | ${reason} |\n`;
   });
   const changes = failed.flatMap((r) => {
     const test = r.tests.find((t) => !t.passed && t.name === SNAPSHOT_TEST_NAME);
-    return test ? [`${code(`${r.method} ${r.suite} / ${r.name}`)}\n\n${pre(test.error ?? 'The response changed.')}\n\n`] : [];
+    return test ? [() => `${code(`${r.method} ${r.suite} / ${r.name}`)}\n\n${pre(test.error ?? 'The response changed.')}\n\n`] : [];
   });
 
   // Room for the "not shown" lines, so the cap holds whatever is cut.
   let left = limit - bytes(head) - 400;
   let out = head;
-  const section = (title: string, items: string[], share: number) => {
+  const section = (title: string, items: (() => string)[], share: number) => {
     if (!items.length) return;
     let room = Math.min(left - bytes(title), share);
     let shown = 0;
     let body = '';
-    for (const item of items) {
+    for (const build of items) {
+      const item = build();
       if (bytes(item) > room) break;
       room -= bytes(item);
       body += item;
