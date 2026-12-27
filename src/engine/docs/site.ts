@@ -64,7 +64,7 @@ const safePath = (p: unknown): p is string => typeof p === 'string' && !!p && !/
  */
 export const planOutput = (existing: string[], manifest: string | undefined, next: SiteFiles): OutputPlan => {
   // Things that are there without anyone putting them there.
-  const present = existing.filter((p) => !/(^|\/)(\.DS_Store|Thumbs\.db)$/.test(p) && !p.startsWith('.git/'));
+  const present = existing.filter((p) => !/(^|\/)(\.DS_Store|Thumbs\.db)$/.test(p) && !/^\.git(\/|$)/.test(p));
   if (!present.length) return { remove: [] };
   let own: string[] | undefined;
   try {
@@ -76,7 +76,9 @@ export const planOutput = (existing: string[], manifest: string | undefined, nex
   if (!own) return { remove: [], refuse: "isn't empty, and SmartReq didn't make what's in it. Choose an empty folder, or one with an earlier build of these docs" };
   const mine = new Set([...own, MANIFEST]);
   const here = new Set(present);
-  const taken = Object.keys(next).filter((p) => here.has(p) && !mine.has(p));
+  // A file, or a link to another folder, where this build needs a folder also counts.
+  const blocked = (p: string) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/')).find((d) => here.has(d));
+  const taken = [...new Set(Object.keys(next).flatMap((p) => (here.has(p) && !mine.has(p) ? [p] : blocked(p) ?? [])))];
   if (taken.length) return { remove: [], refuse: `has ${taken.slice(0, 3).join(', ')}${taken.length > 3 ? ` and ${taken.length - 3} more` : ''}, which the last build didn't make and this one would replace. Move ${taken.length === 1 ? 'it' : 'them'} first` };
   return { remove: own.filter((p) => !(p in next) && here.has(p)).sort() };
 };

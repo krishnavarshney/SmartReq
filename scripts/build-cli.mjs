@@ -10,6 +10,21 @@ const cliDir = join(root, 'cli');
 const pkg = JSON.parse(await readFile(join(cliDir, 'package.json'), 'utf8'));
 const outfile = join(cliDir, 'dist', 'smartreq.mjs');
 
+// "smartreq docs" writes a stylesheet, scripts and fonts into the sites it makes. They're imported
+// with Vite's ?raw (text) and ?inline (data URL) suffixes, which esbuild doesn't know.
+const docsAssets = {
+  name: 'docs-assets',
+  setup(b) {
+    b.onResolve({ filter: /\?(raw|inline)$/ }, ({ path, resolveDir }) => ({ 
+      // Relative, because the path ends up in a comment in the bundle.
+      path: relative(root, join(resolveDir, path.replace(/\?.*$/, ''))).split(sep).join('/'),
+      namespace: path.endsWith('?raw') ? 'docs-raw' : 'docs-inline',
+    }));
+    b.onLoad({ filter: /.*/, namespace: 'docs-raw' }, async ({ path }) => ({ contents: await readFile(join(root, path), 'utf8'), loader: 'text' }));
+    b.onLoad({ filter: /.*/, namespace: 'docs-inline' }, async ({ path }) => ({ contents: await readFile(join(root, path)), loader: 'dataurl' }));
+  },
+};
+
 const result = await build({
   absWorkingDir: root,
   entryPoints: [join(cliDir, 'src', 'bin.ts')],
@@ -25,6 +40,7 @@ const result = await build({
   // Licence texts of bundled packages go in THIRD_PARTY_NOTICES.md instead (see below).
   legalComments: 'none',
   logLevel: 'warning',
+  plugins: [docsAssets],
 });
 await chmod(outfile, 0o755);
 
@@ -35,7 +51,7 @@ await copyFile(join(root, 'LICENSE'), join(cliDir, 'LICENSE'));
 // require the notice to travel with copies of the code, and the bundle is a copy.
 const packageDirs = new Set();
 for (const input of Object.keys(result.metafile.inputs)) {
-  const parts = input.split(/[\\/]/);
+  const parts = input.replace(/^docs-\w+:/, '').split(/[\\/]/);
   const at = parts.lastIndexOf('node_modules');
   if (at === -1) continue;
   const nameParts = parts[at + 1].startsWith('@') ? 2 : 1;

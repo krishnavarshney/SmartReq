@@ -4,6 +4,7 @@
  * IBM Plex is under the SIL Open Font License, which allows this and asks that it travels along.
  */
 import plexLicense from '../../../../node_modules/@fontsource-variable/ibm-plex-sans/LICENSE?raw';
+import monoLicense from '../../../../node_modules/@fontsource/ibm-plex-mono/LICENSE?raw';
 import sans from '../../../../node_modules/@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2?inline';
 import mono400 from '../../../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?inline';
 import mono500 from '../../../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2?inline';
@@ -19,5 +20,5 @@ export const siteAssets = (): SiteAssets => ({
   script,
   themeScript,
   fonts: { 'ibm-plex-sans.woff2': bytes(sans), 'ibm-plex-mono-400.woff2': bytes(mono400), 'ibm-plex-mono-500.woff2': bytes(mono500) },
-  fontLicense: plexLicense,
+  fontLicense: `IBM Plex Sans\n\n${plexLicense}\n\nIBM Plex Mono\n\n${monoLicense}`,
 });
