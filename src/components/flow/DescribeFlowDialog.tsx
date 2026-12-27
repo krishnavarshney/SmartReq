@@ -17,7 +17,7 @@ import { Spinner } from '../ui/Spinner';
 import { Textarea } from '../ui/Textarea';
 import { askModel, loadCatalogueInput, usableRequests, type FlowDraft } from './flowDraft';
 
-const EXAMPLES = ['Create a user, log in and fetch the profile', 'Create an item, change it, check the change and delete it', 'Log in with a wrong password and check that it fails'];
+const EXAMPLES = ['Create a user, log in and fetch the profile', 'Create an item, change it, check the change and delete it', 'Place an order, cancel it and check its status'];
 
 /** What goes to the model, word for word, for anyone who wants to look. */
 export const SentPrompt: React.FC<{ prompt: Prompt }> = ({ prompt }) => (
