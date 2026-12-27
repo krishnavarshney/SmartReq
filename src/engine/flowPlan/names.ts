@@ -15,7 +15,7 @@ export const words = (name: string): string[] =>
 export const singular = (word: string): string => {
   if (word.length < 4 || /(ss|us|is)$/.test(word)) return word;
   if (/ies$/.test(word)) return `${word.slice(0, -3)}y`;
-  if (/(ch|sh|x|z|ss)es$/.test(word)) return word.slice(0, -2);
+  if (/(ch|sh|x|z|ss|[tnrp]us)es$/.test(word)) return word.slice(0, -2);
   return word.endsWith('s') ? word.slice(0, -1) : word;
 };
 
@@ -34,7 +34,7 @@ export const looksLikeData = (text: string): boolean =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text) ||
   /^[0-9a-f]{16,}$/i.test(text) ||
   (text.length >= 16 && /\d/.test(text) && /[a-z]/i.test(text) && !/[-_.]/.test(text)) ||
-  (text.length >= 24 && (text.match(/\d/g)?.length ?? 0) >= 4);
+  (text.match(/\d/g)?.length ?? 0) >= 4;
 
 /** A property name that can go in a prompt. Maps keyed by an email or an id would leak values. */
 export const isPlainKey = (key: string): boolean => /^[A-Za-z_$][\w$-]{0,59}$/.test(key) && !looksLikeData(key);

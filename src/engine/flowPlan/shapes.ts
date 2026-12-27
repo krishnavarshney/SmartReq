@@ -31,6 +31,14 @@ const addType = (shape: ResponseShape, path: string, type: CheckType) => {
   else shape.open = true;
 };
 
+/** Many entries of the same shape, such as `{ "ada": {…}, "grace": {…} }`: the keys are data, not field names. */
+const isMap = (value: object) => {
+  const inner = Object.values(value);
+  if (inner.length < 5 || inner.some((v) => !v || typeof v !== 'object' || Array.isArray(v))) return false;
+  const keys = (v: object) => Object.keys(v).sort().join();
+  return inner.every((v) => keys(v as object) === keys(inner[0] as object));
+};
+
 const fromValue = (value: unknown, shape: ResponseShape, path = '', depth = 0): void => {
   const type: CheckType =
     value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'number' ? (Number.isInteger(value) ? 'integer' : 'number') : (typeof value as CheckType);
@@ -38,6 +46,10 @@ const fromValue = (value: unknown, shape: ResponseShape, path = '', depth = 0): 
   if (depth > MAX_DEPTH) shape.open = true;
   else if (Array.isArray(value)) value.slice(0, 20).forEach((item) => fromValue(item, shape, `${path}[0]`, depth + 1));
   else if (value && typeof value === 'object') {
+    if (isMap(value)) {
+      shape.open = true;
+      return;
+    }
     for (const [key, inner] of Object.entries(value)) {
       if (isPlainKey(key)) fromValue(inner, shape, join(path, key), depth + 1);
       else shape.open = true;

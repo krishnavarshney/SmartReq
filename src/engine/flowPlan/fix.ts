@@ -1,10 +1,11 @@
 /** What a failed step tells the model, and what the model's answer would change. */
 import type { StepRun } from '../../components/flow/flowRunner';
 import type { AuthDetails, Flow, FlowNode, KeyValueItem } from '../../types';
-import { collectSecrets, makeRedactor } from '../../utils/redact';
+import { collectSecrets, makeRedactor, REDACTED, type Redactor } from '../../utils/redact';
 import { isSecretName } from '../../utils/secrets';
 import { describeCheck, inputsOf, isCheck, runChecks } from '../flowStep';
 import { plainText } from './catalogue';
+import type { Plan } from './plan';
 import type { FailureForModel } from './prompt';
 
 const MAX_BODY = 2000;
@@ -27,9 +28,18 @@ const sentSecrets = (run: StepRun): string[] =>
     .filter((h) => h.enabled && h.value && isSecretName(h.key))
     .flatMap((h) => [h.value, h.value.replace(/^(bearer|basic|token|apikey)\s+/i, '')]);
 
+const redactorFor = ({ run, variables, auths, saved }: FailureInput): Redactor => makeRedactor([...collectSecrets(variables, auths, [saved]), ...sentSecrets(run)]);
+
+/** The flow as the model may see it: values in its checks go through the same redaction. */
+export const redactPlan = (plan: Plan, input: FailureInput): Plan => {
+  const redact = redactorFor(input);
+  return { ...plan, steps: plan.steps.map((s) => ({ ...s, checks: s.checks.map((c) => (c.type === 'equals' && typeof c.value === 'string' ? { ...c, value: isSecretName(c.path) ? REDACTED : redact(c.value) } : c)) })) };
+};
+
 /** The failure as it could be sent, already redacted. The user sees exactly this first. */
-export const describeFailure = ({ flow, index, run, variables, auths, saved }: FailureInput): FailureForModel => {
-  const redact = makeRedactor([...collectSecrets(variables, auths, [saved]), ...sentSecrets(run)]);
+export const describeFailure = (input: FailureInput): FailureForModel => {
+  const { flow, index, run } = input;
+  const redact = redactorFor(input);
   const { response } = run;
   // Names only. What a check found is a response value, and belongs with the body.
   const own = response ? runChecks(flow.nodes[index], response) : [];

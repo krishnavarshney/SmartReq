@@ -1,5 +1,6 @@
 /** From a description to a checked draft, and between flows and plans. Nothing here sends a request to an API. */
 import type { Flow, FlowNode } from '../../types';
+import { REDACTED } from '../../utils/redact';
 import { inputsOf, isCheck } from '../flowStep';
 import { buildCatalogue, type Catalogue, type CatalogueInput, type Selection } from './catalogue';
 import { checkPlan, dropUnsafeSaves, indexEntries, parsePlan, variableOf, wirePlan, type Plan, type PlanStep, type Problem } from './plan';
@@ -122,8 +123,10 @@ export const planToNodes = (plan: Plan, catalogue: Catalogue, newId: () => strin
     if (!entry && !keep) return [];
     const old = keep?.extractions ?? [];
     const extractions = [
-      ...step.save.map((s) => old.find((e) => e.source === 'BODY_JSON' && e.name === s.name && e.path === s.path) ?? { id: newId(), name: s.name, source: 'BODY_JSON' as const, path: s.path }),
-      ...old.filter((e) => e.source === 'HEADER' || !e.name.trim()),
+      ...old.filter((e) => e.source === 'HEADER' || !e.name.trim() || step.save.some((s) => s.name === e.name.trim() && s.path === e.path)),
+      ...step.save
+        .filter((s) => !old.some((e) => e.source === 'BODY_JSON' && s.name === e.name.trim() && s.path === e.path))
+        .map((s) => ({ id: newId(), name: s.name, source: 'BODY_JSON' as const, path: s.path })),
     ];
     const planned = new Set(Object.keys(step.inputs).map((n) => n.toLowerCase()));
     const inputs: Record<string, string> = {
@@ -189,7 +192,9 @@ export const adoptNodes = (current: Plan) => (next: Plan): Plan => {
       const at = left.findIndex((s) => s.request === step.request.toLowerCase() || s.request === step.request);
       if (at === -1) return step;
       const [found] = left.splice(at, 1);
-      return { ...step, keep: found.keep };
+      // A value that was hidden from the model comes back as the placeholder: put the real one back.
+      const checks = step.checks.map((c) => (c.type === 'equals' && typeof c.value === 'string' && c.value.includes(REDACTED) ? found.checks.find((o) => o.type === 'equals' && o.path === c.path) ?? c : c));
+      return { ...step, checks, keep: found.keep };
     }),
   };
 };

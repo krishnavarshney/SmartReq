@@ -275,6 +275,8 @@ export const buildCatalogue = (input: CatalogueInput): Catalogue => {
       });
 
       const url = redact(publicUrl(request.url, request.queryParams));
+      const shape = shapeOfResponse(item, publicUrl(request.url).split('?')[0].replace(/\[fixed\]/g, 'x'), collection.openapi?.spec, input.history?.get(item.id));
+      for (const path of shape.fields.keys()) if (redact(path) !== path && shape.fields.delete(path)) shape.open = true;
       const name = plainText(redact(item.name)) || `${request.method} ${url}`;
       let key = slug(name) || 'request';
       for (let n = 2; keys.has(key); n++) key = `${slug(name) || 'request'}-${n}`;
@@ -290,7 +292,7 @@ export const buildCatalogue = (input: CatalogueInput): Catalogue => {
         writes: isMutatingMethod(request.method),
         unsetHost: [...new Set(uses.filter((u) => u.place === 'host' && !/^vault\./i.test(u.name) && !known.get(lower(u.name)) && !isSetByScript(request.preRequestScript, u.name)).map((u) => u.name))],
         needs,
-        shape: shapeOfResponse(item, publicUrl(request.url).split('?')[0].replace(/\[fixed\]/g, 'x'), collection.openapi?.spec, input.history?.get(item.id)),
+        shape,
       });
     }
   }
