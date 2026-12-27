@@ -5,7 +5,7 @@ import { PwaUpdater } from './components/PwaUpdater';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { v4 as uuidv4 } from 'uuid';
 import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe, Info } from './components/icons';
-import { Monitor } from 'lucide-react';
+import { GitBranch, Monitor } from 'lucide-react';
 import { Moon, Sun, PanelLeft } from './components/ui/icons';
 import {
   LogEntry,
@@ -59,6 +59,7 @@ import { askProtected, hostOf, needsConfirmation, skipKeyFor } from './utils/pro
 // Heavy parsers (OpenAPI, curl/tree-sitter) only load when the import dialog opens.
 // cmdk only loads once the palette is first opened.
 const CommandPalette = lazy(() => import('./components/ui/CommandPalette').then((m) => ({ default: m.CommandPalette })));
+const AddToCiModal = lazy(() => import('./components/modals/AddToCiModal').then((m) => ({ default: m.AddToCiModal })));
 const ImportModal = lazy(() => import('./components/modals/ImportModal').then((m) => ({ default: m.ImportModal })));
 
 const byteLength = (s: string) => new TextEncoder().encode(s).length;
@@ -82,6 +83,8 @@ const AppContent: React.FC = () => {
     revealSidebarPanel,
     isImportModalOpen,
     setIsImportModalOpen,
+    isCiOpen,
+    setIsCiOpen,
     setIsOnboardingOpen,
     isCommandPaletteOpen,
     setIsCommandPaletteOpen,
@@ -521,6 +524,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       { id: 'new-request', title: 'New request', group: 'Actions', icon: <FilePlus />, action: handleNewRequest },
       { id: 'new-collection', title: 'New collection', group: 'Actions', icon: <FolderPlus />, action: handleCreateCollection },
       { id: 'import', title: 'Import collection…', group: 'Actions', icon: <Import />, keywords: 'openapi swagger postman insomnia bruno har curl', action: () => setIsImportModalOpen(true) },
+      { id: 'add-to-ci', title: 'Add to CI…', group: 'Actions', icon: <GitBranch />, keywords: 'github gitlab actions pipeline workflow monitor schedule', action: () => setIsCiOpen(true) },
       ...MODES.map((m) => ({
         id: `mode-${m.value}`,
         title: `Go to ${m.label}`,
@@ -564,6 +568,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
     handleNewRequest,
     handleCreateCollection,
     setIsImportModalOpen,
+    setIsCiOpen,
     setMode,
     revealSidebarPanel,
     isSidebarOpen,
@@ -682,6 +687,11 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       {isImportModalOpen && (
         <Suspense fallback={null}>
           <ImportModal onImport={handleImportCollection} />
+        </Suspense>
+      )}
+      {isCiOpen && (
+        <Suspense fallback={null}>
+          <AddToCiModal onClose={() => setIsCiOpen(false)} />
         </Suspense>
       )}
       <OnboardingModal />

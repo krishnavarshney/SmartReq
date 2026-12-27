@@ -43,7 +43,7 @@ export const toTableRows = (data: any): { headers: string[]; rows: Record<string
     return { headers, rows };
 };
 
-const triggerDownload = (blob: Blob, filename: string) => {
+export const triggerDownload = (blob: Blob, filename: string) => {
     const link = document.createElement('a');
     if (link.download === undefined) return;
     const url = URL.createObjectURL(blob);

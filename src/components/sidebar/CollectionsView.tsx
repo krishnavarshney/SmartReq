@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { NodeSettingsModal } from '../modals/NodeSettingsModal';
 import { FolderSyncButton } from '../FolderSyncPanel';
+import { GitBranch } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { Collection, Folder, RequestItem, RequestNode, Workspace } from '../../types';
 import { Button, IconButton } from '../ui/Button';
@@ -53,7 +54,7 @@ const PanelHeader: React.FC<{ title: string; children?: React.ReactNode }> = ({ 
 export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInTab, selectedNodeId, setSelectedNodeId }) => {
   const { workspace, setWorkspace, addNode, deleteNode, updateNode, findNode, duplicateNode, moveNode, renamingNodeId, setRenamingNodeId } =
     useWorkspace();
-  const { setIsImportModalOpen, isMobile } = useApp();
+  const { setIsImportModalOpen, setIsCiOpen, isMobile } = useApp();
   const { activeTab, setTabs } = useTabs();
   const { addToast } = useToast();
   const shareRequest = useShareRequest();
@@ -146,6 +147,13 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader title="Collections">
         <FolderSyncButton />
+        {!isEmpty && (
+          <Tooltip content="Add to CI" side="bottom">
+            <IconButton size="sm" aria-label="Add to CI" onClick={() => setIsCiOpen(true)}>
+              <GitBranch className="h-4 w-4" />
+            </IconButton>
+          </Tooltip>
+        )}
         <Tooltip content="Import" side="bottom">
           <IconButton size="sm" aria-label="Import" onClick={() => setIsImportModalOpen(true)}>
             <Import className="h-4 w-4" />
