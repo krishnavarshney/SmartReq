@@ -45,7 +45,7 @@ const start = async (page: Page, env?: 'local' | 'prod') => {
 };
 
 const openFuzz = async (page: Page, name: string) => {
-  await page.getByRole('treeitem', { name: new RegExp(name) }).click({ button: 'right' });
+  await page.getByRole('treeitem', { name: new RegExp(`${name}$`) }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Fuzz…' }).click();
   const sheet = page.getByRole('dialog', { name: `Fuzz ${name}` });
   await expect(sheet).toBeVisible();
@@ -77,7 +77,7 @@ test.describe('Fuzzing', () => {
     await sheet.getByRole('button', { name: /^Open in a tab/ }).click();
     await expect(sheet).toBeHidden();
 
-    await expect(page.getByRole('combobox', { name: 'Request URL' })).toContainText('{{base}}/users');
+    await expect(page.getByRole('combobox', { name: 'Request URL' })).toHaveValue('{{base}}/users');
     const reply = page.waitForRequest((r) => r.url().endsWith('/fuzz/users') && r.method() === 'POST');
     await page.keyboard.press('Control+Enter');
     const replay = await reply;
@@ -90,7 +90,7 @@ test.describe('Fuzzing', () => {
     await page.getByRole('treeitem', { name: /Create user crashes/ }).click();
     await page.keyboard.press('Control+Enter');
     await page.getByRole('tab', { name: /^Tests/ }).last().click();
-    await expect(page.getByText("Doesn't crash")).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Test script' })).toHaveValue(/Doesn't crash[^]*below\(500\)/);
 
     // The results are still there.
     const again = await openFuzz(page, 'Create user');
@@ -103,7 +103,7 @@ test.describe('Fuzzing', () => {
     await sheet.getByRole('button', { name: 'Start fuzzing' }).click();
     await expect(sheet.getByRole('status')).toContainText('warning');
     await expect(sheet.getByRole('status')).not.toContainText('problem');
-    await expect(sheet.getByRole('button', { name: /year=0.*Blocked or failed/ })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: /Was blocked or failed when year=0/ })).toBeVisible();
     await sheet.getByRole('button', { name: 'Set up the agent' }).click();
     await expect(sheet).toBeHidden();
     await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText('agent');
@@ -159,7 +159,8 @@ test.describe('Fuzzing', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await start(page);
     await page.getByRole('button', { name: /sidebar|menu/i }).first().click();
-    await page.getByRole('treeitem', { name: /List users/ }).getByRole('button', { name: /more|actions/i }).click();
+    await page.getByRole('treeitem', { name: /List users/ }).hover();
+    await page.getByRole('button', { name: 'Actions for List users' }).click();
     await page.getByRole('menuitem', { name: 'Fuzz…' }).click();
     const sheet = page.getByRole('dialog', { name: 'Fuzz List users' });
     await sheet.getByRole('button', { name: 'Start fuzzing' }).click();
@@ -168,6 +169,6 @@ test.describe('Fuzzing', () => {
     await sheet.getByRole('button', { name: /Accepts limit=/ }).first().press('Enter');
     await sheet.getByRole('button', { name: /^Open in a tab/ }).first().press('Enter');
     await expect(sheet).toBeHidden();
-    await expect(page.getByRole('combobox', { name: 'Request URL' })).toContainText('limit=');
+    await expect(page.getByRole('combobox', { name: 'Request URL' })).toHaveValue(/limit=/);
   });
 });

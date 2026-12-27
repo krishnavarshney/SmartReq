@@ -1,21 +1,9 @@
 import React, { useId, useState } from 'react';
 import { BookmarkPlus, Check, ChevronRight, ExternalLink } from 'lucide-react';
-import type { Finding, FindingType } from '../../engine/fuzz/types';
+import type { Finding } from '../../engine/fuzz/types';
 import type { ApiRequest } from '../../types';
 import { getStatusBadgeClass } from '../../utils/http-ui';
 import { Button } from '../ui/Button';
-
-const LABEL: Record<FindingType, string> = {
-  'server-error': 'Crash',
-  contract: 'Breaks the contract',
-  'no-auth': 'No auth needed',
-  timeout: 'No answer',
-  connection: 'Dropped connection',
-  'accepts-invalid': 'Accepts invalid input',
-  'rejects-valid': 'Rejects valid input',
-  undocumented: 'Undocumented status',
-  blocked: 'Blocked or failed',
-};
 
 const MAX_TEXT = 1500;
 const clip = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n… ${text.length - MAX_TEXT} more characters` : text);
@@ -68,7 +56,7 @@ const Row = <T extends FindingRow>({ row, open: startOpen, saved, operation, onO
         <span className="min-w-0 flex-1">
           <span className="block text-body font-medium text-foreground [overflow-wrap:anywhere]">{finding.title[0].toUpperCase() + finding.title.slice(1)}</span>
           <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
-            {LABEL[finding.type]}, {finding.cases} {finding.cases === 1 ? 'case' : 'cases'}
+            {finding.cases} {finding.cases === 1 ? 'case' : 'cases'}
           </span>
         </span>
         <span className={`mt-0.5 inline-flex h-5 shrink-0 items-center rounded px-1.5 font-mono text-meta font-semibold tabular-nums ${getStatusBadgeClass(finding.status)}`}>
@@ -76,6 +64,7 @@ const Row = <T extends FindingRow>({ row, open: startOpen, saved, operation, onO
         </span>
       </button>
       <div id={id} hidden={!open} className="space-y-3 px-3 pb-3 pl-9">
+        {finding.type === 'no-auth' && <p className="text-body text-foreground">The spec asks for credentials. They were all removed, and the request still worked.</p>}
         {finding.detail && <p className="text-body text-foreground [overflow-wrap:anywhere]">{finding.detail}</p>}
         <Block label="Sent">{`${finding.request.method} ${finding.request.url}${typeof finding.request.body === 'string' && finding.request.body ? `\n\n${asText(finding.request.body)}` : ''}`}</Block>
         <Block label="Answer">{answered ? `${finding.status} ${finding.statusText}${body ? `\n\n${body}` : ''}` : (finding.response.body?.message ?? finding.statusText)}</Block>

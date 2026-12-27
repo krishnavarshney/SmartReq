@@ -77,6 +77,6 @@ The seed is printed on every run. The same seed, workspace and spec give the sam
 
 ## In the app
 
-Open a request's menu and choose **Fuzz…**. The rules above are the same. "Open" puts the exact request in a new tab, and "Save as test" adds it to a "Fuzz findings" folder next to the original, with a test that passes once the bug is fixed.
+Open a request's menu and choose **Fuzz…**. The rules above are the same. "Open in a tab" puts the exact request in a new tab, and "Save as test" adds it to a "Fuzz findings" folder next to the original, with a test that passes once the bug is fixed.
 
 A browser hides the status of a response that has no CORS headers, and many servers leave them off their 500s. Those are listed as "blocked or failed", not as crashes, and redirects can't be followed at all. Run `smartreq agent` and turn it on in Settings to see the real answers.
