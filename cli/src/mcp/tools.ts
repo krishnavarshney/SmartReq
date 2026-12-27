@@ -12,7 +12,8 @@ import { isSecretName } from '../../../src/utils/secrets';
 import { slugify } from '../../../src/storage/fileFormat';
 import { selectRequests } from '../select';
 import { saveRequest, SAVE_SCHEMA, type SaveInput } from './save';
-import { createWorkspace, flowInputs, flowSteps, type McpOptions, type Snapshot } from './workspace';
+import { inputsOf } from '../../../src/engine/flowStep';
+import { createWorkspace, flowSteps, type McpOptions, type Snapshot } from './workspace';
 
 /** The call can't be done as asked. The message goes to the assistant. */
 export class ToolError extends Error {
@@ -319,7 +320,7 @@ export const createTools = async (options: McpOptions) => {
       if (!request) return;
       const method = isMutatingMethod(request.method) && whyNoWrite(ws, linked?.item.id, request.method);
       if (method) throw new ToolError(`Step ${i + 1} (${node.name}) can't run. ${method}`);
-      const inputs = flowInputs(node);
+      const inputs = inputsOf(node);
       const filled = new Set(inputs.map(([n]) => n.toLowerCase()));
       for (const t of variablesTaken(openPathVariables(request), linked?.variables ?? ws.variables, { inputs, secretNames: ws.secretNames })) {
         // A step's own input fills this one. The variables in its template inherit the lock.

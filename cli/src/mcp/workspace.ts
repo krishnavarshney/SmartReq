@@ -3,7 +3,6 @@ import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ContractCheck, SelectedRequest } from '../../../src/engine/run';
 import type { Flow, KeyValueItem, RequestItem, Workspace } from '../../../src/types';
-import { flowInputs } from '../../../src/engine/run';
 import type { RequestScope } from '../../../src/utils/collection';
 import { buildVariableMap, interpolateString } from '../../../src/utils/interpolation';
 import { collectSecrets, makeRedactor, REDACTED, type Redactor } from '../../../src/utils/redact';
@@ -130,7 +129,7 @@ const flowSteps = (flow: Flow) => {
   const cleanup = (flow as { cleanup?: unknown }).cleanup;
   return [...flow.nodes, ...(Array.isArray(cleanup) ? (cleanup as Flow['nodes']) : [])];
 };
-export { flowInputs, flowSteps };
+export { flowSteps };
 
 export const createWorkspace = (options: McpOptions) => {
   let current: Snapshot | undefined;

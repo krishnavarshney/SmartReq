@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { CopyPlus, FolderInput, GripVertical } from 'lucide-react';
-import { ArrowDown, ArrowUp, Ellipsis, Link2, Plus, Route, Trash2, TriangleAlert } from '../ui/icons';
+import { CopyPlus, Eraser, FolderInput, GripVertical } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Ellipsis, Link2, Pencil, Plus, Route, Trash2, TriangleAlert } from '../ui/icons';
 import { ApiRequest, Flow, FlowNode } from '../../types';
 import { Button, IconButton } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { getMethodClass, getMethodShort, getStatusTone } from '../../utils/http-ui';
 import { FlowRun } from './flowRunner';
 import { StepMarker, formatMs } from './flowUi';
+import type { StepNote } from './flowDraft';
 
 export interface StepView {
   node: FlowNode;
@@ -29,6 +30,9 @@ interface FlowBuilderProps {
   onMove: (from: number, to: number) => void;
   onDuplicate: (nodeId: string) => void;
   onRemove: (nodeId: string) => void;
+  onToggleCleanup: (nodeId: string) => void;
+  /** For a draft: what each step does and where its values come from, by node id. */
+  notes?: Map<string, StepNote>;
 }
 
 const SyntaxHint: React.FC = () => (
@@ -59,6 +63,8 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
   onMove,
   onDuplicate,
   onRemove,
+  onToggleCleanup,
+  notes,
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -97,6 +103,10 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
           const selected = selectedNodeId === node.id;
           const method = request?.method;
           const extracted = stepRun?.extracted ?? {};
+          const note = notes?.get(node.id);
+          const checkCount = Array.isArray(node.checks) ? node.checks.length : 0;
+          // The status and menu sit beside the first two lines; everything below gets the full width.
+          const besideControls = stepRun?.response ? 'pr-20 sm:pr-40' : 'pr-9 sm:pr-14';
           const isDropTarget = overIndex === index && dragIndex !== null && dragIndex !== index;
           return (
             <li
@@ -129,18 +139,39 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                   aria-current={selected ? 'true' : undefined}
                   className="min-w-0 flex-1 rounded text-left focus-ring after:absolute after:inset-0 after:content-['']"
                 >
-                  <span className="flex min-w-0 items-center gap-2">
+                  <span className={`flex min-w-0 items-center gap-2 ${besideControls}`}>
                     {method && <span className={`w-9 shrink-0 font-mono text-meta font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>}
                     <span className="truncate text-body font-medium text-foreground">{step.name}</span>
                     {step.linked && (
                       <Link2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Linked to a saved request" />
                     )}
                   </span>
-                  <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">
+                  <span className={`mt-0.5 block truncate font-mono text-xs text-muted-foreground ${besideControls}`}>
                     {request ? request.url || 'No URL yet' : 'Saved request was deleted'}
                   </span>
-                  {node.extractions.some((e) => e.name.trim()) && (
+                  {note?.why && <span className="mt-1 block text-xs text-muted-foreground">{note.why}</span>}
+                  {(note?.writes || !!note?.sources.length || node.cleanup || checkCount > 0 || node.extractions.some((e) => e.name.trim())) && (
                     <span className="mt-1.5 flex flex-wrap gap-1">
+                      {note?.writes && (
+                        <span title="This step changes data on the server" className="inline-flex items-center gap-1 rounded bg-warning-bg px-1.5 py-0.5 text-meta text-warning-text">
+                          <Pencil className="h-3 w-3" /> Changes data
+                        </span>
+                      )}
+                      {note?.sources.map((s) => (
+                        <span key={s} className="inline-flex max-w-full items-center gap-1 rounded bg-info-bg px-1.5 py-0.5 text-meta text-info-text">
+                          <span className="truncate">{s}</span>
+                        </span>
+                      ))}
+                      {node.cleanup && (
+                        <span title="Runs even if an earlier step failed" className="inline-flex items-center gap-1 rounded bg-info-bg px-1.5 py-0.5 text-meta text-info-text">
+                          <Eraser className="h-3 w-3" /> Cleanup
+                        </span>
+                      )}
+                      {checkCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-meta text-muted-foreground">
+                          <Check className="h-3 w-3" /> {checkCount} {checkCount === 1 ? 'check' : 'checks'}
+                        </span>
+                      )}
                       {node.extractions
                         .filter((e) => e.name.trim())
                         .map((e) => (
@@ -155,9 +186,19 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                         ))}
                     </span>
                   )}
+                  {note?.problems.map((p) => (
+                    <span key={p.message} className={`mt-1.5 flex items-start gap-1 text-xs ${p.severity === 'error' ? 'text-destructive-text' : p.severity === 'unconfirmed' ? 'text-warning-text' : 'text-muted-foreground'}`}>
+                      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span className="min-w-0 break-words">
+                        {p.severity === 'unconfirmed' && 'Not confirmed. '}
+                        {p.message}
+                      </span>
+                    </span>
+                  ))}
                   {stepRun?.status === 'failed' && stepRun.error && (
                     <span className="mt-1.5 block text-xs text-destructive-text">{stepRun.error}</span>
                   )}
+                  {stepRun?.skipReason && <span className="mt-1.5 block text-xs text-muted-foreground">{stepRun.skipReason}</span>}
                   {!request && !stepRun && (
                     <span className="mt-1.5 flex items-center gap-1 text-xs text-warning-text">
                       <TriangleAlert className="h-3.5 w-3.5" /> Remove this step or point it at another request.
@@ -169,7 +210,7 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                     </span>
                   )}
                 </button>
-                <div className="relative z-10 flex shrink-0 items-center gap-1">
+                <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1 sm:right-3 sm:top-3">
                   {stepRun?.response && (
                     <span className="flex items-center gap-1.5">
                       <Badge tone={getStatusTone(stepRun.response.status)}>{stepRun.response.status || 'ERR'}</Badge>
@@ -207,6 +248,9 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => onDuplicate(node.id)}>
                         <CopyPlus /> Duplicate
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onToggleCleanup(node.id)}>
+                        <Eraser /> {node.cleanup ? 'Make a normal step' : 'Make a cleanup step'}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem destructive onClick={() => onRemove(node.id)}>

@@ -58,6 +58,8 @@ export const prettyStream = (write: (line: string) => void, c: Colors) => {
       else write(`      ${c.red('✗')} ${t.name}${t.error ? c.dim(`: ${t.error}`) : ''}`);
     }
     if (r.outcome !== 'passed' && r.outcome !== 'skipped' && r.message && !r.tests.some((t) => !t.passed)) write(`      ${c.red(r.message)}`);
+    // Something may have been left behind on the server, so say why.
+    if (r.outcome === 'skipped' && r.message?.startsWith('Cleanup skipped')) write(`      ${c.yellow(r.message)}`);
     for (const w of r.warnings) write(`      ${c.yellow('!')} ${c.dim(w)}`);
   };
 };

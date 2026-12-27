@@ -1,5 +1,5 @@
-import { PanelRightOpen, Ellipsis, Pencil, Play, Plus, Trash2 } from '../ui/icons';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PanelRightOpen, Ellipsis, Pencil, Play, Plus, Sparkles, Trash2 } from '../ui/icons';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applyScope, layerVariables, scopeOf } from '../../utils/collection';
 import { v4 as uuidv4 } from 'uuid';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -24,8 +24,15 @@ import { AvailableVariable, FlowNodePanel, InspectorTab } from './FlowNodePanel'
 import { SequenceDiagram } from './SequenceDiagram';
 import { useFlowRunner } from './useFlowRunner';
 import { askProtected } from '../../utils/protectedEnv';
+import { stepInputs } from '../../engine/flowStep';
 import { FlowRun } from './flowRunner';
 import { formatMs, summarizeRun } from './flowUi';
+import { draftProblems, stepNotes, type FlowDraft } from './flowDraft';
+import { DraftBar, FixBar, MAX_FIXES } from './FlowNotices';
+import { failedStep } from '../../engine/flowPlan/fix';
+
+const DescribeFlowDialog = lazy(() => import('./DescribeFlowDialog'));
+const SuggestFixDialog = lazy(() => import('./SuggestFixDialog'));
 
 const useMatchMedia = (query: string) => {
   const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
@@ -70,10 +77,11 @@ interface FlowActionsProps {
   onDuplicate: () => void;
   onDelete: () => void;
   onClearResults?: () => void;
+  isDraft?: boolean;
   triggerClassName?: string;
 }
 
-const FlowActions: React.FC<FlowActionsProps> = ({ flow, onRename, onDuplicate, onDelete, onClearResults, triggerClassName = '' }) => (
+const FlowActions: React.FC<FlowActionsProps> = ({ flow, onRename, onDuplicate, onDelete, onClearResults, isDraft, triggerClassName = '' }) => (
   <DropdownMenu>
     <DropdownMenuTrigger asChild>
       <IconButton size="sm" aria-label={`Actions for ${flow.name}`} className={triggerClassName}>
@@ -84,9 +92,11 @@ const FlowActions: React.FC<FlowActionsProps> = ({ flow, onRename, onDuplicate, 
       <DropdownMenuItem onClick={onRename}>
         <Pencil /> Rename
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={onDuplicate}>
-        <CopyPlus /> Duplicate
-      </DropdownMenuItem>
+      {!isDraft && (
+        <DropdownMenuItem onClick={onDuplicate}>
+          <CopyPlus /> Duplicate
+        </DropdownMenuItem>
+      )}
       {onClearResults && (
         <DropdownMenuItem onClick={onClearResults}>
           <Eraser /> Clear results
@@ -94,7 +104,7 @@ const FlowActions: React.FC<FlowActionsProps> = ({ flow, onRename, onDuplicate, 
       )}
       <DropdownMenuSeparator />
       <DropdownMenuItem destructive onClick={onDelete}>
-        <Trash2 /> Delete flow
+        <Trash2 /> {isDraft ? 'Discard draft' : 'Delete flow'}
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
@@ -146,11 +156,21 @@ const RenameInput: React.FC<{ initial: string; onCommit: (name: string) => void;
 /* Workspace                                                           */
 /* ------------------------------------------------------------------ */
 
-export const FlowWorkspace: React.FC = () => {
-  const { flows, workspace, setWorkspace, handleUpdateFlow, findNode, updateNode, globals, activeEnvironmentId } = useWorkspace();
+/** @param describeSignal Counts up each time "Describe a flow" is asked for from outside, such as the command palette. */
+export const FlowWorkspace: React.FC<{ describeSignal?: number }> = ({ describeSignal = 0 }) => {
+  const { flows: savedFlows, workspace, setWorkspace, handleUpdateFlow: updateSavedFlow, findNode, updateNode, globals, activeEnvironmentId } = useWorkspace();
   const { openTab } = useTabs();
   const { setMode, isMobile } = useApp();
   const wide = useMatchMedia('(min-width: 1280px)');
+
+  // A described flow lives here until it's saved. Reloading or discarding loses it.
+  const [draft, setDraft] = useState<FlowDraft | null>(null);
+  const draftBarRef = useRef<HTMLElement>(null);
+  const [describing, setDescribing] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  /** Suggested changes applied in a row, by flow, and the run the last one was for. */
+  const [fixes, setFixes] = useState<Record<string, { count: number; runId: string }>>({});
+  const flows = useMemo(() => (draft ? [draft.flow, ...savedFlows] : savedFlows), [draft, savedFlows]);
 
   const [activeFlowId, setActiveFlowId] = useState<string | null>(flows[0]?.id ?? null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -182,6 +202,10 @@ export const FlowWorkspace: React.FC = () => {
   useEffect(() => {
     if (activeFlow && activeFlow.id !== activeFlowId) setActiveFlowId(activeFlow.id);
   }, [activeFlow, activeFlowId]);
+
+  useEffect(() => {
+    if (describeSignal) setDescribing(true);
+  }, [describeSignal]);
 
   const envVariables = useMemo(() => workspace.environments.find((e) => e.id === activeEnvironmentId)?.variables ?? [], [workspace.environments, activeEnvironmentId]);
   const env = useMemo(() => [...globals, ...envVariables], [globals, envVariables]);
@@ -228,12 +252,56 @@ export const FlowWorkspace: React.FC = () => {
 
   /* ---------------- flow mutations ---------------- */
 
+  const draftId = draft?.flow.id;
+  const patchFlow = useCallback(
+    (flowId: string, fn: (flow: Flow) => Flow) => {
+      if (flowId === draftId) setDraft((d) => (d ? { ...d, flow: fn(d.flow) } : d));
+      else setWorkspace((ws) => ({ ...ws, flows: (ws.flows || []).map((f) => (f.id === flowId ? fn(f) : f)) }));
+    },
+    [setWorkspace, draftId]
+  );
+  const resetFixes = useCallback((flowId: string) => setFixes((all) => (all[flowId] ? Object.fromEntries(Object.entries(all).filter(([id]) => id !== flowId)) : all)), []);
+  /** A change made by hand, after which suggested fixes start counting again. */
   const mutateFlow = useCallback(
     (flowId: string, fn: (flow: Flow) => Flow) => {
-      setWorkspace((ws) => ({ ...ws, flows: (ws.flows || []).map((f) => (f.id === flowId ? fn(f) : f)) }));
+      patchFlow(flowId, fn);
+      resetFixes(flowId);
     },
-    [setWorkspace]
+    [patchFlow, resetFixes]
   );
+  const handleUpdateFlow = (flowId: string, updates: Partial<Flow>) => (flowId === draftId ? patchFlow(flowId, (f) => ({ ...f, ...updates })) : updateSavedFlow(flowId, updates));
+
+  const showDraft = (next: FlowDraft) => {
+    if (draft) clear(draft.flow.id);
+    setDraft(next);
+    setActiveFlowId(next.flow.id);
+    setSelectedNodeId(null);
+    setRenaming(null);
+    setView('steps');
+    setDescribing(false);
+    // After the dialog has handed focus back to its button.
+    setTimeout(() => draftBarRef.current?.focus(), 50);
+  };
+  const saveDraft = () => {
+    if (!draft) return;
+    // Same id, so results of a run made as a draft stay with it.
+    setWorkspace((ws) => ({ ...ws, flows: [...(ws.flows || []), draft.flow] }));
+    setDraft(null);
+  };
+  const discardDraft = () => {
+    if (!draft) return;
+    clear(draft.flow.id);
+    setDraft(null);
+    setActiveFlowId(savedFlows[0]?.id ?? null);
+    setSelectedNodeId(null);
+  };
+  const applyFix = (nodes: FlowNode[]) => {
+    if (!activeFlow || !activeRun) return;
+    patchFlow(activeFlow.id, (f) => ({ ...f, nodes }));
+    setFixes((all) => ({ ...all, [activeFlow.id]: { count: (all[activeFlow.id]?.count ?? 0) + 1, runId: activeRun.id } }));
+    setFixing(false);
+    if (selectedNodeId && !nodes.some((n) => n.id === selectedNodeId)) setSelectedNodeId(null);
+  };
 
   const createFlow = () => {
     const flow: Flow = { id: uuidv4(), name: uniqueName('Untitled flow', flows.map((f) => f.name)), nodes: [], stopOnFailure: true };
@@ -355,6 +423,11 @@ export const FlowWorkspace: React.FC = () => {
     void run(activeFlow);
   };
 
+  // A pass ends the run of suggested fixes.
+  useEffect(() => {
+    if (activeRun?.status === 'passed') resetFixes(activeRun.flowId);
+  }, [activeRun?.status, activeRun?.flowId, resetFixes]);
+
   // Keep the inspector focused on something useful after a failing run.
   useEffect(() => {
     if (!activeRun || activeRun.status !== 'failed') return;
@@ -383,17 +456,50 @@ export const FlowWorkspace: React.FC = () => {
     return out;
   }, [steps, selectedIndex, activeRun]);
 
+  const selectedInputs = useMemo(() => {
+    const request = selectedStep && resolveRequest(selectedStep.node);
+    if (!activeFlow || !selectedStep || !request) return [];
+    return stepInputs(activeFlow.nodes, selectedIndex, request, variablesFor(selectedStep.node) ?? env);
+  }, [activeFlow, selectedStep, selectedIndex, resolveRequest, variablesFor, env]);
+
+  const isDraft = !!draft && activeFlow?.id === draftId;
+  const problems = useMemo(() => (draft ? draftProblems(draft) : []), [draft]);
+  const notes = useMemo(
+    () =>
+      draft && isDraft
+        ? stepNotes(draft, steps, problems, (i) => {
+            const request = resolveRequest(steps[i].node);
+            return request ? stepInputs(draft.flow.nodes, i, request, variablesFor(steps[i].node) ?? env) : [];
+          })
+        : undefined,
+    [draft, isDraft, steps, problems, resolveRequest, variablesFor, env]
+  );
+
+  const failedIndex = activeFlow && activeRun?.status === 'failed' ? failedStep(activeFlow, activeRun.steps) : -1;
+  // After steps were added or moved by hand, the run no longer describes this flow.
+  const runMatches = !!activeRun && activeRun.steps.length === activeFlow?.nodes.length && activeRun.steps.every((s, i) => s.nodeId === activeFlow.nodes[i].id);
+  const flowFixes = activeFlow ? fixes[activeFlow.id] : undefined;
+  const fixApplied = !!flowFixes && flowFixes.runId === activeRun?.id;
+  const variablesOrEnv = useCallback((node: FlowNode) => variablesFor(node) ?? env, [variablesFor, env]);
+
   /* ---------------- render ---------------- */
 
   const flowList = (
     <aside aria-label="Flows" className="flex w-60 shrink-0 flex-col border-r border-border bg-card">
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
         <h2 className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Flows</h2>
-        <Tooltip content="New flow" side="bottom">
-          <IconButton size="sm" aria-label="New flow" onClick={createFlow}>
-            <Plus className="h-4 w-4" />
-          </IconButton>
-        </Tooltip>
+        <div className="flex items-center">
+          <Tooltip content="Describe a flow" side="bottom">
+            <IconButton size="sm" aria-label="Describe a flow" onClick={() => setDescribing(true)}>
+              <Sparkles className="h-4 w-4" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip content="New flow" side="bottom">
+            <IconButton size="sm" aria-label="New flow" onClick={createFlow}>
+              <Plus className="h-4 w-4" />
+            </IconButton>
+          </Tooltip>
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {flows.length === 0 ? (
@@ -425,14 +531,16 @@ export const FlowWorkspace: React.FC = () => {
                         <Workflow className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-primary' : ''}`} />
                         <span className="min-w-0 flex-1 truncate">{flow.name}</span>
                         <RunDot run={runs[flow.id]} />
+                        {flow.id === draftId && <span className="rounded bg-info-bg px-1 py-0.5 text-meta text-info-text">Draft</span>}
                         <span className="text-meta tabular-nums text-muted-foreground group-hover:hidden group-focus-within:hidden">{flow.nodes.length}</span>
                       </button>
                       <div className="absolute right-0.5 top-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                         <FlowActions
                           flow={flow}
+                          isDraft={flow.id === draftId}
                           onRename={() => setRenaming({ id: flow.id, source: 'list' })}
                           onDuplicate={() => duplicateFlow(flow)}
-                          onDelete={() => setConfirmDelete(flow)}
+                          onDelete={() => (flow.id === draftId ? discardDraft() : setConfirmDelete(flow))}
                           triggerClassName="!h-7 !w-7"
                         />
                       </div>
@@ -457,6 +565,7 @@ export const FlowWorkspace: React.FC = () => {
         step={selectedStep}
         stepRun={activeRun?.steps.find((s) => s.nodeId === selectedStep.node.id)}
         availableVariables={availableVariables}
+        inputs={selectedInputs}
         globals={env}
         tab={inspectorTab}
         onTabChange={setInspectorTab}
@@ -482,6 +591,9 @@ export const FlowWorkspace: React.FC = () => {
         >
           <Button onClick={createFlow}>
             <Plus className="h-4 w-4" /> New flow
+          </Button>
+          <Button variant="secondary" onClick={() => setDescribing(true)}>
+            <Sparkles className="h-4 w-4" /> Describe a flow
           </Button>
         </EmptyState>
         <ol className="grid w-full max-w-2xl gap-2 px-4 sm:grid-cols-3">
@@ -525,11 +637,15 @@ export const FlowWorkspace: React.FC = () => {
                     {flows.map((f) => (
                       <SelectItem key={f.id} value={f.id}>
                         {f.name}
+                        {f.id === draftId && ' (draft)'}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
+              <IconButton size="sm" aria-label="Describe a flow" onClick={() => setDescribing(true)}>
+                <Sparkles className="h-4 w-4" />
+              </IconButton>
               <IconButton size="sm" aria-label="New flow" onClick={createFlow}>
                 <Plus className="h-4 w-4" />
               </IconButton>
@@ -562,9 +678,10 @@ export const FlowWorkspace: React.FC = () => {
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <FlowActions
               flow={activeFlow}
+              isDraft={isDraft}
               onRename={() => setRenaming({ id: activeFlow.id, source: 'header' })}
               onDuplicate={() => duplicateFlow(activeFlow)}
-              onDelete={() => setConfirmDelete(activeFlow)}
+              onDelete={() => (isDraft ? discardDraft() : setConfirmDelete(activeFlow))}
               onClearResults={activeRun && !isRunning ? () => clear(activeFlow.id) : undefined}
             />
             {wide && !inspectorOpen && selectedStep && (
@@ -600,7 +717,7 @@ export const FlowWorkspace: React.FC = () => {
           />
           <div className="min-w-0 flex-1 truncate text-xs" aria-live="polite">
             {summary && activeRun && (
-              <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap text-muted-foreground">
+              <span className="flex h-4 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden whitespace-nowrap leading-4 text-muted-foreground">
                 {isRunning ? (
                   <span className="text-foreground">
                     Running {Math.min(summary.done + 1, summary.count)}/{summary.count}
@@ -632,6 +749,9 @@ export const FlowWorkspace: React.FC = () => {
           </label>
         </div>
 
+        {isDraft && draft && <DraftBar ref={draftBarRef} draft={draft} writes={[...(notes?.values() ?? [])].filter((n) => n.writes).length} problems={problems} onSave={saveDraft} onDiscard={discardDraft} />}
+        {failedIndex >= 0 && (runMatches || fixApplied) && <FixBar step={failedIndex + 1} fixes={flowFixes?.count ?? 0} applied={fixApplied} onSuggest={() => setFixing(true)} />}
+
         <div className="min-h-0 flex-1 bg-background">
           {view === 'steps' ? (
             <FlowBuilder
@@ -645,6 +765,8 @@ export const FlowWorkspace: React.FC = () => {
               onMove={moveStep}
               onDuplicate={duplicateStep}
               onRemove={removeStep}
+              notes={notes}
+              onToggleCleanup={(id) => changeNode(id, { cleanup: activeFlow.nodes.find((n) => n.id === id)?.cleanup ? undefined : true })}
             />
           ) : (
             <SequenceDiagram
@@ -707,6 +829,16 @@ export const FlowWorkspace: React.FC = () => {
       )}
 
       {isPickerOpen && <SelectRequestModal onClose={() => setIsPickerOpen(false)} onSelect={(i) => addSavedSteps([i])} onSelectMany={addSavedSteps} />}
+      {describing && (
+        <Suspense fallback={null}>
+          <DescribeFlowDialog onClose={() => setDescribing(false)} onDraft={showDraft} replacesDraft={!!draft} />
+        </Suspense>
+      )}
+      {fixing && activeFlow && activeRun && failedIndex >= 0 && runMatches && (flowFixes?.count ?? 0) < MAX_FIXES && (
+        <Suspense fallback={null}>
+          <SuggestFixDialog flow={activeFlow} run={activeRun} resolveRequest={resolveRequest} variablesFor={variablesOrEnv} onApply={applyFix} onClose={() => setFixing(false)} />
+        </Suspense>
+      )}
       <ConfirmDialog
         show={!!confirmDelete}
         title={`Delete "${confirmDelete?.name ?? ''}"?`}

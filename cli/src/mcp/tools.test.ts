@@ -596,6 +596,58 @@ describe('running tests and flows', () => {
     refused(await (await open()).use('run_flow', { flow: 'Cleans up' }), /DELETE/);
   });
 
+  it("isn't fooled by an input that reuses the name it reads", async () => {
+    const ws = workspace();
+    ws.flows!.push({
+      id: 'f9',
+      name: 'Same name',
+      nodes: [
+        step('one', { request: inline({ url: '{{baseUrl}}/users/{{target}}' }) }),
+        { ...step('two', { request: inline({ url: '{{target}}/x', headers: key }) }), inputs: { target: 'http://{{target}}.invalid' } },
+      ],
+    });
+    await save(ws);
+    const r = (await (await open()).use('run_flow', { flow: 'Same name', variables: { target: 'ab' } })).json;
+    expect(r.outcome).toBe('failed');
+    expect(r.steps[1].message).toMatch(/which host/);
+    expect(hits.map((h) => h.url)).toEqual(['/users/ab']);
+  });
+
+  it('fills a path variable from an input the assistant gave', async () => {
+    const ws = workspace();
+    const request = inline({ url: '{{baseUrl}}/users/:id', pathVariables: [kv('id', '9')] });
+    ws.flows!.push({ id: 'f10', name: 'Path input', nodes: [{ ...step('one', { request }), inputs: { id: '{{userId}}' } }] });
+    await save(ws);
+    expect((await (await open()).use('run_flow', { flow: 'Path input', variables: { userId: '5/../6' } })).json.outcome).toBe('passed');
+    expect(hits.map((h) => h.url)).toEqual(['/users/5%2F..%2F6']);
+  });
+
+  it('holds cleanup steps to the write rules, and gives them the values the assistant set', async () => {
+    const ws = workspace();
+    const cleanup = { ...step('tidy', { request: inline({ method: 'DELETE', url: '{{baseUrl}}/users/{{victim}}' }) }), cleanup: true };
+    ws.flows!.push({ id: 'f11', name: 'Tidies up', nodes: [step('one', { requestId: 'get' }), cleanup] });
+    await save(ws);
+    refused(await (await open()).use('run_flow', { flow: 'Tidies up' }), /DELETE/);
+    expect(hits).toEqual([]);
+    const allowed = (await (await open({ allowWrites: true })).use('run_flow', { flow: 'Tidies up', variables: { victim: '5' } })).json;
+    expect(allowed.steps[1].outcome).not.toBe('skipped');
+    expect(hits.at(-1)).toMatchObject({ method: 'DELETE', url: '/users/5' });
+  });
+
+  it("won't let an input that reuses its name carry the assistant's value into a credential", () => {
+    const guard = createGuard({ given: { target: 'ab' }, refuseWrite: () => null });
+    const request = inline({ url: 'http://127.0.0.1:1/x', headers: [kv('X-Api-Key', '{{target}}')] });
+    expect(() => guard({ request, data: { target: 'key-ab' }, before: { target: 'ab' }, variables: [], inputs: [['target', 'key-{{target}}']] })).toThrow(/credential/);
+  });
+
+  it('asks the guard about a cleanup request just before it is sent', async () => {
+    const guard = createGuard({ given: {}, refuseWrite: (_ctx, method) => `no ${method}` });
+    const tidy = { ...step('tidy', { request: inline({ method: 'DELETE', url: `${base}/users/5` }) }), cleanup: true };
+    const results = await runFlow({ id: 'x', name: 'x', nodes: [tidy] }, () => undefined, { variables: [], hooksFor: guard });
+    expect(results[0]).toMatchObject({ outcome: 'error', message: 'no DELETE' });
+    expect(hits).toEqual([]);
+  });
+
   it('leaves errors alone when no guard is used', async () => {
     const flow = { id: 'x', name: 'x', nodes: [step('one', { request: inline({ url: `${base}/users/{{id}}` }) })] };
     await expect(runFlow(flow, () => undefined, { variables: [], onResult: () => { throw new Error('mine'); } })).rejects.toThrow('mine');

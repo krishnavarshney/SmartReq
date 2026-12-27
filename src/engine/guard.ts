@@ -275,17 +275,17 @@ export const createGuard = (options: GuardOptions) => {
     // Also values the server sent back that repeat the model's: they need escaping just the same.
     const untrusted = new Set(direct);
     for (const [k, v] of Object.entries(data)) if (echoes(v, sentValues)) untrusted.add(k);
-    for (let grew = true; grew; ) {
-      grew = false;
+    // A template reads the values from before any input was filled in, so follow the names there.
+    // An input can reuse the name it reads ("id" from "{{id}}"), which hides the original in `data`.
+    if (templates.size) {
+      const before = Object.entries(ctx.before ?? ctx.data).map(([k, v]) => [lower(k), v] as const);
+      const directBefore = new Set(before.filter(([k, v]) => given.has(k) && given.get(k) === v).map(([k]) => k));
+      const untrustedBefore = new Set([...directBefore, ...before.filter(([, v]) => echoes(v, sentValues)).map(([k]) => k)]);
+      const workspaceLookup = lookupIn(variables);
       for (const [name, template] of templates) {
-        const uses = new Set([...reach(template, lookup).keys(), ...[...template.matchAll(/\{\{\s*(steps\.[^{}]+?)\s*\}\}/gi)].map((m) => lower(m[1]))]);
-        for (const set of [direct, untrusted]) {
-          if (!set.has(name) && [...uses].some((u) => set.has(u))) {
-            set.add(name);
-            grew = true;
-          }
-        }
-        if (direct.has(name)) untrusted.add(name);
+        const uses = [...reach(template, workspaceLookup).keys(), ...[...template.matchAll(/\{\{\s*(steps\.[^{}]+?)\s*\}\}/gi)].map((m) => lower(m[1]))];
+        if (uses.some((u) => directBefore.has(u))) direct.add(name);
+        if (uses.some((u) => untrustedBefore.has(u))) untrusted.add(name);
       }
     }
 

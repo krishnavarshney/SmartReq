@@ -15,9 +15,12 @@ import { getMethodClass, getStatusTone } from '../../utils/http-ui';
 import { useUrlSync } from '../../hooks/useUrlSync';
 import { StepRun, parseBody } from './flowRunner';
 import { StepView } from './FlowBuilder';
+import { StepChecks } from './StepChecks';
+import { StepInputs } from './StepInputs';
+import { StepInput } from '../../engine/flowStep';
 import { formatBytes, formatMs, sectionLabel, stepStatusLabel } from './flowUi';
 
-export type InspectorTab = 'request' | 'extract' | 'result';
+export type InspectorTab = 'request' | 'extract' | 'checks' | 'result';
 
 export interface AvailableVariable {
   name: string;
@@ -32,6 +35,8 @@ interface FlowNodePanelProps {
   step: StepView;
   stepRun?: StepRun;
   availableVariables: AvailableVariable[];
+  /** What the request needs and where it comes from. */
+  inputs: StepInput[];
   globals: KeyValueItem[];
   tab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
@@ -130,8 +135,10 @@ const ExtractEditor: React.FC<{
   index: number;
   stepRun?: StepRun;
   availableVariables: AvailableVariable[];
+  inputs: StepInput[];
+  onInputsChange: (inputs: FlowNode['inputs']) => void;
   onChange: (extractions: VariableExtraction[]) => void;
-}> = ({ node, index, stepRun, availableVariables, onChange }) => {
+}> = ({ node, index, stepRun, availableVariables, inputs, onInputsChange, onChange }) => {
   const update = (id: string, patch: Partial<VariableExtraction>) =>
     onChange(node.extractions.map((e) => (e.id === id ? { ...e, ...patch } : e)));
   const add = () => onChange([...node.extractions, { id: uuidv4(), name: '', source: 'BODY_JSON', path: '' }]);
@@ -141,6 +148,7 @@ const ExtractEditor: React.FC<{
 
   return (
     <div className="space-y-5 p-3">
+      <StepInputs node={node} inputs={inputs} onChange={onInputsChange} />
       <section>
         <h4 className={sectionLabel}>Extract from this response</h4>
         <p className="mt-1 text-xs text-muted-foreground">
@@ -302,7 +310,7 @@ const StepResult: React.FC<{ stepRun?: StepRun; index: number }> = ({ stepRun, i
       <EmptyState
         compact
         title={stepStatusLabel(stepRun.status)}
-        message={stepRun.status === 'skipped' ? 'The run stopped before reaching this step.' : 'The run was stopped while this step was in flight.'}
+        message={stepRun.status === 'skipped' ? stepRun.skipReason ?? 'The run stopped before reaching this step.' : 'The run was stopped while this step was in flight.'}
       />
     );
   }
@@ -411,6 +419,7 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
   step,
   stepRun,
   availableVariables,
+  inputs,
   globals,
   tab,
   onTabChange,
@@ -435,6 +444,7 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
 
   const dataVariables = Object.fromEntries(availableVariables.map((v) => [v.name, v.value ?? '']));
   const extractCount = node.extractions.filter((e) => e.name.trim()).length;
+  const checkCount = Array.isArray(node.checks) ? node.checks.length : 0;
   const resultBadge =
     stepRun && stepRun.status !== 'pending' ? (
       <span
@@ -500,6 +510,9 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
             <TabsTrigger value="extract" badge={extractCount || undefined}>
               Variables
             </TabsTrigger>
+            <TabsTrigger value="checks" badge={checkCount || undefined}>
+              Checks
+            </TabsTrigger>
             <TabsTrigger value="result" badge={resultBadge}>
               Result
             </TabsTrigger>
@@ -532,8 +545,13 @@ export const FlowNodePanel: React.FC<FlowNodePanelProps> = ({
                 index={index}
                 stepRun={stepRun}
                 availableVariables={availableVariables}
+                inputs={inputs}
+                onInputsChange={(next) => onNodeChange(node.id, { inputs: next })}
                 onChange={(extractions) => onNodeChange(node.id, { extractions })}
               />
+            </TabsContent>
+            <TabsContent value="checks">
+              <StepChecks node={node} stepRun={stepRun} onChange={(updates) => onNodeChange(node.id, updates)} />
             </TabsContent>
             <TabsContent value="result">
               <StepResult stepRun={stepRun} index={index} />

@@ -4,7 +4,8 @@
  */
 import { buildFinalRequest, normalizeUrl, realApiCall, type BuildOptions } from '../api';
 import { runTestScript } from '../utils/scripting';
-import { buildStepData, extractVariables, findUnresolved } from '../components/flow/flowRunner';
+import { findUnresolved, type StepRun } from '../components/flow/flowRunner';
+import { checkCleanup, checksStatus, cleanupBlocked, CleanupSkipped, inputsOf, newFlowValues, notRun, prepareStep, runChecks, saveValues } from './flowStep';
 import type { ApiRequest, ApiResponse, FinalApiRequest, Flow, KeyValueItem, RequestItem, TestResult } from '../types';
 
 export interface SelectedRequest {
@@ -72,22 +73,25 @@ export interface HookContext {
   requestId?: string;
   /** A flow step's own inputs, as [variable, template]. */
   inputs?: [string, string][];
+  /** With `inputs`: the values before they were filled in. Their templates read from these. */
+  before?: Record<string, string>;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Network failures always fail. A 4xx/5xx fails only when the request has no tests:
- * with tests, the tests decide, so negative cases ("returns 404") can pass.
+ * with tests, the tests decide, so negative cases ("returns 404") can pass. The same goes for
+ * a flow step with its own status check (`statusChecked`).
  */
-export const judge = (request: ApiRequest, response: ApiResponse, tests: TestResult[]): Pick<CaseResult, 'outcome' | 'message'> => {
+export const judge = (request: ApiRequest, response: ApiResponse, tests: TestResult[], statusChecked = false): Pick<CaseResult, 'outcome' | 'message'> => {
   if (!response.status) {
     const detail = typeof response.body === 'object' && response.body && 'message' in response.body ? String((response.body as { message: unknown }).message) : '';
     return { outcome: 'error', message: `${response.statusText || 'Network error'}${detail ? `: ${detail}` : ''}` };
   }
   const failed = tests.filter((t) => !t.passed);
   if (failed.length) return { outcome: 'failed', message: `${failed.length} of ${tests.length} tests failed: ${failed.map((t) => `${t.name}${t.error ? ` (${t.error})` : ''}`).join('; ')}` };
-  if (!request.testScript?.trim() && response.status >= 400) return { outcome: 'failed', message: `Responded ${response.status} ${response.statusText}`.trim() };
+  if (!request.testScript?.trim() && !statusChecked && response.status >= 400) return { outcome: 'failed', message: `Responded ${response.status} ${response.statusText}`.trim() };
   return { outcome: 'passed' };
 };
 
@@ -320,19 +324,9 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
 };
 
 /**
- * A step's inputs as [variable, template]. Read loosely: the field is optional, and a file can
- * hold a map, pairs, or key/value rows.
+ * Run a flow: steps in order, with variable extraction and {{steps.N...}} references. Cleanup
+ * steps run even after a failure, including with --bail.
  */
-export const flowInputs = (node: object): [string, string][] => {
-  const raw = (node as { inputs?: unknown }).inputs;
-  if (!raw || typeof raw !== 'object') return [];
-  const pairs: unknown[][] = Array.isArray(raw)
-    ? raw.map((r) => (Array.isArray(r) ? r : r && typeof r === 'object' && r.enabled !== false ? [r.key ?? r.name, r.value] : []))
-    : Object.entries(raw);
-  return pairs.flatMap(([name, value]): [string, string][] => (typeof name === 'string' && name.trim() && value !== undefined ? [[name.trim(), String(value)]] : []));
-};
-
-/** Run a flow: steps in order, with variable extraction and {{steps.N...}} references. */
 export const runFlow = async (
   flow: Flow,
   resolve: (requestId: string) => RequestItem | undefined,
@@ -344,8 +338,11 @@ export const runFlow = async (
   }
 ): Promise<CaseResult[]> => {
   const results: CaseResult[] = [];
-  const done: Parameters<typeof buildStepData>[1] = [];
-  let variables: Record<string, string> = { ...opts.initial };
+  /** One entry per step so far, sent or not, so `{{steps.2}}` is always the second step. */
+  const done: StepRun[] = [];
+  const values = newFlowValues();
+  values.variables = { ...opts.initial };
+  const initialRows: KeyValueItem[] = Object.entries(opts.initial ?? {}).map(([key, value], i) => ({ id: -1 - i, key, value, enabled: true }));
   let halted = false;
   const stopOnFailure = flow.stopOnFailure !== false || !!opts.bail;
 
@@ -355,43 +352,58 @@ export const runFlow = async (
     const base = { suite: flow.name, name: label, tests: [] as TestResult[], warnings: [] as string[], status: 0, statusText: '', durationMs: 0 };
     const request = node.request ?? (node.requestId ? resolve(node.requestId)?.request : undefined);
     const fail = (message: string): CaseResult => ({ ...base, method: request?.method ?? 'GET', url: request?.url ?? '', outcome: 'error', message });
+    const skip = (message: string): CaseResult => ({ ...base, method: request?.method ?? 'GET', url: request?.url ?? '', outcome: 'skipped', message });
+    const cleanup = node.cleanup === true;
+    const stepVariables = (!node.request && node.requestId && opts.variablesFor?.(node.requestId)) || opts.variables;
 
-    if (halted) {
-      const r: CaseResult = { ...base, method: request?.method ?? 'GET', url: request?.url ?? '', outcome: 'skipped', message: 'Skipped after an earlier step failed' };
+    if (halted && !cleanup) {
+      const r = skip('Skipped after an earlier step failed');
+      done.push(notRun(node.id));
       results.push(r);
       opts.onResult?.(r);
       continue;
     }
-    let result!: CaseResult;
+    let result: CaseResult;
+    let step = notRun(node.id);
+    const blocked = cleanup && request ? cleanupBlocked(flow, i, request, values, done, [...stepVariables, ...initialRows]) : null;
     if (!request) result = fail('The saved request this step points to no longer exists.');
     else if (!request.url.trim()) result = fail('This step has no URL.');
+    else if (blocked) result = skip(`Cleanup skipped: ${blocked}`);
     else {
-      const { data, warnings } = buildStepData(request, done, variables);
-      const stepVariables = (!node.request && node.requestId && opts.variablesFor?.(node.requestId)) || opts.variables;
-      let sent: Awaited<ReturnType<typeof sendOne>> | undefined;
+      const { request: prepared, data, before, warnings } = prepareStep(node, request, done, values.variables, stepVariables);
       try {
-        const inputs = flowInputs(node);
-        const hooks = opts.hooksFor?.({ request, data, variables: stepVariables, ...(node.request ? {} : { requestId: node.requestId }), ...(inputs.length ? { inputs } : {}) });
-        sent = await sendOne(request, data, stepVariables, opts.timeoutMs, opts.contract, hooks);
-      } catch (e) {
-        result = fail(refusal(e, opts));
-        // Keeps its place, so {{steps.N}} in later steps still counts right.
-        done.push({ nodeId: node.id, status: 'failed', extracted: {}, warnings: [] });
-      }
-      if (sent) {
-        const { final, response, tests } = sent;
-        const extraction = extractVariables(node.extractions, response);
-        variables = { ...variables, ...extraction.values };
-        const stepWarnings = [...warnings, ...findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`), ...extraction.warnings];
-        done.push({
+        const inputs = inputsOf(node);
+        const guard = opts.hooksFor?.({
+          request: prepared,
+          data,
+          variables: stepVariables,
+          ...(node.request ? {} : { requestId: node.requestId }),
+          ...(inputs.length ? { inputs, before } : {}),
+        });
+        const hooks: SendHooks = cleanup
+          ? {
+              ...guard,
+              beforeSend: (final) => {
+                checkCleanup(final);
+                guard?.beforeSend?.(final);
+              },
+            }
+          : (guard ?? {});
+        const { final, response, tests: scriptTests } = await sendOne(prepared, data, stepVariables, opts.timeoutMs, opts.contract, hooks);
+        const tests = [...scriptTests, ...runChecks(node, response)];
+        const saved = saveValues(node, response, values);
+        const stepWarnings = [...warnings, ...findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`), ...saved.warnings];
+        step = {
           nodeId: node.id,
           status: response.status && response.status < 400 ? 'passed' : 'failed',
           request: final,
           response: { ...response, testResults: tests },
-          extracted: extraction.values,
+          extracted: saved.extracted,
           warnings: stepWarnings,
-        });
-        const verdict = final.preRequestError ? { outcome: 'error' as const, message: `Pre-request script failed: ${final.preRequestError}` } : judge(request, response, tests);
+        };
+        const verdict = final.preRequestError
+          ? { outcome: 'error' as const, message: `Pre-request script failed: ${final.preRequestError}` }
+          : judge(request, response, tests, checksStatus(node));
         result = {
           ...base,
           method: final.method,
@@ -404,11 +416,14 @@ export const runFlow = async (
           warnings: stepWarnings,
           ...(opts.keepResponses ? { response, request: final } : {}),
         };
+      } catch (e) {
+        result = e instanceof CleanupSkipped ? skip(`Cleanup skipped: ${e.message}`) : fail(refusal(e, opts));
       }
     }
+    done.push(step);
     results.push(result);
     opts.onResult?.(result);
-    if (result.outcome !== 'passed' && stopOnFailure) halted = true;
+    if (result.outcome !== 'passed' && result.outcome !== 'skipped' && stopOnFailure) halted = true;
     if (opts.delayMs && i < flow.nodes.length - 1) await sleep(opts.delayMs);
   }
   return results;

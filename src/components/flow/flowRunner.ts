@@ -18,6 +18,8 @@ export interface StepRun {
   warnings: string[];
   /** Why the step failed (when status is failed). */
   error?: string;
+  /** Why the step was skipped, when it wasn't simply that an earlier step failed. */
+  skipReason?: string;
 }
 
 export interface FlowRun {
@@ -170,7 +172,7 @@ export const resolveStepRef = (ref: string, previous: StepRun[]): { ok: true; va
 
 /** Variables to interpolate into a step: extracted flow variables plus any step references it uses. */
 export const buildStepData = (
-  request: ApiRequest,
+  request: unknown,
   previous: StepRun[],
   flowVariables: Record<string, string>
 ): { data: Record<string, string>; warnings: string[] } => {
@@ -202,6 +204,7 @@ export const findUnresolved = (req: FinalApiRequest): string[] => {
   }
   const parts = [url, ...req.headers.filter((h) => h.enabled).flatMap((h) => [h.key, h.value])];
   if (typeof req.body === 'string') parts.push(req.body);
+  else req.bodyStructure?.forEach((i) => parts.push(i.key, i.value));
   const found = new Set<string>();
   for (const part of parts) for (const m of part.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)) found.add(m[1]);
   return [...found];
@@ -225,9 +228,12 @@ export const executeStep = async (
   request: ApiRequest,
   data: Record<string, string>,
   env: KeyValueItem[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  /** Sees the request as it will be sent, after its pre-request script. Throw to stop it. */
+  beforeSend?: (final: FinalApiRequest) => void
 ): Promise<{ request: FinalApiRequest; response: ApiResponse }> => {
   const finalRequest = buildFinalRequest(request, data, env);
+  beforeSend?.(finalRequest);
   const headerBytes = byteLength(
     finalRequest.headers
       .filter((h) => h.enabled)
@@ -262,10 +268,13 @@ export const executeStep = async (
   return { request: finalRequest, response };
 };
 
-/** Why a response counts as a failed step, or null if it passed. */
-export const getFailureReason = (response: ApiResponse): string | null => {
+/**
+ * Why a response counts as a failed step, or null if it passed.
+ * @param statusChecked The step has its own status check, so a 4xx it expects isn't a failure.
+ */
+export const getFailureReason = (response: ApiResponse, statusChecked = false): string | null => {
   if (!response.status) return `${response.statusText || 'Network error'}: the request did not complete`;
-  if (response.status >= 400) return `Responded ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
+  if (response.status >= 400 && !statusChecked) return `Responded ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
   const failedTests = (response.testResults || []).filter((t) => !t.passed);
   if (failedTests.length) return `${failedTests.length} of ${response.testResults!.length} tests failed`;
   return null;
