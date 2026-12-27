@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { workspaceToFiles } from '../../src/storage/fileFormat';
@@ -171,6 +171,34 @@ describe('smartreq CLI', () => {
 
     await run(...args('raw'), '--no-redact');
     expect(await readFile(join(dir, 'out/raw.json'), 'utf8')).toContain(secret);
+  });
+
+  it("keeps secrets out of the terminal, where a failed check quotes the value it got", async () => {
+    const secret = 'SENTINEL-in-the-log';
+    const reflect = createServer((q, s) => {
+      s.setHeader('content-type', 'application/json');
+      s.end(JSON.stringify({ got: q.headers['x-api-key'] }));
+    });
+    await new Promise<void>((r) => reflect.listen(0, '127.0.0.1', r));
+    const other = await mkdtemp(join(tmpdir(), 'smartreq-log-'));
+    await cp(dir, other, { recursive: true });
+    const url = `http://127.0.0.1:${(reflect.address() as { port: number }).port}/`;
+    const request = {
+      id: 'reflect', name: 'Reflect', method: 'GET', url, params: [], headers: [{ key: 'X-Api-Key', value: '{{apiKey}}' }], auth: { type: 'none' }, body: { type: 'none' },
+      testScript: "pm.test('got', () => pm.expect(pm.response.json().got).to.eql('other'));",
+    };
+    await writeFile(join(other, 'collections/users/reflect.request.json'), JSON.stringify(request));
+    const node = { id: 's1', requestId: 'reflect', name: 'Reflect', extractions: [], checks: [{ type: 'equals', path: 'got', value: 'other' }] };
+    await writeFile(join(other, 'flows/reflect.flow.json'), JSON.stringify({ id: 'reflect', name: 'Reflect flow', nodes: [node] }));
+    for (const args of [['run', other, 'Users/Reflect'], ['flow', other, 'Reflect flow']]) {
+      const clean = await run(...args, '--var', `apiKey=${secret}`);
+      expect(clean.code, clean.out + clean.err).toBe(1);
+      expect(clean.out + clean.err).toContain('[redacted]');
+      expect(clean.out + clean.err).not.toContain('SENTINEL');
+      expect((await run(...args, '--var', `apiKey=${secret}`, '--no-redact')).out).toContain(secret);
+    }
+    reflect.close();
+    await rm(other, { recursive: true });
   });
 
   it('bulk runs a request once per CSV row, in parallel, and reports rows separately', async () => {

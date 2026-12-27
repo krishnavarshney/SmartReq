@@ -22,6 +22,8 @@ import { MOD_KEY } from '../Header';
 import { Workspace } from '../../types';
 import { countRequests } from '../../utils/collection';
 
+const McpSettingsPanel = React.lazy(() => import('../McpSettingsPanel').then((m) => ({ default: m.McpSettingsPanel })));
+
 interface SettingsModalProps {
   show: boolean;
   onClose: () => void;
@@ -116,6 +118,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
         environments: Array.isArray(ws.environments) ? ws.environments : [],
         activeEnvironmentId: ws.activeEnvironmentId ?? null,
         flows: Array.isArray(ws.flows) ? ws.flows : [],
+        ...(Array.isArray(ws.snapshots) ? { snapshots: ws.snapshots.filter((s) => typeof s?.request === 'string' && Array.isArray(s.ignore)) } : {}),
       });
     } catch (err) {
       setImportError(err instanceof SyntaxError ? 'The file is not valid JSON.' : err instanceof Error ? err.message : 'Could not read the file.');
@@ -188,6 +191,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ show, onClose, onC
 
             <TabsContent value="agent" className="">
               <AgentSettingsPanel Section={Section} active={show && settingsSection === 'agent'} />
+              <React.Suspense fallback={null}>
+                <McpSettingsPanel Section={Section} />
+              </React.Suspense>
             </TabsContent>
 
             <TabsContent value="ai" className="">

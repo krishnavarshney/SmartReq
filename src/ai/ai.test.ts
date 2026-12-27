@@ -13,7 +13,7 @@ const store = new Map<string, string>();
 
 const { setProvider, setProviderKey, setProviderModel, getAiConfig, aiSetupIssue, AUTO_MODEL } = await import('./config');
 const { parseGeminiModels, parseOpenRouterModels, pickAutoModel, rankGemini, formatPrice } = await import('./models');
-const { generate, stripFences, stripThinking, parseJsonLoose } = await import('./client');
+const { generate, stripFences, stripThinking, parseJsonLoose, partialCode } = await import('./client');
 const { classify, AiError } = await import('./errors');
 
 const geminiList = {
@@ -198,5 +198,106 @@ describe('generate', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(generate({ prompt: 'hi' })).rejects.toThrow(/Gemini API key/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+/** A streamed answer cut at arbitrary byte positions, as a network does. */
+const stream = (body: string, cut = 7, end?: Error) => {
+  const bytes = new TextEncoder().encode(body);
+  let at = 0;
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (at >= bytes.length) return end ? c.error(end) : c.close();
+        c.enqueue(bytes.slice(at, (at += cut)));
+      },
+    }),
+    { headers: { 'Content-Type': 'text/event-stream' } }
+  );
+};
+const sse = (...messages: unknown[]) => messages.map((m) => `data: ${typeof m === 'string' ? m : JSON.stringify(m)}\n\n`).join('');
+const delta = (content: string, finish_reason: string | null = null) => ({ choices: [{ delta: { content }, finish_reason }] });
+
+describe('streaming', () => {
+  const openRouter = () => {
+    setProvider('openrouter');
+    setProviderKey('openrouter', 'or-key');
+    setProviderModel('openrouter', 'x/y');
+  };
+  const run = async (res: () => Response | Promise<Response>, signal?: AbortSignal) => {
+    const seen: string[] = [];
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => res());
+    vi.stubGlobal('fetch', fetchMock);
+    const outcome = await generate({ prompt: 'hi', signal, onText: (t) => seen.push(t) }).then(
+      (r) => ({ r, e: undefined as any }),
+      (e) => ({ r: undefined, e })
+    );
+    return { ...outcome, seen, fetchMock };
+  };
+
+  it('grows the answer from OpenRouter, across split characters and keep-alive comments', async () => {
+    openRouter();
+    const { r, seen, fetchMock } = await run(() => stream(`: OPENROUTER PROCESSING\n\n${sse(delta('Héllo '), delta('wörld 🎉'), delta('', 'stop'), '[DONE]')}`, 3));
+    expect(r).toEqual({ text: 'Héllo wörld 🎉', model: 'x/y', provider: 'openrouter' });
+    expect(seen).toEqual(['Héllo', 'Héllo wörld 🎉']);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]!.body)).stream).toBe(true);
+  });
+
+  it('streams from Gemini without showing thought parts', async () => {
+    setProviderKey('gemini', 'g-key');
+    setProviderModel('gemini', 'gemini-3.5-flash');
+    const part = (text: string, thought = false, finishReason?: string) => ({ candidates: [{ content: { parts: [{ text, thought }] }, finishReason }] });
+    const body = sse(part('let me plan', true), part('One '), part('two', false, 'STOP')).replace(/\n/g, '\r\n');
+    const { r, seen, fetchMock } = await run(() => stream(body, 11));
+    expect(r!.text).toBe('One two');
+    expect(r!.truncated).toBeUndefined();
+    expect(seen).toEqual(['One', 'One two']);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/gemini-3\.5-flash:streamGenerateContent\?alt=sse$/);
+  });
+
+  it('never shows inline thinking, even while its tags are half arrived', async () => {
+    openRouter();
+    const { r, seen } = await run(() => stream(sse(...[...'<think>secret plan</think>Answer'].map((c) => delta(c)), delta('', 'stop')), 40));
+    expect(r!.text).toBe('Answer');
+    expect(seen.join('')).not.toMatch(/think|secret|</);
+    expect(seen.at(-1)).toBe('Answer');
+  });
+
+  it('reports an error that arrives mid-stream, keeping its kind', async () => {
+    openRouter();
+    const { e, seen } = await run(() => stream(sse(delta('Partial'), { error: { code: 429, message: 'Rate limit exceeded' }, choices: [{ delta: { content: '' }, finish_reason: 'error' }] })));
+    expect(e).toBeInstanceOf(AiError);
+    expect(e.kind).toBe('quota');
+    expect(seen).toEqual(['Partial']);
+  });
+
+  it('marks an answer that stops early', async () => {
+    openRouter();
+    expect((await run(() => stream(sse(delta('half a scr', 'length'))))).r!.truncated).toBe(true);
+    // The connection closed without the provider saying it was finished.
+    expect((await run(() => stream(sse(delta('half a scr'))))).r!.truncated).toBe(true);
+  });
+
+  it('turns a dropped connection into a network error', async () => {
+    openRouter();
+    const { e, seen } = await run(() => stream(sse(delta('Partial')), 500, new TypeError('network error')));
+    expect(e.kind).toBe('network');
+    expect(seen).toEqual(['Partial']);
+  });
+
+  it('accepts a plain JSON answer from an upstream that cannot stream', async () => {
+    openRouter();
+    const { r, seen } = await run(() => json({ choices: [{ finish_reason: 'stop', message: { content: 'OK' } }] }));
+    expect(r!.text).toBe('OK');
+    expect(seen).toEqual(['OK']);
+  });
+
+  it('shows code without its fences while it arrives', () => {
+    expect(partialCode('```j')).toBe('');
+    expect(partialCode('```js\npm.te')).toBe('pm.te');
+    expect(partialCode('```js\npm.test()\n``')).toBe('pm.test()');
+    expect(partialCode('```js\npm.test()\n```\nHope this helps')).toBe('pm.test()');
+    expect(partialCode('Here you go:\n```js\npm')).toBe('pm');
+    expect(partialCode('pm.test()')).toBe('pm.test()');
   });
 });

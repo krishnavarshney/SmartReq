@@ -6,7 +6,7 @@
 
 **An API client that runs in your browser, keeps your collections in Git, and runs the same tests in CI.**
 
-Debug a single request, run it against a spreadsheet of inputs, chain requests into flows, check responses against your OpenAPI spec, and run all of it headless from the command line.
+Debug a request, run it against a spreadsheet of inputs, and chain requests into flows. Then compare staging with production, fuzz for crashes, publish API docs, and run your tests in CI.
 
 [![CI](https://github.com/krishnavarshney/SmartReq/actions/workflows/ci.yml/badge.svg)](https://github.com/krishnavarshney/SmartReq/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/smartreq?logo=npm&label=smartreq)](https://www.npmjs.com/package/smartreq)
@@ -37,7 +37,7 @@ Debug a single request, run it against a spreadsheet of inputs, chain requests i
 <td width="33%" valign="top">
 
 **🔒 Local first**<br>
-No account and no sync server. Your workspace lives in the browser, and the only traffic is the APIs you call.
+No account and no sync server. Your workspace lives in the browser, and the only traffic is the APIs you call, plus your AI provider if you add a key.
 
 </td>
 <td width="33%" valign="top">
@@ -73,6 +73,46 @@ Every response is checked against your OpenAPI spec, with problems reported by J
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+**✨ Describe a flow**<br>
+Say what should happen, and AI drafts the steps from your saved requests. You review it before anything runs. [See it](#flows)
+
+</td>
+<td valign="top">
+
+**🔀 Compare and approve**<br>
+See what differs between staging and production, or get told when an approved response changes. [See it](#compare-environments-and-approve-responses)
+
+</td>
+<td valign="top">
+
+**🧪 Fuzzing**<br>
+Send broken variations of a request and find the crashes, missing auth checks and bad input that gets accepted. [See it](#fuzzing)
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**📖 API docs**<br>
+Publish a collection as a static site with search, code samples and an OpenAPI file. [See it](#published-api-docs)
+
+</td>
+<td valign="top">
+
+**🚦 CI in a click**<br>
+Get a GitHub Actions or GitLab file for your workspace, with the secrets it needs listed. [See it](#add-to-ci)
+
+</td>
+<td valign="top">
+
+**🤖 AI editors**<br>
+Let Claude Code, Cursor or VS Code find and send your saved requests. Read-only by default. [See it](#use-it-from-an-ai-editor)
+
+</td>
+</tr>
 </table>
 
 ## Why SmartReq
@@ -90,7 +130,7 @@ flowchart LR
     C --> API
 ```
 
-Bulk runs against CSV/JSON data, multi-step flows, OpenAPI contract checks, load tests, baselines and a mock server are built in, not plugins.
+Bulk runs against CSV/JSON data, multi-step flows, OpenAPI contract checks, fuzzing, load tests, baselines and a mock server are built in, not plugins.
 
 ## Features
 
@@ -144,6 +184,64 @@ Upload or paste CSV/JSON, or edit the grid directly. Every `{{column}}` the temp
 
 Chain saved or flow-only requests. Pass values between steps with extraction rules (`{{token}}` from a body path or header) or direct references like `{{steps.1.body.id}}`. Each step shows its status, timing, request, response and tests, and a sequence diagram view shows the whole exchange.
 
+**Describe a flow** in plain words and AI plans the steps from your saved requests. You get an unsaved draft that marks steps that change data, shows where each value comes from and flags fields it couldn't confirm. Nothing runs until you run it. Steps can also have inputs, checks and cleanup steps, with or without AI ([guide](cli/docs/flow-steps.md)).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/features/flow-draft.png" alt="A drafted six-step flow with steps that change data marked and the source of each value shown"></td>
+<td width="50%"><img src="docs/images/features/flow-fix.png" alt="Suggest a fix: a proposed change to a failed check, shown as a diff with a warning that it changes a check"></td>
+</tr>
+<tr>
+<td><b>The draft.</b> Every step comes from a saved request. Nothing is saved or sent yet.</td>
+<td><b>Suggest a fix.</b> When a step fails, AI can propose a change. You see it as a diff, and the flow never reruns by itself.</td>
+</tr>
+</table>
+
+### Compare environments and approve responses
+
+Send the same requests to staging and production and see which fields were added, removed or changed type. Or approve a response as a **snapshot** and get told when it changes, in the app or in CI ([guide](cli/docs/compare.md)).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/features/compare-folder-desktop.png" alt="A collection compared between Staging and Production: one request has three breaking changes, listed by JSON path"></td>
+<td width="50%"><img src="docs/images/features/compare-snapshot-desktop.png" alt="Snapshot dialog listing what changed since the approved response, with Accept and Ignore this field"></td>
+</tr>
+<tr>
+<td><b>Two environments.</b> A whole folder at once. Only requests that read data are sent.</td>
+<td><b>Snapshots.</b> What changed since you approved the response. Accept it, or ignore fields that always change.</td>
+</tr>
+</table>
+
+### Fuzzing
+
+**Fuzz…** on a request sends valid and broken variations of it and groups what goes wrong: crashes, broken contracts, bad input that gets accepted and endpoints that work without auth. Open a finding in a tab or save it as a test. Only fuzz systems you own or are allowed to test ([guide](cli/docs/fuzz.md)).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/features/fuzz-results-desktop.png" alt="Fuzz results for a Create order request: it works without auth, and it crashes when coupon is null"></td>
+<td width="50%"><img src="docs/images/features/fuzz-saved-test-desktop.png" alt="The crashing request saved in a Fuzz findings folder and reopened in a tab, returning a 500"></td>
+</tr>
+<tr>
+<td><b>Findings.</b> 100 cases grouped into the few problems behind them, with what was sent and the answer.</td>
+<td><b>Saved as a test.</b> The exact request that crashed, ready to rerun until it is fixed.</td>
+</tr>
+</table>
+
+### Published API docs
+
+**Publish docs…** on a collection writes a static site with search, code samples and an OpenAPI file, ready for any static host. You see what goes public before anything is written. Readers can send requests from the page if you allow it ([guide](cli/docs/docs.md)).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/features/docs-page-desktop.png" alt="A page from a published docs site: the request, its parameters, code samples and an example response"></td>
+<td width="50%"><img src="docs/images/features/docs-publish-desktop.png" alt="Publish docs dialog with a list of what goes public next to a live preview"></td>
+</tr>
+<tr>
+<td><b>The site.</b> One page per request. It also works without JavaScript.</td>
+<td><b>Before you publish.</b> A preview, and a list of exactly what goes public.</td>
+</tr>
+</table>
+
 ### Contract testing
 
 Attach an OpenAPI 3 or Swagger 2 spec to a collection (automatic when you import from OpenAPI) and every response is checked against it: documented status, content type and body schema. Problems are reported by JSON path in the Tests tab, for example `$.email should be a valid email, got "n/a"`. A spec's `pattern` regexes are checked only when they're safe to run (no catastrophic backtracking). Any that are skipped are named in the result, such as `(1 pattern not checked)`, so a pass never hides a field that wasn't validated.
@@ -152,7 +250,7 @@ Attach an OpenAPI 3 or Swagger 2 spec to a collection (automatic when you import
 
 Give it a base URL and it crawls same-host GET endpoints, asks an AI model to suggest more paths from each response, and drafts an OpenAPI spec you can save as a collection. Optional, and only active once you add an AI key in Settings › AI.
 
-**AI features** (response insights, test and script generation, Discovery) use your own key for **Google Gemini** or **OpenRouter**, kept only in your browser. Models are listed live from the provider, so nothing breaks when one is retired: Gemini's *Auto* follows the newest stable Flash model, and OpenRouter shows every model with its price and a Free filter.
+**AI features** (response insights, test and script generation, flow drafts and fixes, request descriptions, Discovery) use your own key for **Google Gemini** or **OpenRouter**, kept only in your browser. Models are listed live from the provider, so nothing breaks when one is retired: Gemini's *Auto* follows the newest stable Flash model, and OpenRouter shows every model with its price and a Free filter. Answers appear as they're written.
 
 ### Workspace
 
@@ -187,7 +285,30 @@ Give it a base URL and it crawls same-host GET endpoints, asks an AI model to su
 </tr>
 </table>
 
-The same app on a phone: request and response as full-height panes, a swipe-away sidebar, no zoom-on-focus, notch-safe layout, and long-press for value actions.
+The same app on a phone: request and response as full-height panes, a swipe-away sidebar, no zoom-on-focus, notch-safe layout, and long-press for value actions. The newer features work there too:
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="docs/images/features/flow-draft-phone.png" alt="A drafted flow on a phone" width="260"></td>
+<td width="33%" align="center"><img src="docs/images/features/compare-snapshot-phone.png" alt="Snapshot changes on a phone" width="260"></td>
+<td width="33%" align="center"><img src="docs/images/features/fuzz-results-phone.png" alt="Fuzz results on a phone" width="260"></td>
+</tr>
+<tr>
+<td align="center"><sub>Flow draft</sub></td>
+<td align="center"><sub>Snapshot changes</sub></td>
+<td align="center"><sub>Fuzz results</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center"><img src="docs/images/features/docs-try-it-phone.png" alt="Sending a request from a published docs page on a phone" width="260"></td>
+<td width="33%" align="center"><img src="docs/images/features/ci-phone-light.png" alt="Add to CI on a phone" width="260"></td>
+<td width="33%" align="center"><img src="docs/images/features/mcp-phone-light.png" alt="AI editor config on a phone" width="260"></td>
+</tr>
+<tr>
+<td align="center"><sub>Published docs</sub></td>
+<td align="center"><sub>Add to CI</sub></td>
+<td align="center"><sub>AI editor config</sub></td>
+</tr>
+</table>
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
@@ -261,13 +382,39 @@ Requests 2 passed of 2, 6/6 tests passed in 24ms
 | `smartreq load ./api "Users/Get user" --rate 100 --duration 2m -t "p95<300"` | Open-model load test with ramp-up and pass/fail thresholds. |
 | `smartreq mock ./api --port 4010` | Serve saved examples and OpenAPI responses as a local API. |
 | `smartreq list ./api` | Show what's in the folder. |
+| `smartreq compare ./api -e staging --with production` | Show which responses differ between two environments. |
+| `smartreq fuzz ./api "Users/Get user"` | Send valid and broken variations, and report crashes. |
+| `smartreq docs ./api -o ./site` | Write API docs as a static website. |
+| `smartreq ci ./api` | Write a GitHub Actions or GitLab CI file for this workspace. |
+| `smartreq mcp ./api` | Let an AI editor find, send and test your saved requests. |
 | `smartreq agent` | Local helper the app can send requests through, without the browser's limits. |
 
-Useful flags: `--baseline report.json` fails on regressions and breaking response changes against an earlier run, `--contract spec.yaml` checks responses against a spec, and `--notify <webhook>` posts to Slack, Discord, Teams or Google Chat when a run fails. Running a mutating request against a protected environment stops before anything is sent unless you pass `--allow-protected`. Exit codes are `0` passed, `1` failed, `2` usage or load error.
+Useful flags: `--snapshots` checks responses against the ones you approved, `--baseline report.json` fails on regressions and breaking response changes against an earlier run, `--contract spec.yaml` checks responses against a spec, and `--notify <webhook>` posts to Slack, Discord, Teams or Google Chat when a run fails. Running a mutating request against a protected environment stops before anything is sent unless you pass `--allow-protected`. Exit codes are `0` passed, `1` failed, `2` usage or load error.
 
 </details>
 
 Ready-made GitHub Actions workflows are in [`examples/github-actions`](examples/github-actions): one runs your API tests on every push against a baseline, the other is a scheduled monitor. The full CLI reference is in [`cli/README.md`](cli/README.md).
+
+### Add to CI
+
+**Add to CI** in the Collections header writes that file for you, for GitHub Actions or GitLab, and lists the secrets to add ([guide](cli/docs/ci.md)).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/features/ci-desktop-light.png" alt="Add to CI: a generated GitHub Actions workflow and the secrets it needs"></td>
+<td width="50%"><img src="docs/images/features/ci-monitor-dark.png" alt="Add to CI set to GitLab and a schedule, for a protected environment"></td>
+</tr>
+<tr>
+<td><b>On every push.</b> The file, where to save it, and the secrets to add.</td>
+<td><b>On a schedule.</b> The same for a monitor, here on GitLab.</td>
+</tr>
+</table>
+
+### Use it from an AI editor
+
+`smartreq mcp` lets Claude Code, Cursor or VS Code find and send your saved requests. It's read-only unless you allow writes, and an assistant can't choose the host. The values of your secret variables are replaced with `[redacted]`. **Settings › Agent** has the config to copy. Read [what it doesn't hide](cli/docs/mcp.md) before pointing it at sensitive data.
+
+<img src="docs/images/features/mcp-desktop-light.png" alt="Settings, Agent tab: Connect to an AI editor, with a config for Claude Code" width="100%">
 
 A minimal job looks like this:
 
@@ -325,7 +472,7 @@ src/
   storage/          IndexedDB store, smartreq/1 file format, folder sync, secrets vault
   utils/            variables, scripting sandbox, OpenAPI, GraphQL, contract validator
     importers/      Insomnia, Bruno and HAR
-cli/src/            smartreq CLI: run, bulk, flow, load, mock, agent, baseline, notify
+cli/src/            smartreq CLI: run, bulk, flow, load, compare, fuzz, docs, ci, mcp, mock, agent
 e2e/                Playwright suites (desktop and mobile) and a mock API
 examples/           demo workspace and GitHub Actions workflows
 ```

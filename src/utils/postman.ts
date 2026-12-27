@@ -360,6 +360,12 @@ const convertResponses = (responses: any): ResponseExample[] => {
   return result;
 };
 
+/** Postman descriptions are a string or `{ content, type }`. */
+const descriptionOf = (raw: any): { description?: string } => {
+  const text = typeof raw === 'string' ? raw : typeof raw?.content === 'string' ? raw.content : '';
+  return text.trim() ? { description: text.trim() } : {};
+};
+
 interface ConvertStats {
   requests: number;
   scripts: number;
@@ -389,6 +395,7 @@ const convertItems = (
         id: uuidv4(),
         type: 'folder',
         name: itemName,
+        ...descriptionOf(item.description),
         children: convertItems(item.item, currentPath, nextInherited, warnings, stats),
         ...(auth ? { auth } : {}),
         ...(variables.length ? { variables } : {}),
@@ -451,6 +458,7 @@ const convertItems = (
       id: uuidv4(),
       type: 'request',
       name: requestName,
+      ...descriptionOf(req.description ?? item?.description),
       request,
       responses: [],
       ...(examples.length ? { examples } : {}),
@@ -490,6 +498,7 @@ export const parsePostmanCollection = (json: any): PostmanImport => {
       id: uuidv4(),
       type: 'collection',
       name: collectionName,
+      ...descriptionOf(json.info?.description),
       children,
       ...(auth && auth.type !== 'inherit' && auth.type !== 'none' ? { auth } : {}),
       ...(variables.length ? { variables } : {}),

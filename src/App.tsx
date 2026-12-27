@@ -4,8 +4,8 @@ import { nextLogId } from './context/LogContext';
 import { PwaUpdater } from './components/PwaUpdater';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { v4 as uuidv4 } from 'uuid';
-import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe, Info } from './components/icons';
-import { Monitor } from 'lucide-react';
+import { FilePlus, FolderPlus, Import, LayoutHorizontal, LayoutVertical, Settings, FileText, History, Globe, Info, Sparkles } from './components/icons';
+import { GitBranch, Monitor } from 'lucide-react';
 import { Moon, Sun, PanelLeft } from './components/ui/icons';
 import {
   LogEntry,
@@ -46,19 +46,23 @@ import { OnboardingModal } from './components/modals/OnboardingModal';
 import { FlowWorkspace } from './components/flow/FlowWorkspace';
 import { DiscoveryWorkspace } from './components/discovery/DiscoveryWorkspace';
 import { aiSetupIssue } from './ai/config';
-import { generate, stripFences } from './ai/client';
+import { useAiDraft } from './ai/useAiDraft';
 import { aiErrorMessage } from './ai/errors';
 import { DiscoveryProvider } from './context/DiscoveryContext';
 import type { CommandItem } from './components/ui/CommandPalette';
 import { useBulkRunner } from './hooks/useBulkRunner';
-import { ensureVaultFor, redactVault, vaultVariables } from './storage/vault';
+import { ensureVaultFor, redactVault, VAULT_PREFIX, vaultVariables } from './storage/vault';
 import { VaultUnlockDialog } from './components/vault/VaultUnlockDialog';
 import { ProtectedEnvDialog } from './components/ProtectedEnvDialog';
+import { CompareProvider, type CompareApi } from './context/CompareContext';
+import { requireSafeMethod } from './engine/compare';
+import { collectSecrets } from './utils/redact';
 import { askProtected, hostOf, needsConfirmation, skipKeyFor } from './utils/protectedEnv';
 
 // Heavy parsers (OpenAPI, curl/tree-sitter) only load when the import dialog opens.
 // cmdk only loads once the palette is first opened.
 const CommandPalette = lazy(() => import('./components/ui/CommandPalette').then((m) => ({ default: m.CommandPalette })));
+const AddToCiModal = lazy(() => import('./components/modals/AddToCiModal').then((m) => ({ default: m.AddToCiModal })));
 const ImportModal = lazy(() => import('./components/modals/ImportModal').then((m) => ({ default: m.ImportModal })));
 
 const byteLength = (s: string) => new TextEncoder().encode(s).length;
@@ -82,6 +86,8 @@ const AppContent: React.FC = () => {
     revealSidebarPanel,
     isImportModalOpen,
     setIsImportModalOpen,
+    isCiOpen,
+    setIsCiOpen,
     setIsOnboardingOpen,
     isCommandPaletteOpen,
     setIsCommandPaletteOpen,
@@ -107,7 +113,16 @@ const AppContent: React.FC = () => {
   }, [mode, ensureBulkLoaded]);
   const [isTestSending, setIsTestSending] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [isGeneratingTests, setIsGeneratingTests] = useState(false);
+  const [describeFlowSignal, setDescribeFlowSignal] = useState(0);
+  const { draft: aiTests, run: runAiTests, stop: stopAiTests, discard: discardAiTests } = useAiDraft();
+  const [aiTestsTabId, setAiTestsTabId] = useState<string | null>(null);
+  // Closing the tab the tests are for stops the model.
+  useEffect(() => {
+    if (aiTestsTabId && !tabs.some((t) => t.id === aiTestsTabId)) {
+      discardAiTests();
+      setAiTestsTabId(null);
+    }
+  }, [tabs, aiTestsTabId, discardAiTests]);
   const [composerActiveTab, setComposerActiveTab] = useState<string | null>(null);
 
   const handleRequestUpdate = useCallback(
@@ -133,10 +148,11 @@ const AppContent: React.FC = () => {
 
   /** A saved request's inherited auth and folder/collection variables, applied at send time. */
   const scoped = useCallback(
-    (request: ApiRequest, sourceRequestId?: string) => {
+    (request: ApiRequest, sourceRequestId?: string, /** Another environment than the active one (null: none). */ environmentId?: string | null) => {
       const scope = scopeOf(workspaceRef.current.collections, sourceRequestId);
+      const environment = environmentId === undefined ? envVariables : (workspaceRef.current.environments.find((e) => e.id === environmentId)?.variables ?? []);
       // Vault values are added last (their `vault.` names can't clash) and only here, on the way out.
-      return { request: applyScope(request, scope), variables: [...layerVariables(globals, scope, envVariables), ...vaultVariables(true)] };
+      return { request: applyScope(request, scope), variables: [...layerVariables(globals, scope, environment), ...vaultVariables(true)] };
     },
     [globals, envVariables]
   );
@@ -148,10 +164,13 @@ const AppContent: React.FC = () => {
       dataForRow: Record<string, string> = {},
       signal?: AbortSignal,
       /** The saved request this came from: its collection's OpenAPI spec is checked first. */
-      sourceRequestId?: string
+      sourceRequestId?: string,
+      /** For comparing: another environment, and a last look at the request that can stop it by throwing. */
+      other: { environmentId?: string | null; beforeSend?: (final: FinalApiRequest) => void } = {}
     ): Promise<{ request: FinalApiRequest; response: ApiResponse }> => {
-      const { request: withScope, variables } = scoped(requestToSend, sourceRequestId);
+      const { request: withScope, variables } = scoped(requestToSend, sourceRequestId, other.environmentId);
       const finalRequest = buildFinalRequest(withScope, dataForRow, variables);
+      other.beforeSend?.(finalRequest);
       const sent = await sendRequest(finalRequest, { signal });
       let response = sent.response;
       if (sent.fellBack && shouldWarnFallback()) {
@@ -209,6 +228,23 @@ const AppContent: React.FC = () => {
     [activeEnvironment, scoped]
   );
 
+  const compareApi = useMemo<CompareApi>(() => {
+    const contextFor: CompareApi['contextFor'] = (request, environmentId, requestId) => {
+      const { request: withScope, variables } = scoped(request, requestId, environmentId);
+      // Vault values are already masked in every response, so they don't leave this function.
+      const visible = variables.filter((v) => !v.key.startsWith(VAULT_PREFIX));
+      return { variables: visible, secrets: collectSecrets(visible, [withScope.auth]) };
+    };
+    return {
+      contextFor,
+      sendTo: async (request, environmentId, { requestId, signal } = {}) => {
+        if (!ensureVaultFor(scoped(request, requestId, environmentId))) throw new Error('The vault is locked. Unlock it, then try again.');
+        const sent = await executeRequest(request, {}, signal, requestId, { environmentId, beforeSend: requireSafeMethod });
+        return { url: sent.request.url, response: { ...sent.response, environmentId }, ...contextFor(request, environmentId, requestId) };
+      },
+    };
+  }, [scoped, executeRequest]);
+
   const sendControllerRef = useRef<AbortController | null>(null);
   const handleCancelRequest = useCallback(() => sendControllerRef.current?.abort(), []);
 
@@ -221,14 +257,15 @@ const AppContent: React.FC = () => {
         return;
       }
       // A request using {{vault.*}} while the vault is locked: ask for the passphrase instead of sending.
-      if (!ensureVaultFor(scoped(requestToSend, tab.originalRequestId))) return;
+      const scopeId = tab.originalRequestId ?? tab.scopeId;
+      if (!ensureVaultFor(scoped(requestToSend, scopeId))) return;
       const protocol = requestToSend.protocol;
       if (protocol === 'ws' || protocol === 'sse') {
         // Connect / Disconnect toggle for streaming requests.
         const live = getRealtimeSession(tab.id);
         if (live && live.protocol === protocol && live.status !== 'closed') disconnectRealtime(tab.id);
         else {
-          const { request, variables } = scoped(requestToSend, tab.originalRequestId);
+          const { request, variables } = scoped(requestToSend, scopeId);
           connectRealtime(tab.id, protocol, buildFinalRequest(request, {}, variables));
         }
         return;
@@ -239,13 +276,13 @@ const AppContent: React.FC = () => {
       }
       const tabId = tab.id;
       const originalRequestId = tab.originalRequestId;
-      if (!(await confirmProtectedSend(requestToSend, originalRequestId, {}, tabId))) return;
+      if (!(await confirmProtectedSend(requestToSend, scopeId, {}, tabId))) return;
       setIsLoading(true);
       const controller = new AbortController();
       sendControllerRef.current = controller;
       try {
-        const { request, response: rawResponse } = await executeRequest(requestToSend, {}, controller.signal, originalRequestId);
-        const response = registerResponseBody(rawResponse);
+        const { request, response: rawResponse } = await executeRequest(requestToSend, {}, controller.signal, scopeId);
+        const response = registerResponseBody({ ...rawResponse, environmentId: activeEnvironment?.id ?? null });
         const newLog: SingleRequestLog = {
           id: nextLogId(),
           mode: 'single',
@@ -281,7 +318,7 @@ const AppContent: React.FC = () => {
         setIsLoading(false);
       }
     },
-    [isLoading, executeRequest, addLog, updateNode, updateTab, addToast, scoped, confirmProtectedSend]
+    [isLoading, executeRequest, addLog, updateNode, updateTab, addToast, scoped, confirmProtectedSend, activeEnvironment]
   );
 
   const handleSingleSend = useCallback(async () => {
@@ -437,6 +474,22 @@ const AppContent: React.FC = () => {
     }
   }, [addToast]);
 
+  // Merge into the tab's latest state: the user may have edited the request while the model was answering.
+  const addAiTests = useCallback(
+    (tabId: string, code: string) => {
+      setTabs((prev) =>
+        prev.map((t) => {
+          if (t.id !== tabId) return t;
+          const current = t.request.testScript || '';
+          const testScript = current ? `${current}\n\n// AI generated tests\n${code}` : code;
+          return { ...t, request: { ...t.request, testScript }, isDirty: true };
+        })
+      );
+      addToast('Tests generated', 'success');
+    },
+    [setTabs, addToast]
+  );
+
   const handleGenerateTests = useCallback(async () => {
     if (!activeTab?.latestResponse) return;
     const issue = aiSetupIssue();
@@ -446,8 +499,9 @@ const AppContent: React.FC = () => {
       setIsSettingsOpen(true);
       return;
     }
-    setIsGeneratingTests(true);
     const tabId = activeTab.id;
+    setAiTestsTabId(tabId);
+    setComposerActiveTab('Tests');
     const response = await hydrateResponse(activeTab.latestResponse);
     const bodyString = typeof response.body === 'string' ? response.body : JSON.stringify(response.body, null, 2);
     const prompt = `You are an expert JavaScript developer writing test scripts for an API client. The test environment provides a 'pm' object.
@@ -464,28 +518,8 @@ Based on this API response:
 
 Write a comprehensive test suite. Include tests for status code, important headers like Content-Type, and key properties in the body. Check for data types and non-null values where appropriate.
 Respond ONLY with the raw JavaScript code. Do not include markdown fences or any explanatory text.`;
-    try {
-      const result = await generate({ prompt });
-      const generated = stripFences(result.text);
-      if (!generated) throw new Error('The model returned no code.');
-      // Merge into the tab's latest state: the user may have edited the request
-      // while the model was answering, and the closure's activeRequest is stale.
-      setTabs((prev) =>
-        prev.map((t) => {
-          if (t.id !== tabId) return t;
-          const current = t.request.testScript || '';
-          const testScript = current ? `${current}\n\n// AI generated tests\n${generated}` : generated;
-          return { ...t, request: { ...t.request, testScript }, isDirty: true };
-        })
-      );
-      setComposerActiveTab('Tests');
-      addToast('Tests generated', 'success');
-    } catch (e) {
-      addToast(`Test generation failed: ${aiErrorMessage(e)}`, 'error');
-    } finally {
-      setIsGeneratingTests(false);
-    }
-  }, [activeTab?.latestResponse, activeTab?.id, setTabs, addToast, setIsSettingsOpen, setSettingsSection]);
+    await runAiTests({ prompt }, (code) => addAiTests(tabId, code), (message) => addToast(`Test generation failed: ${message}`, 'error'));
+  }, [activeTab?.latestResponse, activeTab?.id, addAiTests, runAiTests, addToast, setIsSettingsOpen, setSettingsSection]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -515,7 +549,19 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
     const items: CommandItem[] = [
       { id: 'new-request', title: 'New request', group: 'Actions', icon: <FilePlus />, action: handleNewRequest },
       { id: 'new-collection', title: 'New collection', group: 'Actions', icon: <FolderPlus />, action: handleCreateCollection },
+      {
+        id: 'describe-flow',
+        title: 'Describe a flow',
+        group: 'Actions',
+        icon: <Sparkles />,
+        keywords: 'ai plan generate chain steps',
+        action: () => {
+          setMode('flow');
+          setDescribeFlowSignal((n) => n + 1);
+        },
+      },
       { id: 'import', title: 'Import collection…', group: 'Actions', icon: <Import />, keywords: 'openapi swagger postman insomnia bruno har curl', action: () => setIsImportModalOpen(true) },
+      { id: 'add-to-ci', title: 'Add to CI…', group: 'Actions', icon: <GitBranch />, keywords: 'github gitlab actions pipeline workflow monitor schedule', action: () => setIsCiOpen(true) },
       ...MODES.map((m) => ({
         id: `mode-${m.value}`,
         title: `Go to ${m.label}`,
@@ -559,6 +605,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
     handleNewRequest,
     handleCreateCollection,
     setIsImportModalOpen,
+    setIsCiOpen,
     setMode,
     revealSidebarPanel,
     isSidebarOpen,
@@ -575,6 +622,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
   const showWelcomeScreen = workspace.collections.length === 0 && tabs.length === 0;
 
   return (
+    <CompareProvider value={compareApi}>
     <div className="flex h-full flex-col overflow-hidden bg-background text-foreground antialiased">
       <a
         href="#main"
@@ -614,7 +662,20 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
                   handleGenerateBulkData={handleGenerateBulkData}
                   handleSaveRequest={handleSaveRequest}
                   onGenerateTests={handleGenerateTests}
-                  isGeneratingTests={isGeneratingTests}
+                  isGeneratingTests={aiTests?.status === 'writing'}
+                  testsDraft={
+                    aiTests && aiTestsTabId === activeTab?.id
+                      ? {
+                          ...aiTests,
+                          onStop: stopAiTests,
+                          onDiscard: discardAiTests,
+                          onAdd: () => {
+                            addAiTests(aiTestsTabId, aiTests.code);
+                            discardAiTests();
+                          },
+                        }
+                      : undefined
+                  }
                   composerActiveTab={composerActiveTab}
                   setComposerActiveTab={setComposerActiveTab}
                 />
@@ -645,7 +706,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
           </section>
           <section aria-label="Flow" hidden={mode !== 'flow'} className="absolute inset-0">
             <ErrorBoundary area="Flow mode" resetKey={mode}>
-              <FlowWorkspace />
+              <FlowWorkspace describeSignal={describeFlowSignal} />
             </ErrorBoundary>
           </section>
           <section aria-label="Discovery" hidden={mode !== 'discovery'} className="absolute inset-0">
@@ -666,6 +727,11 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
           <ImportModal onImport={handleImportCollection} />
         </Suspense>
       )}
+      {isCiOpen && (
+        <Suspense fallback={null}>
+          <AddToCiModal onClose={() => setIsCiOpen(false)} />
+        </Suspense>
+      )}
       <OnboardingModal />
       <SettingsModal show={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} onClearCache={handleClearCache} />
       {isCommandPaletteOpen && (
@@ -676,6 +742,7 @@ Respond ONLY with the raw JavaScript code. Do not include markdown fences or any
       <ToastContainer />
       <PwaUpdater />
     </div>
+    </CompareProvider>
   );
 };
 

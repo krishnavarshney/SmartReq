@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useCallback, useState, useSyncExternalStore } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { ButtonGroup } from '../ui/ButtonGroup';
-import { ApiRequest, HttpMethod, RequestProtocol, SingleRequestLog } from '../../types';
+import { ApiRequest, Collection, HttpMethod, RequestNode, RequestProtocol, SingleRequestLog } from '../../types';
 import { RealtimePanel } from '../response/RealtimePanel';
 import { clearRealtimeLog, disconnectRealtime, getRealtimeSession, sendRealtime, subscribeRealtime } from '../../api/realtime';
 import { RequestTabs } from './RequestTabs';
@@ -10,6 +10,7 @@ import { RequestComposer } from './RequestComposer';
 import { SplitPane } from './SplitPane';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
 import { ResponsePanel } from '../response/ResponsePanel';
+import { useResponseCompare } from '../compare/useSnapshots';
 import { useApp } from '../../context/AppContext';
 import { useTabs } from '../../context/TabsContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -22,7 +23,9 @@ import { toast } from 'sonner';
 import { Button, IconButton } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
+import type { ScriptDraft } from './tabs/ScriptEditorPanel';
 import { Code2, Save, FilePlus, Link } from '../icons';
+import { DocsActions } from '../docs/DocsActions';
 import { useShareRequest } from '../../hooks/useShareLink';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
 const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
@@ -31,6 +34,16 @@ import { vaultVariables } from '../../storage/vault';
 import { useVault } from '../vault/useVault';
 import { useHydratedResponse } from '../../hooks/useHydratedResponse';
 import { hydrateResponse } from '../../storage/db';
+
+/** Names from the collection down to a request, as in `smartreq` selectors. */
+const pathOf = (nodes: (RequestNode | Collection)[], id: string): string[] | undefined => {
+  for (const node of nodes) {
+    if (node.id === id) return [node.name];
+    const inside = node.type === 'request' ? undefined : pathOf(node.children, id);
+    if (inside) return [node.name, ...inside];
+  }
+  return undefined;
+};
 
 interface SingleRequestViewProps {
   handleNewRequest: () => void;
@@ -41,6 +54,8 @@ interface SingleRequestViewProps {
   handleSaveRequest: () => void;
   onGenerateTests: () => Promise<void>;
   isGeneratingTests: boolean;
+  /** Tests the AI model is writing for the open request. */
+  testsDraft?: ScriptDraft;
   composerActiveTab: string | null;
   setComposerActiveTab: (tab: string | null) => void;
   /** Optional: abort the in-flight request. When given, Send turns into Cancel while loading. */
@@ -56,6 +71,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
   handleSaveRequest,
   onGenerateTests,
   isGeneratingTests,
+  testsDraft,
   composerActiveTab,
   setComposerActiveTab,
   handleCancelRequest,
@@ -73,7 +89,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 
   // A saved request also sees its folder's and collection's variables, and may inherit their auth.
   const vault = useVault();
-  const scope = useMemo(() => scopeOf(workspace.collections, activeTab?.originalRequestId), [workspace.collections, activeTab?.originalRequestId]);
+  const scope = useMemo(() => scopeOf(workspace.collections, activeTab?.originalRequestId ?? activeTab?.scopeId), [workspace.collections, activeTab?.originalRequestId, activeTab?.scopeId]);
   const allVariables = useMemo(() => {
     const activeEnv = environments.find((e) => e.id === activeEnvironmentId);
     // Vault secrets appear masked: enough for autocomplete and "resolves" hints, never the value.
@@ -109,7 +125,25 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 
   // Examples belong to the saved request (not the tab's copy), so a later save of the tab can't drop them.
   const savedNode = activeTab?.originalRequestId ? findNode(activeTab.originalRequestId) : undefined;
+  const savedId = savedNode?.type === 'request' ? savedNode.id : undefined;
+  const savedDescription = savedNode?.type === 'request' ? (savedNode.description ?? '') : '';
+  // Like examples, the description belongs to the saved request and is saved right away.
+  const docs = useMemo(
+    () =>
+      savedId === undefined
+        ? undefined
+        : {
+            itemId: savedId,
+            value: savedDescription,
+            onChange: (description: string) => updateNode(savedId, (node) => ({ ...node, description: description.trim() ? description : undefined })),
+            actions: <DocsActions nodeId={savedId} />,
+          },
+    [savedId, savedDescription, updateNode]
+  );
   const examples = savedNode?.type === 'request' ? (savedNode.examples ?? []) : [];
+
+  const savedPath = useMemo(() => (savedId ? pathOf(workspace.collections, savedId) : undefined) ?? [], [workspace.collections, savedId]);
+  const { compare, dialogs: compareDialogs } = useResponseCompare(activeLogForResponsePanel, savedId, savedPath.join(' / '));
 
   const handleSaveExample = useCallback(() => {
     const rawResponse = hydratedLatestResponse ?? activeTab?.latestResponse;
@@ -178,6 +212,10 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
   useEffect(() => {
     if (isMobile && (isLoading || connecting)) setMobilePane('response');
   }, [isMobile, isLoading, connecting]);
+  // Generated tests are written in the Tests tab, so show it.
+  useEffect(() => {
+    if (isGeneratingTests) setMobilePane('request');
+  }, [isGeneratingTests]);
   const status = activeTab?.latestResponse?.status;
 
   const handleProtocolChange = useCallback(
@@ -327,6 +365,8 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   showCodeAction={isMobile}
                   onShare={isMobile ? handleShare : undefined}
                   scope={scope}
+                  docs={docs}
+                  testsDraft={testsDraft}
                 />
               </section>
             );
@@ -352,6 +392,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
                   onDeleteExample={handleDeleteExample}
                   valueActions={valueActions}
                   onOpenScriptTab={openScriptTab}
+                  compare={compare}
                 />
                 )}
               </section>
@@ -388,6 +429,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
               />
             );
           })()}
+          {compareDialogs}
           {isCodeOpen && (
         <Suspense fallback={null}>
           <CodeSnippetModal request={applyScope(activeRequest, scope)} globals={allVariables} onClose={() => setIsCodeOpen(false)} />

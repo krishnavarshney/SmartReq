@@ -138,6 +138,8 @@ export interface ApiResponse {
   cookies?: ResponseCookie[];
   /** Sent through the local SmartReq agent instead of the browser's fetch. */
   via?: 'agent';
+  /** The environment it was sent with (null: none). Missing on responses the app didn't record it for. */
+  environmentId?: string | null;
   /** Reference to the deduplicated response body in IndexedDB's `responses` store. */
   responseId?: string;
 }
@@ -206,6 +208,19 @@ export interface VariableExtraction {
   path: string; // JSONPath-like string (e.g., 'data.token') or header name
 }
 
+/** JSON types a flow check can ask for. `integer` is a whole `number`. */
+export type CheckType = 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array' | 'null';
+
+/**
+ * What a flow step expects of its response. Checks are data and are evaluated by the engine, never
+ * turned into script, so one written by a model can't do more than pass or fail.
+ */
+export type Check =
+  | { type: 'status'; equals: number }
+  | { type: 'exists'; path: string }
+  | { type: 'type'; path: string; is: CheckType }
+  | { type: 'equals'; path: string; value: string | number | boolean | null };
+
 export interface FlowNode {
   id: string;
   requestId: string; // ID of the request in a collection ('' for a step with its own inline request)
@@ -213,6 +228,15 @@ export interface FlowNode {
   extractions: VariableExtraction[];
   /** Inline request owned by this step. Used when the step is not linked to a saved request. */
   request?: ApiRequest;
+  /**
+   * Values for the request's variables in this step only, e.g. `{ "id": "{{userId}}" }`. Two saved
+   * requests that both use `{{id}}` can then get different ids. Also fills `:id` in the path.
+   */
+  inputs?: Record<string, string>;
+  /** Run after the request's own tests. They belong to the step: one flow may expect 200, another 404. */
+  checks?: Check[];
+  /** Runs even after an earlier step failed, to remove what the flow created. */
+  cleanup?: boolean;
 }
 
 export interface Flow {
@@ -270,6 +294,12 @@ export interface RequestItem {
   responses: SingleRequestLog[];
   /** Saved example responses (Git-tracked; used by the mock server). */
   examples?: ResponseExample[];
+  /** What it's for, in Markdown. */
+  description?: string;
+  /** `false` leaves it, and everything inside it, out of published docs. */
+  docs?: false;
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
 }
 
 export interface Folder {
@@ -281,6 +311,12 @@ export interface Folder {
   variables?: KeyValueItem[];
   /** Auth for requests inside that inherit it. Unset or `inherit` defers to the parent. */
   auth?: AuthDetails;
+  /** What it's for, in Markdown. */
+  description?: string;
+  /** `false` leaves it, and everything inside it, out of published docs. */
+  docs?: false;
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
 }
 
 export type RequestNode = RequestItem | Folder;
@@ -304,6 +340,12 @@ export interface Collection {
   variables?: KeyValueItem[];
   /** Auth for requests that inherit it. */
   auth?: AuthDetails;
+  /** What it's for, in Markdown. */
+  description?: string;
+  /** `false` leaves it, and everything inside it, out of published docs. */
+  docs?: false;
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
 }
 
 export interface Environment {
@@ -312,6 +354,33 @@ export interface Environment {
   /** Production-like target: mutating sends ask first, bulk and flow runs are blocked. */
   protected?: boolean;
   variables: KeyValueItem[];
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
+}
+
+/** An approved response, kept in `snapshots/<environment>/` and compared with later ones. */
+export interface Snapshot {
+  /** Null for requests sent without an environment. */
+  environmentId: string | null;
+  /** Id of the request it belongs to. */
+  request: string;
+  /** Collection, folders and request name when it was saved. Only there to make the file readable. */
+  name: string;
+  status: number;
+  contentType: string;
+  mode: 'shape' | 'values';
+  /** Paths that aren't compared. */
+  ignore: string[];
+  /** Lists without a fixed order, and the field that identifies an item. */
+  matchBy?: Record<string, string>;
+  /** Path to types. Always there in `shape` mode. */
+  shape?: Record<string, string>;
+  /** The JSON body, in `values` mode. */
+  body?: unknown;
+  /** The body in `values` mode when it isn't JSON. */
+  text?: string;
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
 }
 
 export interface Workspace {
@@ -322,6 +391,8 @@ export interface Workspace {
   environments: Environment[];
   activeEnvironmentId: string | null;
   flows: Flow[];
+  /** Missing until the first snapshot is saved. */
+  snapshots?: Snapshot[];
 }
 
 export interface Tab {
@@ -330,6 +401,8 @@ export interface Tab {
   request: ApiRequest;
   isDirty: boolean; // Has unsaved changes
   originalRequestId?: string; // if opened from a collection
+  /** Unsaved, but uses the credentials and variables this saved request inherits (a fuzz finding). */
+  scopeId?: string;
   latestResponse?: ApiResponse;
   isRenaming?: boolean;
 }

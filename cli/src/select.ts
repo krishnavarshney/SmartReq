@@ -3,20 +3,12 @@
  * "Users" runs a collection, "Users/Admin" a folder in it, "Users/Admin/Delete user"
  * one request. Matching ignores case.
  */
-import { slugify } from '../../src/storage/fileFormat';
-import type { Collection, Flow, KeyValueItem, RequestItem, RequestNode, Workspace } from '../../src/types';
+import { nameMatches as same } from '../../src/engine/ci/names';
+import type { SelectedRequest } from '../../src/engine/run';
+import type { Collection, Flow, RequestItem, RequestNode, Workspace } from '../../src/types';
 import { UsageError } from './errors';
 
-export interface SelectedRequest {
-  /** Collection, folders and request name, for reports. */
-  path: string[];
-  item: RequestItem;
-  collectionId: string;
-  /** Variables for this request when its collection or folders define some (else the run's own). */
-  variables?: KeyValueItem[];
-}
-
-const same = (name: string, want: string) => name.toLowerCase() === want.toLowerCase() || slugify(name) === slugify(want);
+export type { SelectedRequest };
 
 const flatten = (nodes: RequestNode[], prefix: string[], collectionId: string, out: SelectedRequest[]) => {
   for (const n of nodes) {

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { NodeSettingsModal } from '../modals/NodeSettingsModal';
 import { FolderSyncButton } from '../FolderSyncPanel';
+import { GitBranch } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { Collection, Folder, RequestItem, RequestNode, Workspace } from '../../types';
 import { Button, IconButton } from '../ui/Button';
@@ -17,6 +18,10 @@ import { useTabs } from '../../context/TabsContext';
 import { Input } from '../ui/Input';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useShareRequest } from '../../hooks/useShareLink';
+
+const FuzzSheet = lazy(() => import('../fuzz/FuzzSheet'));
+const FolderCompareModal = lazy(() => import('../compare/FolderCompareModal').then((m) => ({ default: m.FolderCompareModal })));
+const PublishDocsModal = lazy(() => import('../docs/PublishDocsModal').then((m) => ({ default: m.PublishDocsModal })));
 
 interface CollectionsViewProps {
   workspace: Workspace;
@@ -53,14 +58,19 @@ const PanelHeader: React.FC<{ title: string; children?: React.ReactNode }> = ({ 
 export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInTab, selectedNodeId, setSelectedNodeId }) => {
   const { workspace, setWorkspace, addNode, deleteNode, updateNode, findNode, duplicateNode, moveNode, renamingNodeId, setRenamingNodeId } =
     useWorkspace();
-  const { setIsImportModalOpen, isMobile } = useApp();
+  const { setIsImportModalOpen, setIsCiOpen, isMobile, setIsSidebarOpen } = useApp();
   const { activeTab, setTabs } = useTabs();
   const { addToast } = useToast();
   const shareRequest = useShareRequest();
   const [filter, setFilter] = useState('');
+  const [publishingId, setPublishingId] = useState<string | null>(null);
   const [collapsedIds, setCollapsedIds] = usePersistentState<string[]>('collectionsCollapsed_v1', []);
   const [pendingDelete, setPendingDelete] = useState<RequestNode | Collection | null>(null);
   const [settingsNodeId, setSettingsNodeId] = useState<string | null>(null);
+  const [fuzzItem, setFuzzItem] = useState<RequestItem | null>(null);
+
+  const [compareNodeId, setCompareNodeId] = useState<string | null>(null);
+  const compareNode = compareNodeId ? findNode(compareNodeId) : undefined;
 
   const query = filter.trim().toLowerCase();
   const filteredCollections = useMemo(() => (query ? filterNodes(workspace.collections, query) : workspace.collections), [workspace.collections, query]);
@@ -142,10 +152,19 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
 
   const isEmpty = workspace.collections.length === 0;
 
+  const publishing = workspace.collections.find((c) => c.id === publishingId);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader title="Collections">
         <FolderSyncButton />
+        {!isEmpty && (
+          <Tooltip content="Add to CI" side="bottom">
+            <IconButton size="sm" aria-label="Add to CI" onClick={() => setIsCiOpen(true)}>
+              <GitBranch className="h-4 w-4" />
+            </IconButton>
+          </Tooltip>
+        )}
         <Tooltip content="Import" side="bottom">
           <IconButton size="sm" aria-label="Import" onClick={() => setIsImportModalOpen(true)}>
             <Import className="h-4 w-4" />
@@ -227,8 +246,11 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
             onCreateNode={handleCreateNode}
             onDuplicateNode={handleDuplicate}
             onShareNode={(node) => void shareRequest(node.request, node.name)}
+            onFuzzNode={setFuzzItem}
             onOpenSettings={setSettingsNodeId}
             settingsForFolders
+            onCompareNode={workspace.environments?.length ? setCompareNodeId : undefined}
+            onPublishDocs={setPublishingId}
             onMoveNode={moveNode}
             canMoveNode={(dragId, targetId, position) => canMoveNode(workspace, dragId, targetId, position)}
             onStartEdit={setRenamingNodeId}
@@ -238,6 +260,31 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
       </div>
 
       <NodeSettingsModal nodeId={settingsNodeId} onClose={() => setSettingsNodeId(null)} />
+
+      {fuzzItem && (
+        <Suspense fallback={null}>
+          <FuzzSheet
+            item={fuzzItem}
+            onClose={() => setFuzzItem(null)}
+            onOpened={() => {
+              setFuzzItem(null);
+              if (isMobile) setIsSidebarOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {compareNode && (
+        <Suspense fallback={null}>
+          <FolderCompareModal node={compareNode} onClose={() => setCompareNodeId(null)} />
+        </Suspense>
+      )}
+
+      {publishing && (
+        <Suspense fallback={null}>
+          <PublishDocsModal collection={publishing} onClose={() => setPublishingId(null)} />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         show={!!pendingDelete}

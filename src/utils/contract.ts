@@ -461,8 +461,9 @@ export const validateSchema = (root: any, schemaIn: any, value: unknown, path = 
     return issues;
   }
   const expected = types.filter((t) => t !== 'null');
-  if (expected.length && !expected.some((t) => t === actual || (t === 'number' && actual === 'integer'))) {
-    add(`should be ${expected.join(' or ')}, got ${actual} ${describeValue(value)}`);
+  // `type: null` alone leaves nothing in `expected`, and still rules every other value out.
+  if (types.length && !expected.some((t) => t === actual || (t === 'number' && actual === 'integer'))) {
+    add(`should be ${expected.join(' or ') || 'null'}, got ${actual} ${describeValue(value)}`);
     return issues;
   }
 

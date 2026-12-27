@@ -8,6 +8,7 @@ import {
   CommandList,
   CommandShortcut,
 } from '../shadcn/command';
+import { paletteScore } from '../../utils/paletteFilter';
 import { Kbd } from './Tooltip';
 
 export interface CommandItem {
@@ -30,8 +31,8 @@ interface CommandPaletteProps {
 const GROUP_ORDER = ['Actions', 'Navigate', 'Requests', 'View', 'App'];
 
 /**
- * shadcn Command (cmdk) in a dialog. cmdk does fuzzy ranking over title and
- * keywords, keyboard navigation and grouping; the dialog handles focus and Escape.
+ * shadcn Command (cmdk) in a dialog. paletteScore ranks by title, then
+ * keywords; cmdk does keyboard navigation and grouping; the dialog handles focus and Escape.
  * Opens without an entrance animation: it's keyboard-triggered and frequent.
  */
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, items }) => {
@@ -65,6 +66,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, i
       title="Command palette"
       description="Search requests, switch modes and run commands"
       showCloseButton={false}
+      filter={(_value, search, [title = '', ...rest] = []) => paletteScore(title, rest.join(' '), search)}
       className="top-[12vh] bottom-auto rounded-xl bg-popover data-[state=closed]:animate-none data-[state=open]:animate-none sm:max-w-xl"
     >
       <CommandInput value={query} onValueChange={setQuery} placeholder="Search requests and commands…" className="text-body" />
@@ -76,7 +78,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, i
               <ShadCommandItem
                 key={item.id}
                 value={`${item.title} ${item.id}`}
-                keywords={item.keywords ? [item.keywords, group] : [group]}
+                keywords={[item.title, item.keywords ?? '', group]}
                 onSelect={() => run(item)}
                 className="h-8 py-0! text-body touch:h-10 [&_svg]:size-4! [&_svg]:text-muted-foreground"
               >

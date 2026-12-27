@@ -1,4 +1,4 @@
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { AuthDetails, KeyValueItem, RequestNode } from '../../src/types';
@@ -6,17 +6,30 @@ import { UsageError } from './errors';
 import { findEnvironment, loadWorkspace, parseVarOverrides, resolveVariables } from './load';
 import { indexRequests, selectFlows, selectRequests, type SelectedRequest } from './select';
 import { applyScope, scopeOf } from '../../src/utils/collection';
-import { isMutatingMethod } from '../../src/utils/protectedEnv';
 import { collectSecrets, makeRedactor, type Redactor } from '../../src/utils/redact';
 import { loadRows, runFlow, runRequests, type CaseResult } from './run';
 import { loadContract, makeContractCheck } from './contract';
 import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit, toJson, type Colors, type Summary } from './report';
 import { applyBaseline, compareWithBaseline, loadBaseline, type BaselineReport } from './baseline';
+import { snapshotRun, type SnapshotRun } from './snapshots';
 import { evaluateThreshold, parseDuration, parseThreshold, runLoad, type LoadStats, type Threshold } from './loadtest';
+import { COMMENT_LIMIT, updateComment } from './comment';
+import { SUMMARY_LIMIT, toMarkdown } from './summary';
 import { ciRunUrl, sendNotification, type Notification } from './notify';
 import { routesFromExamples, routesFromSpec, startMock, type Route } from './mock';
 import { DEFAULT_ALLOWED_ORIGINS, generateToken, normalizeOrigin, startAgent } from './agent';
 import { AGENT_DEFAULT_MAX_BODY, AGENT_DEFAULT_PORT } from '../../src/agent/protocol';
+
+import { createGuard, named } from './context';
+import type { Command, OptionValues } from './command';
+import { ciCommand } from './commands/ci';
+import { compareCommand } from './commands/compare';
+import { docsCommand } from './commands/docs';
+import { fuzzCommand } from './commands/fuzz';
+import { mcpCommand } from './commands/mcp';
+
+/** Commands with their own file. The rest are handled in main() below. */
+const COMMANDS: Command[] = [compareCommand, fuzzCommand, docsCommand, ciCommand, mcpCommand];
 
 declare const __SMARTREQ_VERSION__: string;
 const VERSION = typeof __SMARTREQ_VERSION__ === 'string' ? __SMARTREQ_VERSION__ : 'dev';
@@ -40,7 +53,9 @@ Usage
                                                      Load test at a sustained arrival rate
   smartreq mock  <folder|spec> [--port 4010]         Serve saved examples and OpenAPI responses as a local API
   smartreq list  <folder>                            Show the collections, flows and environments in a folder
-  smartreq agent [--port 9119]                       Local helper the app sends requests through (no CORS limits)
+  smartreq agent [--port 9119]                       Local helper the app sends requests through (no CORS limits)${COMMANDS.flatMap((x) => x.usage)
+    .map(([form, description]) => `\n  ${form.padEnd(50)} ${description}`)
+    .join('')}
 
 <folder> is a workspace saved with "Save to a folder (Git)" in the app (it has a smartreq.json).
 A selector is a path of names: "Users", "Users/Admin" or "Users/Admin/Delete user". Matching ignores case.
@@ -57,8 +72,11 @@ Options
       --bail                Stop at the first failure
       --junit <file>        Write a JUnit XML report
       --json <file>         Write a JSON report with full responses
-      --no-redact           Leave secret values in reports and notifications (they're replaced
-                            with [redacted] by default)
+      --summary <file>      Write a Markdown summary, e.g. "$GITHUB_STEP_SUMMARY" in GitHub Actions
+      --comment             Keep one pull request comment with the summary up to date (GitHub Actions,
+                            needs GITHUB_TOKEN and "pull-requests: write")
+      --no-redact           Leave secret values in the output, reports and notifications (they're
+                            replaced with [redacted] by default)
       --contract <spec>     Check responses against an OpenAPI/Swagger file or URL. Collections
                             with a spec attached in the app are checked automatically
       --no-contract         Skip contract checks
@@ -67,6 +85,10 @@ Options
                             that were removed or changed type
       --fail-if-slower <%>  With --baseline, also fail when a request got this much slower
                             (and at least 50ms slower), e.g. --fail-if-slower 50
+      --snapshots           With run: check each response against its approved one in snapshots/.
+                            Never writes. A request without a snapshot passes
+      --require-snapshots   With --snapshots, fail requests that have no snapshot
+      --update-snapshots    With run: save each response that passed as the approved one
       --notify <url>        POST a summary to a webhook (Slack, Teams, Discord, Google Chat...)
       --notify-on <when>    failure (default) or always
   -q, --quiet               Only print the summary
@@ -99,7 +121,7 @@ Agent (smartreq agent)
       --max-body <MB>       Largest request or response body (default 50)
       --allow-no-origin     Accept calls without an Origin header (curl, scripts); they still need the token
   Prints a pairing token to paste into SmartReq › Settings › Agent. Set SMARTREQ_AGENT_TOKEN to choose it.
-
+${COMMANDS.filter((x) => x.help).map((x) => `\n${x.name[0].toUpperCase()}${x.name.slice(1)} (smartreq ${x.name})\n${x.help.replace(/^\n+|\s+$/g, '')}\n`).join('')}
 Exit codes: 0 all passed, 1 something failed, 2 bad arguments or an unreadable workspace.
 A request fails on a network error or pre-request script error. Without tests it also fails on a
 4xx/5xx status; with tests, the tests decide (so "expect 404" cases can pass).`;
@@ -115,11 +137,16 @@ const OPTIONS = {
   bail: { type: 'boolean' },
   junit: { type: 'string' },
   json: { type: 'string' },
+  summary: { type: 'string' },
+  comment: { type: 'boolean' },
   'no-redact': { type: 'boolean' },
   contract: { type: 'string' },
   'no-contract': { type: 'boolean' },
   baseline: { type: 'string' },
   'fail-if-slower': { type: 'string' },
+  snapshots: { type: 'boolean' },
+  'update-snapshots': { type: 'boolean' },
+  'require-snapshots': { type: 'boolean' },
   notify: { type: 'string' },
   'notify-on': { type: 'string' },
   rate: { type: 'string', short: 'r' },
@@ -152,6 +179,13 @@ const writeReport = async (path: string, content: string) => {
   const full = resolve(path);
   await mkdir(dirname(full), { recursive: true });
   await writeFile(full, content, 'utf8');
+};
+
+/** GitHub's own summary file is shared by everything in the step, so it's added to rather than replaced. */
+const writeSummary = async (path: string, results: CaseResult[], summary: Summary, meta: Parameters<typeof toMarkdown>[2], env: NodeJS.ProcessEnv) => {
+  if (path !== env.GITHUB_STEP_SUMMARY) return writeReport(path, toMarkdown(results, summary, meta));
+  const used = await stat(path).then((s) => s.size, () => 0);
+  await appendFile(path, `${used ? '\n' : ''}${toMarkdown(results, summary, meta, Math.max(0, SUMMARY_LIMIT - used))}`, 'utf8');
 };
 
 const listWorkspace = (ws: Awaited<ReturnType<typeof loadWorkspace>>['workspace'], io: Io) => {
@@ -336,9 +370,10 @@ const runAgent = async (
 };
 
 export const main = async (argv: string[], io: Io): Promise<number> => {
+  const plugged = COMMANDS.find((x) => x.name === argv[0]);
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
+    parsed = parseArgs({ args: argv, options: { ...plugged?.options, ...OPTIONS }, allowPositionals: true, strict: true });
   } catch (e) {
     io.err(`${(e as Error).message}\nRun "smartreq --help" for usage.`);
     return 2;
@@ -357,12 +392,20 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
   const c = makeColors(color);
 
   try {
+    if (plugged) return await plugged.run({ args: positionals.slice(1), o: o as OptionValues, io: { ...io, color }, c, version: VERSION });
     if (command === 'agent') return await runAgent(o, io, c);
-    if (!['run', 'bulk', 'flow', 'load', 'mock', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow, load, mock, list or agent.`);
+    if (!['run', 'bulk', 'flow', 'load', 'mock', 'list'].includes(command)) throw new UsageError(`Unknown command "${command}". Use run, bulk, flow, load, mock, list, agent, ${COMMANDS.map((x) => x.name).join(', ')}.`);
     const notifyOn = o['notify-on'] ?? 'failure';
     if (!['failure', 'always'].includes(notifyOn)) throw new UsageError('--notify-on must be failure or always.');
     if (o.notify && !/^https?:\/\//i.test(o.notify)) throw new UsageError('--notify must be an http(s) webhook URL.');
     if (command === 'load' && (o.baseline || o.bail)) throw new UsageError('--baseline and --bail are for run, bulk and flow.');
+    if (!['run', 'bulk', 'flow'].includes(command) && (o.summary !== undefined || o.comment)) throw new UsageError('--summary and --comment are for run, bulk and flow.');
+    if (o.snapshots || o['update-snapshots'] || o['require-snapshots']) {
+      if (command !== 'run') throw new UsageError('Snapshots are for "smartreq run".');
+      if (o.data) throw new UsageError('A request has one snapshot, so --data can\'t be used with snapshots. Use --baseline for data rows.');
+      if (o.snapshots && o['update-snapshots']) throw new UsageError('Use --snapshots to check or --update-snapshots to save, not both.');
+      if (o['require-snapshots'] && !o.snapshots) throw new UsageError('--require-snapshots needs --snapshots.');
+    }
     if (!folder) throw new UsageError(`"smartreq ${command}" needs the workspace folder, e.g. smartreq ${command} ./api-tests`);
 
     if (command === 'mock') return await runMock(folder, o, io, c);
@@ -396,16 +439,7 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     if (rows && !rows.length) throw new UsageError(`${o.data} has no data rows.`);
 
     // A protected environment (marked in the app) refuses mutating requests unless --allow-protected.
-    const guardProtected = (requests: { name: string; method?: string }[]) => {
-      if (!env?.protected || o['allow-protected']) return;
-      const risky = requests.filter((r) => r.method && isMutatingMethod(r.method));
-      if (!risky.length) return;
-      const list = risky.slice(0, 5).map((r) => `${r.method} ${r.name}`).join(', ');
-      throw new UsageError(
-        `"${env.name}" is a protected environment and this would send ${list}${risky.length > 5 ? ` and ${risky.length - 5} more` : ''}. Pass --allow-protected to run it anyway.`
-      );
-    };
-    const named = (selected: SelectedRequest[]) => selected.map((s) => ({ name: s.path.join(' / '), method: s.item.request.method }));
+    const guardProtected = createGuard(env, !!o['allow-protected']);
 
     const runUrl = ciRunUrl(io.env);
     const meta = { version: VERSION, command, workspace: ws.name, environment: env?.name ?? null };
@@ -464,11 +498,19 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
       return ok ? 0 : 1;
     }
 
-    const stream = o.quiet ? undefined : prettyStream(io.out, c);
+    // The terminal is a CI log, and a failed check quotes the value it got. Set once the requests are known.
+    let redact: Redactor = (v) => v;
+    const print = prettyStream(io.out, c);
+    const stream = o.quiet ? undefined : (r: CaseResult) => print({ ...r, message: redact(r.message), tests: redact(r.tests), warnings: redact(r.warnings) });
     const started = Date.now();
     let results: CaseResult[];
-    /** Auth and variables behind the requests in this run, for redaction. */
-    let sent: { auth?: AuthDetails; variables?: KeyValueItem[] }[];
+    let snapshots: SnapshotRun | undefined;
+    /** Know the secrets behind these requests before anything is printed. */
+    const redactFor = (sent: { auth?: AuthDetails; variables?: KeyValueItem[] }[]) => {
+      const secrets = collectSecrets([...variables, ...sent.flatMap((s) => s.variables ?? [])], sent.map((s) => s.auth), rows);
+      if (!o['no-redact']) redact = makeRedactor(secrets);
+      return makeRedactor(secrets);
+    };
     const contract = o['no-contract'] ? undefined : makeContractCheck(ws, o.contract ? await loadContract(o.contract) : undefined);
     const baseline = o.baseline ? await loadBaseline(o.baseline) : undefined;
     const slowerPct = o['fail-if-slower'] === undefined ? undefined : Number(String(o['fail-if-slower']).replace(/%$/, ''));
@@ -489,36 +531,45 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
         const scope = scopeOf(ws.collections, id);
         return scope.variables.length ? forScope(scope) : undefined;
       };
-      sent = flows.flatMap((f) =>
-        f.nodes.map((n) => ({ auth: (n.request ?? resolveStep(n.requestId)?.request)?.auth, variables: n.requestId ? variablesFor(n.requestId) : undefined }))
+      redactFor(
+        flows.flatMap((f) =>
+          f.nodes.map((n) => ({ auth: (n.request ?? resolveStep(n.requestId)?.request)?.auth, variables: n.requestId ? variablesFor(n.requestId) : undefined }))
+        )
       );
       results = [];
       for (const flow of flows) results.push(...(await runFlow(flow, resolveStep, { ...common, variablesFor })));
     } else {
       const selected = scoped(selectRequests(ws, rest));
       guardProtected(named(selected));
-      sent = selected.map((s) => ({ auth: s.item.request.auth, variables: s.variables }));
-      results = await runRequests(selected, { ...common, rows, concurrency: concurrency ?? (command === 'bulk' ? 5 : 1) });
+      const always = redactFor(selected.map((s) => ({ auth: s.item.request.auth, variables: s.variables })));
+      if (o.snapshots || o['update-snapshots']) {
+        // Snapshots are committed, so they're redacted whatever --no-redact says.
+        snapshots = snapshotRun(loaded, env, { update: !!o['update-snapshots'], required: !!o['require-snapshots'], redact: always }, c);
+      }
+      results = await runRequests(selected, { ...common, review: snapshots?.review, rows, concurrency: concurrency ?? (command === 'bulk' ? 5 : 1) });
     }
     // Reports get committed as baselines and uploaded as CI artifacts, so secrets stay out of them.
-    const redact: Redactor = o['no-redact']
-      ? (v) => v
-      : makeRedactor(collectSecrets([...variables, ...sent.flatMap((s) => s.variables ?? [])], sent.map((s) => s.auth), rows));
     if (baseline) {
       // Both sides redacted, so rows match whether or not the baseline was.
       const redactRow = <T extends { data?: Record<string, string> }>(r: T): T => (r.data ? { ...r, data: redact(r.data) } : r);
       results = results.map(redactRow);
       const report = compareWithBaseline(baseline.map(redactRow), results, { slowerBy: slowerPct === undefined ? undefined : slowerPct / 100 });
-      printBaseline(report, io, c);
+      printBaseline(redact(report), io, c);
       results = applyBaseline(results, report);
     }
-    const summary: Summary = summarize(results, Date.now() - started);
+    const summary: Summary = redact(summarize(results, Date.now() - started));
     io.out(prettySummary(summary, c));
+    if (snapshots) io.out(await snapshots.finish());
 
     results = results.map(redact);
     const runMeta = { ...meta, startedAt: new Date(started).toISOString() };
     if (o.junit) await writeReport(o.junit, toJUnit(results, ws.name, new Date(started)));
     if (o.json) await writeReport(o.json, toJson(results, summary, runMeta));
+    if (o.summary) await writeSummary(o.summary, results, summary, meta, io.env);
+    if (o.comment) {
+      const problem = await updateComment(toMarkdown(results, summary, meta, COMMENT_LIMIT), command, io.env);
+      if (problem) io.err(c.yellow(`! No pull request comment: ${problem}.`));
+    }
     const ok = succeeded(summary);
     if (o.notify) {
       const failed = results.filter((r) => r.outcome === 'failed' || r.outcome === 'error');

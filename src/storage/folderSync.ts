@@ -1,8 +1,8 @@
 /**
  * Read and write a SmartReq workspace in a local folder through the File System
  * Access API (Chromium browsers). Only the workspace's own files are touched:
- * smartreq.json, .gitignore, globals*.json and the collections/, environments/ and
- * flows/ trees. Everything else in the folder (.git, node_modules, docs) is ignored.
+ * smartreq.json, .gitignore, globals*.json and the collections/, environments/,
+ * flows/ and snapshots/ trees. Everything else in the folder (.git, node_modules, docs) is ignored.
  */
 import type { FileMap } from './fileFormat';
 
@@ -22,7 +22,7 @@ declare global {
 export const isFolderSyncSupported = () => typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
 
 const TOP_FILES = new Set(['smartreq.json', '.gitignore', 'globals.json', 'globals.secret.json']);
-const TOP_DIRS = new Set(['collections', 'environments', 'flows']);
+const TOP_DIRS = new Set(['collections', 'environments', 'flows', 'snapshots']);
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 export const pickFolder = async (): Promise<DirHandle> => {

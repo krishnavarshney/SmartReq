@@ -27,6 +27,8 @@ interface AppContextType {
   setLayout: (layout: Layout) => void;
   isImportModalOpen: boolean;
   setIsImportModalOpen: (isOpen: boolean) => void;
+  isCiOpen: boolean;
+  setIsCiOpen: (isOpen: boolean) => void;
   isOnboardingOpen: boolean;
   setIsOnboardingOpen: (isOpen: boolean) => void;
   hasOnboarded: boolean;
@@ -60,6 +62,7 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [sidebarWidth, setSidebarWidth] = usePersistentState('sidebarWidth_v2', 300);
   const [layout, setLayout] = usePersistentState<Layout>('layout_v1', 'horizontal');
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isCiOpen, setIsCiOpen] = useState(false);
   const [hasOnboarded, setHasOnboarded] = usePersistentState('hasOnboarded_v1', false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -121,6 +124,8 @@ export const AppContextProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setLayout,
         isImportModalOpen,
         setIsImportModalOpen,
+        isCiOpen,
+        setIsCiOpen,
         isOnboardingOpen,
         setIsOnboardingOpen,
         hasOnboarded,

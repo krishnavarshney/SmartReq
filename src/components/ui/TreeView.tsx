@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import type { MenuItemComponent } from './menu';
 import { Collection, Folder, RequestItem, RequestNode } from '../../types';
 import { ArrowDown, ArrowUp, ChevronRight, Copy, Trash2, FilePlus, FolderPlus, ExternalLink, FolderKanban, Link, Search } from '../icons';
-import { FolderClosed, FolderInput, CopyPlus, Settings2 } from 'lucide-react';
+import { BookOpenText, FlaskConical, FolderClosed, FolderInput, CopyPlus, GitCompareArrows, Settings2 } from 'lucide-react';
 import { FolderOpen, MoreHorizontal, Pencil, Plus } from './icons';
 import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from './ContextMenu';
@@ -40,9 +40,15 @@ interface TreeViewProps {
   onDuplicateNode?: (nodeId: string) => void;
   /** Adds a "Copy share link" item for requests. */
   onShareNode?: (node: RequestItem) => void;
+  /** Adds a "Fuzz…" item for HTTP requests. */
+  onFuzzNode?: (node: RequestItem) => void;
   /** Adds a "Settings…" item for collections (and folders, when `settingsForFolders`). */
   onOpenSettings?: (nodeId: string) => void;
+  /** Compare a folder's or collection's requests between two environments. */
+  onCompareNode?: (nodeId: string) => void;
   settingsForFolders?: boolean;
+  /** Adds a "Publish docs…" item for collections. */
+  onPublishDocs?: (nodeId: string) => void;
   /** Providing this enables drag and drop (disabled while `highlight` is set). */
   onMoveNode?: (dragId: string, targetId: string, position: DropPosition) => void;
   canMoveNode?: (dragId: string, targetId: string, position: DropPosition) => boolean;
@@ -281,8 +287,11 @@ export const TreeView: React.FC<TreeViewProps> = ({
   highlight,
   onDuplicateNode,
   onShareNode,
+  onFuzzNode,
   onOpenSettings,
+  onCompareNode,
   settingsForFolders = false,
+  onPublishDocs,
   onMoveNode,
   canMoveNode,
   collapsedIds,
@@ -578,9 +587,24 @@ export const TreeView: React.FC<TreeViewProps> = ({
             <Link /> Copy share link
           </Item>
         )}
+        {node.type === 'request' && onFuzzNode && (!node.request.protocol || node.request.protocol === 'http') && (
+          <Item onClick={() => onFuzzNode(node)} disabled={!node.request.url}>
+            <FlaskConical /> Fuzz…
+          </Item>
+        )}
+        {onCompareNode && node.type !== 'request' && (
+          <Item onClick={() => onCompareNode(node.id)}>
+            <GitCompareArrows /> Compare environments…
+          </Item>
+        )}
         {onOpenSettings && (node.type === 'collection' || (settingsForFolders && node.type === 'folder')) && (
           <Item onClick={() => onOpenSettings(node.id)}>
             <Settings2 /> Settings…
+          </Item>
+        )}
+        {node.type === 'collection' && onPublishDocs && (
+          <Item onClick={() => onPublishDocs(node.id)}>
+            <BookOpenText /> Publish docs…
           </Item>
         )}
         {dndEnabled && (

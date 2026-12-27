@@ -1,30 +1,49 @@
-# Copy to .github/workflows/api-tests.yml in the repository that holds your SmartReq folder.
-# Runs the collections on every push and pull request, checks responses against the OpenAPI
-# contract attached to each collection, and compares with the last good run (the baseline).
+# Copy to .github/workflows/api-tests.yml in the repository that holds your SmartReq folder,
+# or make one for your own workspace with the command below.
+#
+# Made by SmartReq. To update it, run this again with --force:
+#   npx smartreq@0.2.0 ci ./api --env=staging --provider=github --secret-prefix=STAGING
+#
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   STAGING_API_TOKEN: {{apiToken}} in Smoke / Health
 name: API tests
 
 on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   api:
+    # GitHub doesn't give secrets to pull requests from forks or to Dependabot, so every request
+    # that signs in would fail. The job is skipped for them. Run it on a branch in this
+    # repository after reviewing the change.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      # Secret variable values aren't committed: pass them in from repository secrets.
-      - name: Run API tests
+      - name: Run API requests
         env:
+          SMARTREQ_DIR: "./api"
+          SMARTREQ_ENV: "staging"
           apiToken: ${{ secrets.STAGING_API_TOKEN }}
-        run: >
-          npx --yes smartreq run ./api
-          --env staging --var apiToken
-          --baseline ./api/baseline.json
-          --junit reports/api.xml --json reports/api.json
+        run: |
+          npx --yes smartreq@0.2.0 run "$SMARTREQ_DIR" \
+            --env="$SMARTREQ_ENV" \
+            --var=apiToken \
+            --baseline="$SMARTREQ_DIR/baseline.json" \
+            --json=reports/api.json \
+            --junit=reports/api.xml \
+            --summary="$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -32,5 +51,5 @@ jobs:
           name: api-reports
           path: reports/
 
-# To refresh the baseline after an intended API change, run locally and commit the result:
-#   npx smartreq run ./api --env staging --var apiToken --json ./api/baseline.json
+# After an intended API change, update the baseline on your computer and commit it:
+#   npx smartreq@0.2.0 run ./api --env=staging --var=apiToken --json=./api/baseline.json
