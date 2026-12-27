@@ -151,7 +151,7 @@ export const StepChecks: React.FC<StepChecksProps> = ({ node, stepRun, onChange 
                 </div>
                 {!readable ? (
                   <p className="mt-1.5 px-0.5 text-meta text-destructive-text">
-                    {check?.type === 'status' ? 'Use a status from 100 to 599.' : 'This check could not be read. Choose what to check again.'}
+                    {(checks[i] as { type?: string } | null)?.type === 'status' ? 'Use a status from 100 to 599.' : 'This check could not be read. Choose what to check again.'}
                   </p>
                 ) : (
                   result && (
