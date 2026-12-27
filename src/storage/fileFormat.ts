@@ -134,8 +134,8 @@ const authIn = (raw: unknown, secret: unknown): AuthDetails | undefined => {
  * Fields each file is known to have. Anything else came from a newer version and is carried
  * through in `extra`. A new field must be added here as well as to the reader and writer.
  */
-const REQUEST_FIELDS = ['id', 'name', 'description', 'protocol', 'method', 'url', 'params', 'pathVariables', 'headers', 'auth', 'body', 'preRequestScript', 'testScript', 'settings', 'bodyBuilderVariables', 'dependencyRules', 'examples'];
-const NODE_FIELDS = ['id', 'name', 'description', 'order', 'variables', 'auth'];
+const REQUEST_FIELDS = ['id', 'name', 'description', 'docs', 'protocol', 'method', 'url', 'params', 'pathVariables', 'headers', 'auth', 'body', 'preRequestScript', 'testScript', 'settings', 'bodyBuilderVariables', 'dependencyRules', 'examples'];
+const NODE_FIELDS = ['id', 'name', 'description', 'docs', 'order', 'variables', 'auth'];
 const ENVIRONMENT_FIELDS = ['id', 'name', 'protected', 'variables'];
 
 const extraIn = (raw: Record<string, unknown>, known: string[]): { extra?: Record<string, unknown> } => {
@@ -143,13 +143,15 @@ const extraIn = (raw: Record<string, unknown>, known: string[]): { extra?: Recor
   return Object.keys(extra).length ? { extra } : {};
 };
 const descriptionIn = (raw: Record<string, unknown>) => (typeof raw.description === 'string' && raw.description.trim() ? { description: raw.description } : {});
+const docsIn = (raw: Record<string, unknown>) => (raw.docs === false ? { docs: false as const } : {});
+const docsOut = (item: { docs?: false }) => (item.docs === false ? { docs: false as const } : {});
 const descriptionOut = (item: { description?: string }) => (item.description?.trim() ? { description: item.description } : {});
 
 /** Collection/folder metadata plus the matching secret file's content (undefined when nothing is secret). */
 const nodeMetaOut = (node: Collection | Folder, order: string[]) => {
   const vars = node.variables?.length ? splitSecrets(node.variables) : undefined;
   const auth = node.auth && node.auth.type !== 'inherit' ? splitAuth(node.auth) : undefined;
-  const meta = { id: node.id, name: node.name, ...descriptionOut(node), order, ...(vars ? { variables: vars.pub } : {}), ...(auth ? { auth: auth.pub } : {}), ...node.extra };
+  const meta = { id: node.id, name: node.name, ...descriptionOut(node), ...docsOut(node), order, ...(vars ? { variables: vars.pub } : {}), ...(auth ? { auth: auth.pub } : {}), ...node.extra };
   const secret = vars?.secret.length || auth?.secret ? { ...(vars?.secret.length ? { variables: vars.secret } : {}), ...(auth?.secret ? { auth: auth.secret } : {}) } : undefined;
   return { meta, secret };
 };
@@ -163,7 +165,7 @@ const nodeMetaIn = (meta: Record<string, unknown>, secretText: string | undefine
   }
   const variables = mergeSecrets(kvIn(meta.variables), secretText);
   const auth = authIn(meta.auth, secret.auth);
-  return { ...descriptionIn(meta), ...(variables.length ? { variables } : {}), ...(auth ? { auth } : {}), ...extraIn(meta, NODE_FIELDS) };
+  return { ...descriptionIn(meta), ...docsIn(meta), ...(variables.length ? { variables } : {}), ...(auth ? { auth } : {}), ...extraIn(meta, NODE_FIELDS) };
 };
 
 /** Request fields in a fixed order (stable diffs); key/value lists without runtime ids. */
@@ -173,6 +175,7 @@ const requestOut = (item: RequestItem) => {
     id: item.id,
     name: item.name,
     ...descriptionOut(item),
+    ...docsOut(item),
     ...(r.protocol && r.protocol !== 'http' ? { protocol: r.protocol } : {}),
     method: r.method,
     url: r.url,
@@ -226,7 +229,7 @@ const requestIn = (raw: Record<string, unknown>): RequestItem => {
     ...(raw.dependencyRules ? { dependencyRules: raw.dependencyRules as ApiRequest['dependencyRules'] } : {}),
   } as ApiRequest;
   const examples = examplesIn(raw.examples);
-  return { id: String(raw.id ?? cryptoId()), type: 'request', name: String(raw.name ?? 'Untitled request'), request, responses: [], ...descriptionIn(raw), ...(examples.length ? { examples } : {}), ...extraIn(raw, REQUEST_FIELDS) };
+  return { id: String(raw.id ?? cryptoId()), type: 'request', name: String(raw.name ?? 'Untitled request'), request, responses: [], ...descriptionIn(raw), ...docsIn(raw), ...(examples.length ? { examples } : {}), ...extraIn(raw, REQUEST_FIELDS) };
 };
 
 const cryptoId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);

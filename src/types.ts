@@ -274,6 +274,8 @@ export interface RequestItem {
   examples?: ResponseExample[];
   /** What it's for, in Markdown. */
   description?: string;
+  /** `false` leaves it, and everything inside it, out of published docs. */
+  docs?: false;
   /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
   extra?: Record<string, unknown>;
 }
@@ -289,6 +291,8 @@ export interface Folder {
   auth?: AuthDetails;
   /** What it's for, in Markdown. */
   description?: string;
+  /** `false` leaves it, and everything inside it, out of published docs. */
+  docs?: false;
   /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
   extra?: Record<string, unknown>;
 }
@@ -316,6 +320,8 @@ export interface Collection {
   auth?: AuthDetails;
   /** What it's for, in Markdown. */
   description?: string;
+  /** `false` leaves it, and everything inside it, out of published docs. */
+  docs?: false;
   /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
   extra?: Record<string, unknown>;
 }

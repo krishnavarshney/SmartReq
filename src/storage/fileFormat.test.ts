@@ -282,4 +282,15 @@ describe('descriptions and fields from newer versions', () => {
     const out = workspaceToFiles(again);
     for (const p of paths) if (files[p]) expect(JSON.parse(out[p]).future, p).toEqual({ a: 1 });
   });
+
+  it('keeps "leave out of docs" at every level, and writes nothing when it is off', () => {
+    const ws = structuredClone(workspace);
+    const plain = workspaceToFiles(ws);
+    expect(Object.values(plain).join('')).not.toContain('"docs"');
+    ws.collections[0].docs = false;
+    ws.collections[0].children[0].docs = false;
+    const again = filesToWorkspace(workspaceToFiles(ws)).workspace;
+    expect(again.collections[0].docs).toBe(false);
+    expect(again.collections[0].children[0].docs).toBe(false);
+  });
 });

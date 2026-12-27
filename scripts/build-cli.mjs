@@ -20,12 +20,26 @@ const mcpBundle = {
   },
 };
 
+// "smartreq docs" writes a stylesheet, scripts and fonts into the sites it makes. They're imported
+// with Vite's ?raw (text) and ?inline (data URL) suffixes, which esbuild doesn't know.
+const docsAssets = {
+  name: 'docs-assets',
+  setup(b) {
+    b.onResolve({ filter: /\?(raw|inline)$/ }, ({ path, resolveDir }) => ({
+      // Relative, because the path ends up in a comment in the bundle.
+      path: relative(root, join(resolveDir, path.replace(/\?.*$/, ''))).split(sep).join('/'),
+      namespace: path.endsWith('?raw') ? 'docs-raw' : 'docs-inline',
+    }));
+    b.onLoad({ filter: /.*/, namespace: 'docs-raw' }, async ({ path }) => ({ contents: await readFile(join(root, path), 'utf8'), loader: 'text' }));
+    b.onLoad({ filter: /.*/, namespace: 'docs-inline' }, async ({ path }) => ({ contents: await readFile(join(root, path)), loader: 'dataurl' }));
+  },
+};
+
 const result = await build({
   absWorkingDir: root,
   entryPoints: { smartreq: join(cliDir, 'src', 'bin.ts'), mcp: join(cliDir, 'src', 'mcp', 'server.ts') },
   outdir,
   outExtension: { '.js': '.mjs' },
-  plugins: [mcpBundle],
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -37,6 +51,7 @@ const result = await build({
   // Licence texts of bundled packages go in THIRD_PARTY_NOTICES.md instead (see below).
   legalComments: 'none',
   logLevel: 'warning',
+  plugins: [mcpBundle, docsAssets],
 });
 const outfile = join(outdir, 'smartreq.mjs');
 await writeFile(outfile, `#!/usr/bin/env node\n${await readFile(outfile, 'utf8')}`);
@@ -49,7 +64,7 @@ await copyFile(join(root, 'LICENSE'), join(packageDir, 'LICENSE'));
 // require the notice to travel with copies of the code, and the bundle is a copy.
 const packageDirs = new Set();
 for (const input of Object.keys(result.metafile.inputs)) {
-  const parts = input.split(/[\\/]/);
+  const parts = input.replace(/^docs-\w+:/, '').split(/[\\/]/);
   const at = parts.lastIndexOf('node_modules');
   if (at === -1) continue;
   const nameParts = parts[at + 1].startsWith('@') ? 2 : 1;

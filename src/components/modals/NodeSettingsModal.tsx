@@ -11,6 +11,7 @@ import { useToast } from '../../context/ToastContext';
 import { loadOpenApiDocument } from '../../utils/openapi';
 import { KeyValueEditor } from '../ui/KeyValueEditor';
 import { AuthorizationPanel } from '../request/tabs/AuthorizationPanel';
+import { DocsActions } from '../docs/DocsActions';
 import { DescriptionPanel } from '../request/tabs/DescriptionPanel';
 import { scopeOf } from '../../utils/collection';
 import type { AuthDetails, Collection, Folder, KeyValueItem, OpenApiContract } from '../../types';
@@ -224,6 +225,7 @@ export const NodeSettingsModal: React.FC<{ nodeId: string | null; onClose: () =>
             itemId={node.id}
             value={node.description ?? ''}
             subject={subject}
+            actions={<DocsActions nodeId={node.id} />}
             onChange={(description) => updateNode(node.id, (n) => ({ ...n, description: description.trim() ? description : undefined }))}
           />
         </TabsContent>

@@ -25,6 +25,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { EmptyState } from '../ui/EmptyState';
 import type { ScriptDraft } from './tabs/ScriptEditorPanel';
 import { Code2, Save, FilePlus, Link } from '../icons';
+import { DocsActions } from '../docs/DocsActions';
 import { useShareRequest } from '../../hooks/useShareLink';
 // httpsnippet (~330 kB) loads only when the Code dialog opens.
 const CodeSnippetModal = lazy(() => import('../modals/CodeSnippetModal').then((m) => ({ default: m.CodeSnippetModal })));
@@ -135,6 +136,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
             itemId: savedId,
             value: savedDescription,
             onChange: (description: string) => updateNode(savedId, (node) => ({ ...node, description: description.trim() ? description : undefined })),
+            actions: <DocsActions nodeId={savedId} />,
           },
     [savedId, savedDescription, updateNode]
   );

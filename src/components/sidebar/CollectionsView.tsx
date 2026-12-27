@@ -21,6 +21,7 @@ import { useShareRequest } from '../../hooks/useShareLink';
 
 const FuzzSheet = lazy(() => import('../fuzz/FuzzSheet'));
 const FolderCompareModal = lazy(() => import('../compare/FolderCompareModal').then((m) => ({ default: m.FolderCompareModal })));
+const PublishDocsModal = lazy(() => import('../docs/PublishDocsModal').then((m) => ({ default: m.PublishDocsModal })));
 
 interface CollectionsViewProps {
   workspace: Workspace;
@@ -62,6 +63,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   const { addToast } = useToast();
   const shareRequest = useShareRequest();
   const [filter, setFilter] = useState('');
+  const [publishingId, setPublishingId] = useState<string | null>(null);
   const [collapsedIds, setCollapsedIds] = usePersistentState<string[]>('collectionsCollapsed_v1', []);
   const [pendingDelete, setPendingDelete] = useState<RequestNode | Collection | null>(null);
   const [settingsNodeId, setSettingsNodeId] = useState<string | null>(null);
@@ -149,6 +151,8 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   })();
 
   const isEmpty = workspace.collections.length === 0;
+
+  const publishing = workspace.collections.find((c) => c.id === publishingId);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -246,6 +250,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
             onOpenSettings={setSettingsNodeId}
             settingsForFolders
             onCompareNode={workspace.environments?.length ? setCompareNodeId : undefined}
+            onPublishDocs={setPublishingId}
             onMoveNode={moveNode}
             canMoveNode={(dragId, targetId, position) => canMoveNode(workspace, dragId, targetId, position)}
             onStartEdit={setRenamingNodeId}
@@ -272,6 +277,12 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
       {compareNode && (
         <Suspense fallback={null}>
           <FolderCompareModal node={compareNode} onClose={() => setCompareNodeId(null)} />
+        </Suspense>
+      )}
+
+      {publishing && (
+        <Suspense fallback={null}>
+          <PublishDocsModal collection={publishing} onClose={() => setPublishingId(null)} />
         </Suspense>
       )}
 
