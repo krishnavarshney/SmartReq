@@ -1,4 +1,4 @@
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { AuthDetails, KeyValueItem, RequestNode } from '../../src/types';
@@ -12,6 +12,8 @@ import { loadContract, makeContractCheck } from './contract';
 import { makeColors, prettyStream, prettySummary, summarize, succeeded, toJUnit, toJson, type Colors, type Summary } from './report';
 import { applyBaseline, compareWithBaseline, loadBaseline, type BaselineReport } from './baseline';
 import { evaluateThreshold, parseDuration, parseThreshold, runLoad, type LoadStats, type Threshold } from './loadtest';
+import { COMMENT_LIMIT, updateComment } from './comment';
+import { SUMMARY_LIMIT, toMarkdown } from './summary';
 import { ciRunUrl, sendNotification, type Notification } from './notify';
 import { routesFromExamples, routesFromSpec, startMock, type Route } from './mock';
 import { DEFAULT_ALLOWED_ORIGINS, generateToken, normalizeOrigin, startAgent } from './agent';
@@ -69,6 +71,9 @@ Options
       --bail                Stop at the first failure
       --junit <file>        Write a JUnit XML report
       --json <file>         Write a JSON report with full responses
+      --summary <file>      Write a Markdown summary, e.g. "$GITHUB_STEP_SUMMARY" in GitHub Actions
+      --comment             Keep one pull request comment with the summary up to date (GitHub Actions,
+                            needs GITHUB_TOKEN and "pull-requests: write")
       --no-redact           Leave secret values in reports and notifications (they're replaced
                             with [redacted] by default)
       --contract <spec>     Check responses against an OpenAPI/Swagger file or URL. Collections
@@ -127,6 +132,8 @@ const OPTIONS = {
   bail: { type: 'boolean' },
   junit: { type: 'string' },
   json: { type: 'string' },
+  summary: { type: 'string' },
+  comment: { type: 'boolean' },
   'no-redact': { type: 'boolean' },
   contract: { type: 'string' },
   'no-contract': { type: 'boolean' },
@@ -164,6 +171,13 @@ const writeReport = async (path: string, content: string) => {
   const full = resolve(path);
   await mkdir(dirname(full), { recursive: true });
   await writeFile(full, content, 'utf8');
+};
+
+/** GitHub's own summary file is shared by everything in the step, so it's added to rather than replaced. */
+const writeSummary = async (path: string, results: CaseResult[], summary: Summary, meta: Parameters<typeof toMarkdown>[2], env: NodeJS.ProcessEnv) => {
+  if (path !== env.GITHUB_STEP_SUMMARY) return writeReport(path, toMarkdown(results, summary, meta));
+  const used = await stat(path).then((s) => s.size, () => 0);
+  await appendFile(path, `${used ? '\n' : ''}${toMarkdown(results, summary, meta, Math.max(0, SUMMARY_LIMIT - used))}`, 'utf8');
 };
 
 const listWorkspace = (ws: Awaited<ReturnType<typeof loadWorkspace>>['workspace'], io: Io) => {
@@ -377,6 +391,7 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     if (!['failure', 'always'].includes(notifyOn)) throw new UsageError('--notify-on must be failure or always.');
     if (o.notify && !/^https?:\/\//i.test(o.notify)) throw new UsageError('--notify must be an http(s) webhook URL.');
     if (command === 'load' && (o.baseline || o.bail)) throw new UsageError('--baseline and --bail are for run, bulk and flow.');
+    if (!['run', 'bulk', 'flow'].includes(command) && (o.summary !== undefined || o.comment)) throw new UsageError('--summary and --comment are for run, bulk and flow.');
     if (!folder) throw new UsageError(`"smartreq ${command}" needs the workspace folder, e.g. smartreq ${command} ./api-tests`);
 
     if (command === 'mock') return await runMock(folder, o, io, c);
@@ -524,6 +539,11 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
     const runMeta = { ...meta, startedAt: new Date(started).toISOString() };
     if (o.junit) await writeReport(o.junit, toJUnit(results, ws.name, new Date(started)));
     if (o.json) await writeReport(o.json, toJson(results, summary, runMeta));
+    if (o.summary) await writeSummary(o.summary, results, summary, meta, io.env);
+    if (o.comment) {
+      const problem = await updateComment(toMarkdown(results, summary, meta, COMMENT_LIMIT), command, io.env);
+      if (problem) io.err(c.yellow(`! No pull request comment: ${problem}.`));
+    }
     const ok = succeeded(summary);
     if (o.notify) {
       const failed = results.filter((r) => r.outcome === 'failed' || r.outcome === 'error');

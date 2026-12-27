@@ -31,7 +31,8 @@ export const collectSecrets = (
   const lookup = new Map(variables.map((v) => [v.key.trim().toLowerCase(), v.value]));
   const resolve = (v: string | undefined) => (v ?? '').replace(/\{\{(.+?)\}\}/g, (m, k: string) => lookup.get(k.trim().toLowerCase()) ?? m);
 
-  variables.forEach((v) => isSecretName(v.key) && add(v.value));
+  // Vault entries are secret whatever they're called; CI passes them in as --var vault.name=...
+  variables.forEach((v) => (isSecretName(v.key) || /^vault\./i.test(v.key.trim())) && add(v.value));
   rows.forEach((row) => Object.entries(row).forEach(([k, v]) => isSecretName(k) && add(v)));
   for (const auth of auths) {
     if (!auth) continue;
