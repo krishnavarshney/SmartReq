@@ -162,7 +162,7 @@ test('bad answers end in a message, and trying again works', async ({ page, erro
   await expect(dialog.getByText('There is no request for refunds')).toBeVisible();
   await dialog.getByRole('button', { name: 'Try again' }).click();
   await expect(dialog.locator('p[role=status]')).toContainText('Planning the steps');
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog.getByRole('textbox', { name: 'Describe the flow' })).toHaveValue(/Sign up a customer/);
   await dialog.getByRole('button', { name: 'Make a draft' }).click();
   await expect(page.getByText('Draft, not saved.')).toBeVisible();
@@ -193,7 +193,7 @@ test('a failed run gets a fix that is shown before it is applied, and never reru
   expect(prompts).toHaveLength(1);
   await dialog.getByRole('switch', { name: 'Send the response body' }).click();
   await dialog.getByRole('button', { name: 'Send and suggest' }).click();
-  await expect(dialog.getByText(/Check: status is "?pending"?/)).toBeVisible();
+  await expect(dialog.getByText('Check: status equals "pending"')).toBeVisible();
   await expect(dialog.getByRole('alert')).toContainText('removes or changes a check');
   expect(prompts[1]).not.toContain('ord_5120');
   expect(prompts[1]).not.toContain('live-token-3f9a2c');
