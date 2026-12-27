@@ -1,7 +1,7 @@
 import { FinalApiRequest, ApiResponse, ResponseCookie, ApiRequest, KeyValueItem, HttpMethod } from '../types';
 import { buildVariableMap, interpolateString } from '../utils/interpolation';
 import { applyPathVariables, parseQueryString, splitUrl } from '../utils/http-data';
-import { runPreRequestScript } from '../utils/scripting';
+import { runPreRequestScript, type PreRequestResult } from '../utils/scripting';
 import { jsoncToJson } from '../utils/jsonc';
 import { base64Utf8 } from '../utils/base64';
 import { checkPathValue, fillUntrusted, UntrustedValueError, type TemplateContext } from '../utils/untrusted';
@@ -297,6 +297,8 @@ export interface BuildOptions {
    * template puts them, can't choose the host, and throw UntrustedValueError where no escape works.
    */
   untrusted?: Iterable<string>;
+  /** Called with what the pre-request script left behind. Returned names are treated as untrusted too. */
+  onScript?: (result: PreRequestResult) => Iterable<string> | void;
 }
 
 const sameParams = (a: { key: string; value: string }[], b: { key: string; value: string }[]) =>
@@ -314,6 +316,7 @@ export const buildFinalRequest = (
   let urlTemplate = request.url;
   let userHeaders = request.headers;
   let preRequestError: string | undefined;
+  let derived: Iterable<string> = [];
 
   if (options.runScripts !== false && request.preRequestScript?.trim()) {
     const result = runPreRequestScript(request.preRequestScript, {
@@ -328,9 +331,10 @@ export const buildFinalRequest = (
     urlTemplate = result.url;
     userHeaders = result.headers;
     preRequestError = result.error;
+    derived = options.onScript?.(result) ?? [];
   }
   const untrusted = new Map<string, string>();
-  for (const name of options.untrusted ?? []) {
+  for (const name of [...(options.untrusted ?? []), ...derived]) {
     const key = name.trim().toLowerCase();
     if (vars[key] !== undefined) untrusted.set(key, vars[key]);
   }
