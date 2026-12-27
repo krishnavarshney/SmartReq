@@ -10,12 +10,12 @@ export const MAX_FIXES = 3;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Above a draft: that it isn't saved, what's wrong with it, and the way out. */
-export const DraftBar: React.FC<{ draft: FlowDraft; writes: number; problems: Problem[]; onSave: () => void; onDiscard: () => void }> = ({ draft, writes, problems, onSave, onDiscard }) => {
+export const DraftBar: React.FC<{ ref?: React.Ref<HTMLElement>; draft: FlowDraft; writes: number; problems: Problem[]; onSave: () => void; onDiscard: () => void }> = ({ ref, draft, writes, problems, onSave, onDiscard }) => {
   const errors = problems.filter((p) => p.severity === 'error').length;
   const general = problems.filter((p) => !p.step && p.severity === 'error').map((p) => p.message);
   const lines = [...draft.leftOut.map((t) => `Left out. ${t}`), ...draft.missing.map((t) => `Not covered: ${t}`), ...general];
   return (
-    <section aria-label="Draft" className="shrink-0 border-b border-border bg-info-bg px-3 py-2 text-xs">
+    <section ref={ref} tabIndex={-1} aria-label="Draft" className="shrink-0 outline-hidden border-b border-border bg-info-bg px-3 py-2 text-xs">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 flex-1 basis-52 text-foreground">
           <span className="font-medium text-info-text">Draft, not saved.</span> {writes ? `${plural(writes, 'step changes', 'steps change')} data when you run it.` : 'It only reads data.'}

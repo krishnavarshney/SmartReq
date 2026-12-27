@@ -4,6 +4,9 @@ import type { Page } from '@playwright/test';
 import { test, expect, seed, openApp } from './fixtures';
 import { fixtureWorkspace, shopCollection } from '../src/engine/flowPlan/fixtures';
 
+// Its "ready to work offline" message would cover the screenshots.
+test.use({ serviceWorkers: 'block' });
+
 /** A small shop API. */
 let server: Server;
 let base = '';
@@ -158,7 +161,7 @@ test('bad answers end in a message, and trying again works', async ({ page, erro
   await dialog.getByRole('button', { name: 'Try again' }).click();
   await expect(dialog.getByText('There is no request for refunds')).toBeVisible();
   await dialog.getByRole('button', { name: 'Try again' }).click();
-  await expect(dialog.getByRole('status')).toContainText('Planning the steps');
+  await expect(dialog.locator('p[role=status]')).toContainText('Planning the steps');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog.getByRole('textbox', { name: 'Describe the flow' })).toHaveValue(/Sign up a customer/);
   await dialog.getByRole('button', { name: 'Make a draft' }).click();
@@ -186,7 +189,7 @@ test('a failed run gets a fix that is shown before it is applied, and never reru
 
   await page.getByRole('button', { name: 'Suggest a fix' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Response body')).toContainText('"status": "confirmed"');
+  await expect(dialog.getByLabel('Response body', { exact: true })).toContainText('"status": "confirmed"');
   expect(prompts).toHaveLength(1);
   await dialog.getByRole('switch', { name: 'Send the response body' }).click();
   await dialog.getByRole('button', { name: 'Send and suggest' }).click();
@@ -259,7 +262,7 @@ test('with too few requests it offers to import, from the command palette', asyn
   await setKey(page);
   await openApp(page);
   await page.keyboard.press('ControlOrMeta+k');
-  await page.keyboard.type('describe a flow');
+  await page.getByRole('dialog').getByRole('combobox').fill('describe a flow');
   await page.keyboard.press('Enter');
   await expect(page.getByText('Add some requests first')).toBeVisible();
   await page.getByRole('button', { name: 'Import requests' }).click();

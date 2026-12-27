@@ -105,6 +105,8 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
           const extracted = stepRun?.extracted ?? {};
           const note = notes?.get(node.id);
           const checkCount = Array.isArray(node.checks) ? node.checks.length : 0;
+          // The status and menu sit beside the first two lines; everything below gets the full width.
+          const besideControls = stepRun?.response ? 'pr-20 sm:pr-40' : 'pr-9 sm:pr-14';
           const isDropTarget = overIndex === index && dragIndex !== null && dragIndex !== index;
           return (
             <li
@@ -137,14 +139,14 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                   aria-current={selected ? 'true' : undefined}
                   className="min-w-0 flex-1 rounded text-left focus-ring after:absolute after:inset-0 after:content-['']"
                 >
-                  <span className="flex min-w-0 items-center gap-2">
+                  <span className={`flex min-w-0 items-center gap-2 ${besideControls}`}>
                     {method && <span className={`w-9 shrink-0 font-mono text-meta font-semibold ${getMethodClass(method)}`}>{getMethodShort(method)}</span>}
                     <span className="truncate text-body font-medium text-foreground">{step.name}</span>
                     {step.linked && (
                       <Link2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Linked to a saved request" />
                     )}
                   </span>
-                  <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">
+                  <span className={`mt-0.5 block truncate font-mono text-xs text-muted-foreground ${besideControls}`}>
                     {request ? request.url || 'No URL yet' : 'Saved request was deleted'}
                   </span>
                   {note?.why && <span className="mt-1 block text-xs text-muted-foreground">{note.why}</span>}
@@ -208,7 +210,7 @@ export const FlowBuilder: React.FC<FlowBuilderProps> = ({
                     </span>
                   )}
                 </button>
-                <div className="relative z-10 flex shrink-0 items-center gap-1">
+                <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1 sm:right-3 sm:top-3">
                   {stepRun?.response && (
                     <span className="flex items-center gap-1.5">
                       <Badge tone={getStatusTone(stepRun.response.status)}>{stepRun.response.status || 'ERR'}</Badge>

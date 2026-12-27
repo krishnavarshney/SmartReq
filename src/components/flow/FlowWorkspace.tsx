@@ -165,6 +165,7 @@ export const FlowWorkspace: React.FC<{ describeSignal?: number }> = ({ describeS
 
   // A described flow lives here until it's saved. Reloading or discarding loses it.
   const [draft, setDraft] = useState<FlowDraft | null>(null);
+  const draftBarRef = useRef<HTMLElement>(null);
   const [describing, setDescribing] = useState(false);
   const [fixing, setFixing] = useState(false);
   /** Suggested changes applied in a row, by flow, and the run the last one was for. */
@@ -278,6 +279,8 @@ export const FlowWorkspace: React.FC<{ describeSignal?: number }> = ({ describeS
     setRenaming(null);
     setView('steps');
     setDescribing(false);
+    // After the dialog has handed focus back to its button.
+    setTimeout(() => draftBarRef.current?.focus(), 50);
   };
   const saveDraft = () => {
     if (!draft) return;
@@ -714,7 +717,7 @@ export const FlowWorkspace: React.FC<{ describeSignal?: number }> = ({ describeS
           />
           <div className="min-w-0 flex-1 truncate text-xs" aria-live="polite">
             {summary && activeRun && (
-              <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap text-muted-foreground">
+              <span className="flex h-4 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden whitespace-nowrap leading-4 text-muted-foreground">
                 {isRunning ? (
                   <span className="text-foreground">
                     Running {Math.min(summary.done + 1, summary.count)}/{summary.count}
@@ -746,7 +749,7 @@ export const FlowWorkspace: React.FC<{ describeSignal?: number }> = ({ describeS
           </label>
         </div>
 
-        {isDraft && draft && <DraftBar draft={draft} writes={[...(notes?.values() ?? [])].filter((n) => n.writes).length} problems={problems} onSave={saveDraft} onDiscard={discardDraft} />}
+        {isDraft && draft && <DraftBar ref={draftBarRef} draft={draft} writes={[...(notes?.values() ?? [])].filter((n) => n.writes).length} problems={problems} onSave={saveDraft} onDiscard={discardDraft} />}
         {failedIndex >= 0 && (runMatches || fixApplied) && <FixBar step={failedIndex + 1} fixes={flowFixes?.count ?? 0} applied={fixApplied} onSuggest={() => setFixing(true)} />}
 
         <div className="min-h-0 flex-1 bg-background">

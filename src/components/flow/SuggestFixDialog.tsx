@@ -260,7 +260,7 @@ export const SuggestFixDialog: React.FC<Props> = ({ flow, run, resolveRequest, v
           {facts.errorBody && withBody && <p className="text-xs text-muted-foreground">Read it before you send it. Personal data isn't recognized as a secret.</p>}
           {status && (
             <p role="status" className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-xs text-foreground">
-              <Spinner className="h-3.5 w-3.5" /> {status}
+              <span aria-hidden="true" className="flex"><Spinner className="h-3.5 w-3.5" /></span> {status}
             </p>
           )}
           {error && (

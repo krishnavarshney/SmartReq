@@ -194,7 +194,7 @@ export const DescribeFlowDialog: React.FC<Props> = ({ onClose, onDraft, replaces
         </div>
         {status && (
           <p role="status" className="flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-xs text-foreground">
-            <Spinner className="h-3.5 w-3.5" /> {status}
+            <span aria-hidden="true" className="flex"><Spinner className="h-3.5 w-3.5" /></span> {status}
           </p>
         )}
         {error && (
@@ -226,7 +226,7 @@ export const DescribeFlowDialog: React.FC<Props> = ({ onClose, onDraft, replaces
                 </p>
               )}
               {replacesDraft && <p className="text-warning-text">A new draft replaces the one you haven't saved.</p>}
-              <p>{MOD_KEY} Enter to make a draft</p>
+              <p className="hidden sm:block">{MOD_KEY} Enter to make a draft</p>
             </div>
             <SentPrompt prompt={prompt} />
           </>
