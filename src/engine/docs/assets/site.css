@@ -49,7 +49,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-padding-top: calc(var(--bar) + 24px); -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--background); color: var(--foreground); font: 400 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+body { margin: 0; overflow-wrap: anywhere; background: var(--background); color: var(--foreground); font: 400 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 h1, h2, h3, h4, h5, h6 { margin: 0; line-height: 1.3; font-weight: 600; text-wrap: balance; }
 p, ul, ol, dl, pre, fieldset, blockquote { margin: 0; padding: 0; }
 p, li { text-wrap: pretty; }
