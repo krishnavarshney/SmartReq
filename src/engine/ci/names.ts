@@ -52,7 +52,7 @@ export const isShellName = (name: string) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(nam
 
 /** The workspace folder as a path inside the repository, always starting with "." */
 export const repoPath = (dir: string) => {
-  const parts = dir.trim().replace(/\\/g, '/').split('/').filter((p) => p && p !== '.');
+  const parts = dir.trim().split('/').filter((p) => p && p !== '.');
   if (/^([/\\]|[A-Za-z]:)/.test(dir.trim()) || parts.includes('..')) throw new CiError(`"${dir}" isn't a folder inside the repository. Use a path such as ./api.`);
   return parts.length ? `./${parts.join('/')}` : '.';
 };

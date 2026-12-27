@@ -1,19 +1,26 @@
-# Copy to .github/workflows/api-monitor.yml. Checks production every 15 minutes and posts
-# to a chat webhook when something fails, which makes it a basic uptime and correctness
-# monitor with no extra service.
+# Copy to .github/workflows/api-monitor.yml in the repository that holds your SmartReq folder,
+# or make one for your own workspace with the command below.
 #
-# GitHub's scheduler can start runs several minutes late under load, and it disables
-# schedules in public repositories after 60 days without activity. For tighter guarantees, run the same
-# command from cron, Kubernetes CronJob or your existing monitoring host.
+# Made by SmartReq. To update it, run this again with --force:
+#   npx smartreq@0.2.0 ci ./api --env=production --provider=github --monitor --every=15m --secret-prefix=PROD -- Smoke
+#
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   PROD_API_TOKEN: {{apiToken}} in Smoke / Health
+#   ALERT_WEBHOOK_URL: for alerts (a Slack, Teams, Discord or Google Chat webhook)
 name: API monitor
 
 on:
+  # GitHub can start scheduled runs several minutes late, and turns them off in public
+  # repositories after 60 days without activity.
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '9-59/15 * * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  monitor:
+  api:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -22,19 +29,18 @@ jobs:
         with:
           node-version: 22
 
-      - name: Smoke test production
+      - name: Check API requests
         env:
+          SMARTREQ_DIR: "./api"
+          SMARTREQ_ENV: "production"
+          SMARTREQ_SELECT_1: "Smoke"
           apiToken: ${{ secrets.PROD_API_TOKEN }}
-        run: >
-          npx --yes smartreq run ./api "Smoke"
-          --env production --var apiToken
-          --timeout 10000
-          --notify "${{ secrets.ALERT_WEBHOOK_URL }}"
-
-      # Optional: a light performance check. Keep the rate low against production.
-      - name: Latency check
-        run: >
-          npx --yes smartreq load ./api "Smoke/Health"
-          --env production --rate 5 --duration 30s
-          -t "p95<800" -t "errors<1%"
-          --notify "${{ secrets.ALERT_WEBHOOK_URL }}"
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          npx --yes smartreq@0.2.0 run "$SMARTREQ_DIR" \
+            --env="$SMARTREQ_ENV" \
+            --var=apiToken \
+            --timeout=10000 \
+            --notify="$ALERT_WEBHOOK_URL" \
+            --summary="$GITHUB_STEP_SUMMARY" \
+            -- "$SMARTREQ_SELECT_1"
