@@ -236,7 +236,7 @@ export const NO_ENVIRONMENT_DIR = '_no-environment';
 const SNAPSHOT_FIELDS = ['request', 'name', 'status', 'contentType', 'mode', 'ignore', 'matchBy', 'shape', 'body', 'text'];
 
 /** Request ids can be anything (they come from files), so the name is a slug plus a hash of the id. */
-const snapshotPath = (dir: string, request: string) => {
+export const snapshotPath = (dir: string, request: string) => {
   let h = 2166136261;
   for (let i = 0; i < request.length; i++) h = Math.imul(h ^ request.charCodeAt(i), 16777619);
   return `snapshots/${dir}/${slugify(request)}-${(h >>> 0).toString(16).padStart(8, '0')}.json`;
