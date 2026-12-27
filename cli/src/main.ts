@@ -75,8 +75,8 @@ Options
       --summary <file>      Write a Markdown summary, e.g. "$GITHUB_STEP_SUMMARY" in GitHub Actions
       --comment             Keep one pull request comment with the summary up to date (GitHub Actions,
                             needs GITHUB_TOKEN and "pull-requests: write")
-      --no-redact           Leave secret values in reports and notifications (they're replaced
-                            with [redacted] by default)
+      --no-redact           Leave secret values in the output, reports and notifications (they're
+                            replaced with [redacted] by default)
       --contract <spec>     Check responses against an OpenAPI/Swagger file or URL. Collections
                             with a spec attached in the app are checked automatically
       --no-contract         Skip contract checks
@@ -498,12 +498,19 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
       return ok ? 0 : 1;
     }
 
-    const stream = o.quiet ? undefined : prettyStream(io.out, c);
+    // The terminal is a CI log, and a failed check quotes the value it got. Set once the requests are known.
+    let redact: Redactor = (v) => v;
+    const print = prettyStream(io.out, c);
+    const stream = o.quiet ? undefined : (r: CaseResult) => print({ ...r, message: redact(r.message), tests: redact(r.tests), warnings: redact(r.warnings) });
     const started = Date.now();
     let results: CaseResult[];
     let snapshots: SnapshotRun | undefined;
-    /** Auth and variables behind the requests in this run, for redaction. */
-    let sent: { auth?: AuthDetails; variables?: KeyValueItem[] }[];
+    /** Know the secrets behind these requests before anything is printed. */
+    const redactFor = (sent: { auth?: AuthDetails; variables?: KeyValueItem[] }[]) => {
+      const secrets = collectSecrets([...variables, ...sent.flatMap((s) => s.variables ?? [])], sent.map((s) => s.auth), rows);
+      if (!o['no-redact']) redact = makeRedactor(secrets);
+      return makeRedactor(secrets);
+    };
     const contract = o['no-contract'] ? undefined : makeContractCheck(ws, o.contract ? await loadContract(o.contract) : undefined);
     const baseline = o.baseline ? await loadBaseline(o.baseline) : undefined;
     const slowerPct = o['fail-if-slower'] === undefined ? undefined : Number(String(o['fail-if-slower']).replace(/%$/, ''));
@@ -524,35 +531,33 @@ export const main = async (argv: string[], io: Io): Promise<number> => {
         const scope = scopeOf(ws.collections, id);
         return scope.variables.length ? forScope(scope) : undefined;
       };
-      sent = flows.flatMap((f) =>
-        f.nodes.map((n) => ({ auth: (n.request ?? resolveStep(n.requestId)?.request)?.auth, variables: n.requestId ? variablesFor(n.requestId) : undefined }))
+      redactFor(
+        flows.flatMap((f) =>
+          f.nodes.map((n) => ({ auth: (n.request ?? resolveStep(n.requestId)?.request)?.auth, variables: n.requestId ? variablesFor(n.requestId) : undefined }))
+        )
       );
       results = [];
       for (const flow of flows) results.push(...(await runFlow(flow, resolveStep, { ...common, variablesFor })));
     } else {
       const selected = scoped(selectRequests(ws, rest));
       guardProtected(named(selected));
-      sent = selected.map((s) => ({ auth: s.item.request.auth, variables: s.variables }));
+      const always = redactFor(selected.map((s) => ({ auth: s.item.request.auth, variables: s.variables })));
       if (o.snapshots || o['update-snapshots']) {
         // Snapshots are committed, so they're redacted whatever --no-redact says.
-        const secrets = collectSecrets([...variables, ...sent.flatMap((s) => s.variables ?? [])], sent.map((s) => s.auth));
-        snapshots = snapshotRun(loaded, env, { update: !!o['update-snapshots'], required: !!o['require-snapshots'], redact: makeRedactor(secrets) }, c);
+        snapshots = snapshotRun(loaded, env, { update: !!o['update-snapshots'], required: !!o['require-snapshots'], redact: always }, c);
       }
       results = await runRequests(selected, { ...common, review: snapshots?.review, rows, concurrency: concurrency ?? (command === 'bulk' ? 5 : 1) });
     }
     // Reports get committed as baselines and uploaded as CI artifacts, so secrets stay out of them.
-    const redact: Redactor = o['no-redact']
-      ? (v) => v
-      : makeRedactor(collectSecrets([...variables, ...sent.flatMap((s) => s.variables ?? [])], sent.map((s) => s.auth), rows));
     if (baseline) {
       // Both sides redacted, so rows match whether or not the baseline was.
       const redactRow = <T extends { data?: Record<string, string> }>(r: T): T => (r.data ? { ...r, data: redact(r.data) } : r);
       results = results.map(redactRow);
       const report = compareWithBaseline(baseline.map(redactRow), results, { slowerBy: slowerPct === undefined ? undefined : slowerPct / 100 });
-      printBaseline(report, io, c);
+      printBaseline(redact(report), io, c);
       results = applyBaseline(results, report);
     }
-    const summary: Summary = summarize(results, Date.now() - started);
+    const summary: Summary = redact(summarize(results, Date.now() - started));
     io.out(prettySummary(summary, c));
     if (snapshots) io.out(await snapshots.finish());
 

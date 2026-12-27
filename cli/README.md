@@ -30,10 +30,17 @@ smartreq run  ./api "Users/Admin/Delete user"     # one request
 smartreq bulk ./api "Users/Get user" --data users.csv -c 10
 smartreq flow ./api "Checkout"                     # flows, with step-to-step values
 smartreq list ./api                                # what's in the folder
+smartreq compare ./api -e staging --with production # what differs between two environments
+smartreq fuzz ./api "Users/Get user"               # look for crashes and bad input that's accepted
+smartreq docs ./api -o ./site                      # API docs as a static website
+smartreq ci   ./api                                # write a GitHub Actions or GitLab CI file
+smartreq mcp  ./api                                # let an AI editor use these requests
 smartreq agent                                     # local helper the app sends requests through
 ```
 
 Selectors are paths of names separated by `/`. Matching ignores case, and the file slugs work too (`users/get-user`).
+
+Guides: [compare and snapshots](https://github.com/krishnavarshney/SmartReq/blob/main/cli/docs/compare.md), [fuzzing](https://github.com/krishnavarshney/SmartReq/blob/main/cli/docs/fuzz.md), [API docs](https://github.com/krishnavarshney/SmartReq/blob/main/cli/docs/docs.md), [CI files](https://github.com/krishnavarshney/SmartReq/blob/main/cli/docs/ci.md), [AI editors (MCP)](https://github.com/krishnavarshney/SmartReq/blob/main/cli/docs/mcp.md), [flow inputs, checks and cleanup](https://github.com/krishnavarshney/SmartReq/blob/main/cli/docs/flow-steps.md).
 
 | Option | |
 | --- | --- |
@@ -48,7 +55,7 @@ Selectors are paths of names separated by `/`. Matching ignores case, and the fi
 | `--bail` | Stop at the first failure. The rest are reported as skipped. |
 | `--junit <file>` | Write a JUnit XML report. |
 | `--json <file>` | Write a JSON report that includes full responses. |
-| `--no-redact` | Keep secret values in reports and notifications. By default they're replaced with `[redacted]`. |
+| `--no-redact` | Keep secret values in the output, reports and notifications. By default they're replaced with `[redacted]`. |
 | `-q, --quiet` | Print only the summary. |
 | `--no-color` | Plain output. `NO_COLOR` is honoured too. |
 
