@@ -1,6 +1,6 @@
 # Flow steps: inputs, checks and cleanup
 
-A flow is a `*.flow.json` file that runs saved requests in order. This page covers the optional fields of a step. They work the same in the app and in `smartreq run <folder> --flow <name>`.
+A flow is a `*.flow.json` file that runs saved requests in order. This page covers the optional fields of a step. They work the same in the app and in `smartreq flow <folder> [name]`.
 
 ```json
 {
