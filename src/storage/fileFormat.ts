@@ -14,10 +14,11 @@
  *   .../collection.secret.json, folder.secret.json   secret variable values and auth credentials of that level
  *   collections/<slug>/.../<slug>.request.json
  *   flows/<slug>.flow.json
+ *   snapshots/<environment slug>/<request>.json   approved responses, without secrets
  *
  * Response history is never written: it stays in the browser.
  */
-import type { ApiRequest, AuthDetails, Collection, Environment, Flow, Folder, KeyValueItem, RequestItem, RequestNode, Workspace } from '../types';
+import type { ApiRequest, AuthDetails, Collection, Environment, Flow, Folder, KeyValueItem, RequestItem, RequestNode, Snapshot, Workspace } from '../types';
 import { isSecretName } from '../utils/secrets';
 
 export const FORMAT = 'smartreq/1';
@@ -230,6 +231,59 @@ const requestIn = (raw: Record<string, unknown>): RequestItem => {
 
 const cryptoId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
+/** Folder for snapshots taken without an environment. A slug never starts with `_`. */
+export const NO_ENVIRONMENT_DIR = '_no-environment';
+const SNAPSHOT_FIELDS = ['request', 'name', 'status', 'contentType', 'mode', 'ignore', 'matchBy', 'shape', 'body', 'text'];
+
+/** Request ids can be anything (they come from files), so the name is a slug plus a hash of the id. */
+const snapshotPath = (dir: string, request: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < request.length; i++) h = Math.imul(h ^ request.charCodeAt(i), 16777619);
+  return `snapshots/${dir}/${slugify(request)}-${(h >>> 0).toString(16).padStart(8, '0')}.json`;
+};
+
+/** A snapshot's file. The app and the CLI both write it from here, so they write the same bytes. */
+export const snapshotFile = (s: Snapshot, dir: string): { path: string; text: string } => ({
+  path: snapshotPath(dir, s.request),
+  text: json({
+    request: s.request,
+    name: s.name,
+    status: s.status,
+    contentType: s.contentType,
+    mode: s.mode,
+    ignore: s.ignore,
+    ...(s.matchBy ? { matchBy: s.matchBy } : {}),
+    ...(s.shape ? { shape: s.shape } : {}),
+    ...(s.body !== undefined ? { body: s.body } : {}),
+    ...(s.text !== undefined ? { text: s.text } : {}),
+    ...s.extra,
+  }),
+});
+
+const stringsIn = (raw: unknown): Record<string, string> | undefined =>
+  raw && typeof raw === 'object' && !Array.isArray(raw) && Object.values(raw).every((v) => typeof v === 'string') ? (raw as Record<string, string>) : undefined;
+
+/** Undefined when it isn't a snapshot, or is one this version can't check. */
+const snapshotIn = (raw: Record<string, unknown>, environmentId: string | null): Snapshot | undefined => {
+  const shape = stringsIn(raw.shape);
+  if (typeof raw.request !== 'string' || typeof raw.status !== 'number' || (raw.mode !== 'values' && !(raw.mode === 'shape' && shape))) return undefined;
+  const matchBy = stringsIn(raw.matchBy);
+  return {
+    environmentId,
+    request: raw.request,
+    name: String(raw.name ?? ''),
+    status: raw.status,
+    contentType: String(raw.contentType ?? ''),
+    mode: raw.mode,
+    ignore: Array.isArray(raw.ignore) ? raw.ignore.filter((r): r is string => typeof r === 'string') : [],
+    ...(matchBy ? { matchBy } : {}),
+    ...(shape ? { shape } : {}),
+    ...(raw.body !== undefined ? { body: raw.body } : {}),
+    ...(typeof raw.text === 'string' ? { text: raw.text } : {}),
+    ...extraIn(raw, SNAPSHOT_FIELDS),
+  };
+};
+
 const GITIGNORE = '# Secret variable values stay on this machine.\n*.secret.json\n';
 
 /** Keep the rules someone already has in .gitignore; add ours only when it's missing. */
@@ -297,9 +351,11 @@ export const workspaceToFiles = (ws: Workspace, { kept = [], gitignore }: Serial
   // An environment is `<slug>.json` plus `<slug>.secret.json`: a kept file reserves the slug.
   const envSlugs = new Set([...reserved('environments')].filter((n) => !n.endsWith('.secret.json')).map((n) => n.replace(/\.json$/, '')));
   const envOrder: string[] = [];
+  const snapshotDirs = new Map<string | null, string>([[null, NO_ENVIRONMENT_DIR]]);
   for (const env of ws.environments) {
     const slug = uniqueSlug(env.name, envSlugs);
     envOrder.push(slug);
+    if (!snapshotDirs.has(env.id)) snapshotDirs.set(env.id, slug);
     const { pub, secret } = splitSecrets(env.variables);
     files[`environments/${slug}.json`] = json({ id: env.id, name: env.name, ...(env.protected ? { protected: true } : {}), variables: pub, ...env.extra });
     if (secret.length) files[`environments/${slug}.secret.json`] = json({ variables: secret });
@@ -317,6 +373,14 @@ export const workspaceToFiles = (ws: Workspace, { kept = [], gitignore }: Serial
     files[`flows/${file}`] = json(flow);
   }
 
+  // Snapshots of a deleted environment aren't written.
+  for (const snapshot of ws.snapshots ?? []) {
+    const dir = snapshotDirs.get(snapshot.environmentId);
+    if (dir === undefined) continue;
+    const { path, text } = snapshotFile(snapshot, dir);
+    files[path] = text;
+  }
+
   files['smartreq.json'] = json({ format: FORMAT, id: ws.id, name: ws.name, collections: collectionOrder, environments: envOrder, flows: flowOrder });
   files['.gitignore'] = mergeGitignore(gitignore);
   for (const path of kept) delete files[path];
@@ -332,6 +396,8 @@ export interface ParseResult {
    * a folder that couldn't be, or aren't ours. Whoever writes the folder must leave them alone.
    */
   kept: string[];
+  /** Environment id → its folder under snapshots/, for writing a snapshot without the whole workspace. */
+  snapshotDirs: Map<string | null, string>;
 }
 
 /** Load a workspace from files. Ordered entries first, then any unlisted files (e.g. added by a merge) alphabetically. */
@@ -424,12 +490,15 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
   });
 
   const envFiles = new Set(paths.filter((p) => /^environments\/[^/]+\.json$/.test(p) && !p.endsWith('.secret.json')).map((p) => p.slice('environments/'.length, -'.json'.length)));
+  const snapshotDirs = new Map<string | null, string>([[null, NO_ENVIRONMENT_DIR]]);
   const environments: Environment[] = ordered(manifest.environments, envFiles).flatMap((slug) => {
     const raw = parse(`environments/${slug}.json`);
     if (!raw) return [];
+    const id = String(raw.id ?? cryptoId());
+    if (!snapshotDirs.has(id)) snapshotDirs.set(id, slug);
     return [
       {
-        id: String(raw.id ?? cryptoId()),
+        id,
         name: String(raw.name ?? slug),
         ...(raw.protected === true ? { protected: true } : {}),
         variables: mergeSecrets(kvIn(raw.variables), secretText(`environments/${slug}.secret.json`)),
@@ -452,6 +521,28 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
     return [];
   });
 
+  // Anything else under snapshots/ (another tool's, or for an environment that isn't here) is kept as it is.
+  const snapshots: Snapshot[] = [...snapshotDirs].flatMap(([environmentId, dir]) => {
+    const seen = new Set<string>();
+    return paths
+      .filter((p) => p.startsWith(`snapshots/${dir}/`) && !p.slice(`snapshots/${dir}/`.length).includes('/'))
+      .sort()
+      .flatMap((path) => {
+        const raw = parse(path);
+        if (!raw) return [];
+        const snapshot = snapshotIn(raw, environmentId);
+        // Saving moves a renamed file back to its own name, so that name has to be free.
+        const own = snapshot && snapshotPath(dir, snapshot.request);
+        if (snapshot && !seen.has(snapshot.request) && (path === own || files[own!] === undefined)) {
+          seen.add(snapshot.request);
+          return [snapshot];
+        }
+        used.delete(path);
+        warnings.push(snapshot ? `${path}: there is another snapshot of the same request` : `${path}: isn't a snapshot this version can read`);
+        return [];
+      });
+  });
+
   return {
     workspace: {
       id: String(manifest.id ?? cryptoId()),
@@ -461,10 +552,19 @@ export const filesToWorkspace = (files: FileMap): ParseResult => {
       globals,
       activeEnvironmentId: null,
       flows,
+      ...(snapshots.length ? { snapshots } : {}),
     },
     warnings,
     kept: paths.filter((p) => !used.has(p) && p !== '.gitignore').sort(),
+    snapshotDirs,
   };
+};
+
+/** False when the folder has a file for this snapshot that can't be read, which is left alone. */
+export const canWriteSnapshot = (ws: Workspace, snapshot: Snapshot, kept: string[]): boolean => {
+  if (!kept.length) return true;
+  const files = workspaceToFiles({ ...ws, collections: [], globals: [], flows: [], snapshots: [snapshot] }, { kept });
+  return Object.keys(files).some((p) => p.startsWith('snapshots/'));
 };
 
 /** Files whose content differs between two serializations, plus files to delete. */

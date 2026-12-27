@@ -10,7 +10,7 @@ import type { RequestScope } from '../../src/utils/collection';
 import { UsageError } from './errors';
 
 const TOP_FILES = new Set(['smartreq.json', '.gitignore', 'globals.json', 'globals.secret.json']);
-const TOP_DIRS = new Set(['collections', 'environments', 'flows']);
+const TOP_DIRS = new Set(['collections', 'environments', 'flows', 'snapshots']);
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 export const readWorkspaceDir = async (root: string): Promise<FileMap> => {
@@ -41,6 +41,10 @@ export interface LoadedWorkspace {
   workspace: Workspace;
   /** Files that could not be parsed and were skipped. */
   warnings: string[];
+  /** Files that were left out and mustn't be overwritten. */
+  kept: string[];
+  /** Environment id → its folder under snapshots/. */
+  snapshotDirs: Map<string | null, string>;
 }
 
 export const loadWorkspace = async (dir: string): Promise<LoadedWorkspace> => {
@@ -56,8 +60,8 @@ export const loadWorkspace = async (dir: string): Promise<LoadedWorkspace> => {
   if (!files['smartreq.json']) {
     throw new UsageError(`${dir} has no smartreq.json, so it isn't a SmartReq workspace. In the app, open Collections › Save to a folder (Git) to create one.`);
   }
-  const { workspace, warnings } = filesToWorkspace(files);
-  return { root, workspace, warnings };
+  const { workspace, warnings, kept, snapshotDirs } = filesToWorkspace(files);
+  return { root, workspace, warnings, kept, snapshotDirs };
 };
 
 export const findEnvironment = (ws: Workspace, name: string): Environment => {

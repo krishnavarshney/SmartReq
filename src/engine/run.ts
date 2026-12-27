@@ -55,6 +55,8 @@ export interface RunOptions {
   keepResponses?: boolean;
   /** Contract check for a response; adds a test result when a spec describes the request. */
   contract?: ContractCheck;
+  /** Judge a finished request further (snapshots). Its answer is what's reported. */
+  review?: (result: CaseResult, selected: SelectedRequest, response: ApiResponse) => CaseResult;
   onResult?: (result: CaseResult) => void;
 }
 
@@ -140,7 +142,7 @@ export const sendOne = async (
 };
 
 /** Variables a test script changed, compared with what it started from (lower-cased keys). */
-const changedVariables = (before: Record<string, string>, after: Record<string, string>) => {
+export const changedVariables = (before: Record<string, string>, after: Record<string, string>) => {
   const lower: Record<string, string> = {};
   Object.entries(before).forEach(([k, v]) => (lower[k.toLowerCase()] = v));
   const changed: Record<string, string> = {};
@@ -242,7 +244,8 @@ export const runRequests = async (selected: SelectedRequest[], opts: RunOptions)
       (sel.variables ?? opts.variables).forEach((v) => v.enabled !== false && v.key && (startVars[v.key] = v.value));
       Object.assign(runtime, changedVariables({ ...startVars, ...data }, setVariables));
       const warnings = findUnresolved(final).map((u) => `{{${u}}} is not defined, so it was sent literally`);
-      const result = toCase(suite, sel, final, response, tests, warnings, opts, row);
+      const judged = toCase(suite, sel, final, response, tests, warnings, opts, row);
+      const result = opts.review ? opts.review(judged, sel, response) : judged;
       results[rowIndex].push(result);
       opts.onResult?.(result);
       if (opts.bail && result.outcome !== 'passed') bailed = true;

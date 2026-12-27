@@ -138,6 +138,8 @@ export interface ApiResponse {
   cookies?: ResponseCookie[];
   /** Sent through the local SmartReq agent instead of the browser's fetch. */
   via?: 'agent';
+  /** The environment it was sent with (null: none). Missing on responses the app didn't record it for. */
+  environmentId?: string | null;
   /** Reference to the deduplicated response body in IndexedDB's `responses` store. */
   responseId?: string;
 }
@@ -328,6 +330,31 @@ export interface Environment {
   extra?: Record<string, unknown>;
 }
 
+/** An approved response, kept in `snapshots/<environment>/` and compared with later ones. */
+export interface Snapshot {
+  /** Null for requests sent without an environment. */
+  environmentId: string | null;
+  /** Id of the request it belongs to. */
+  request: string;
+  /** Collection, folders and request name when it was saved. Only there to make the file readable. */
+  name: string;
+  status: number;
+  contentType: string;
+  mode: 'shape' | 'values';
+  /** Paths that aren't compared. */
+  ignore: string[];
+  /** Lists without a fixed order, and the field that identifies an item. */
+  matchBy?: Record<string, string>;
+  /** Path to types. Always there in `shape` mode. */
+  shape?: Record<string, string>;
+  /** The JSON body, in `values` mode. */
+  body?: unknown;
+  /** The body in `values` mode when it isn't JSON. */
+  text?: string;
+  /** Fields a newer version wrote to the workspace folder, kept so saving doesn't drop them. */
+  extra?: Record<string, unknown>;
+}
+
 export interface Workspace {
   id: string;
   name: string;
@@ -336,6 +363,8 @@ export interface Workspace {
   environments: Environment[];
   activeEnvironmentId: string | null;
   flows: Flow[];
+  /** Missing until the first snapshot is saved. */
+  snapshots?: Snapshot[];
 }
 
 export interface Tab {
