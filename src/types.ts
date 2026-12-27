@@ -344,6 +344,8 @@ export interface Tab {
   request: ApiRequest;
   isDirty: boolean; // Has unsaved changes
   originalRequestId?: string; // if opened from a collection
+  /** Unsaved, but uses the credentials and variables this saved request inherits (a fuzz finding). */
+  scopeId?: string;
   latestResponse?: ApiResponse;
   isRenaming?: boolean;
 }

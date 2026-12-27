@@ -8,6 +8,7 @@
 //   POST /fuzz/orders         crashes on express orders without an address (needs two values at once)
 //   GET  /fuzz/search         drops the connection when the text has a quote in it
 //   GET  /fuzz/reports        never answers for 0 days
+//   GET  /fuzz/invoices       crashes on year 0, without CORS headers, so a browser can't see the 500
 //   GET  /fuzz/clean/items, GET /fuzz/clean/items/{id}, POST /fuzz/clean/items
 
 export const TOKEN = 'fuzz-demo-token';
@@ -42,6 +43,7 @@ export const fuzzSpec = {
     '/reports': {
       get: { parameters: [{ name: 'days', in: 'query', required: true, schema: { type: 'integer', minimum: 0, maximum: 365 } }], responses: { 200: ok({ type: 'object', properties: { days: { type: 'integer' } } }), ...problem } },
     },
+    '/invoices': { get: { parameters: [{ name: 'year', in: 'query', schema: { type: 'integer', minimum: 0, maximum: 9999 } }], responses: { 200: ok(list({ type: 'object' })), ...problem } } },
     '/clean/items': {
       get: {
         parameters: [
@@ -192,6 +194,14 @@ export const handleFuzz = (req, res) => {
         // Planted: no answer at all.
         if (Number(q.get('days')) === 0) return;
         return send(200, { days: Number(q.get('days')) });
+      case 'GET /invoices':
+        if (!number('year', 0, 9999)) return bad('year');
+        if (Number(q.get('year')) === 0) {
+          // Planted, and like many servers this one leaves CORS headers off its crashes.
+          res.removeHeader('Access-Control-Allow-Origin');
+          return send(500, { error: 'year out of range' });
+        }
+        return send(200, []);
       case 'GET /clean/items': {
         const tags = q.getAll('tag');
         if (!number('limit', 1, 50)) return bad('limit');
