@@ -3,6 +3,7 @@ import type { MenuItemComponent } from './menu';
 import { Collection, Folder, RequestItem, RequestNode } from '../../types';
 import { ArrowDown, ArrowUp, ChevronRight, Copy, Trash2, FilePlus, FolderPlus, ExternalLink, FolderKanban, Link, Search } from '../icons';
 import { FolderClosed, FolderInput, CopyPlus, Settings2 } from 'lucide-react';
+import { FlaskConical } from 'lucide-react';
 import { FolderOpen, MoreHorizontal, Pencil, Plus } from './icons';
 import { useToast } from '../../context/ToastContext';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from './ContextMenu';
@@ -40,6 +41,8 @@ interface TreeViewProps {
   onDuplicateNode?: (nodeId: string) => void;
   /** Adds a "Copy share link" item for requests. */
   onShareNode?: (node: RequestItem) => void;
+  /** Adds a "Fuzz…" item for HTTP requests. */
+  onFuzzNode?: (node: RequestItem) => void;
   /** Adds a "Settings…" item for collections (and folders, when `settingsForFolders`). */
   onOpenSettings?: (nodeId: string) => void;
   settingsForFolders?: boolean;
@@ -281,6 +284,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
   highlight,
   onDuplicateNode,
   onShareNode,
+  onFuzzNode,
   onOpenSettings,
   settingsForFolders = false,
   onMoveNode,
@@ -576,6 +580,11 @@ export const TreeView: React.FC<TreeViewProps> = ({
         {node.type === 'request' && onShareNode && (
           <Item onClick={() => onShareNode(node)} disabled={!node.request.url}>
             <Link /> Copy share link
+          </Item>
+        )}
+        {node.type === 'request' && onFuzzNode && (!node.request.protocol || node.request.protocol === 'http') && (
+          <Item onClick={() => onFuzzNode(node)} disabled={!node.request.url}>
+            <FlaskConical /> Fuzz…
           </Item>
         )}
         {onOpenSettings && (node.type === 'collection' || (settingsForFolders && node.type === 'folder')) && (

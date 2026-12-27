@@ -77,7 +77,7 @@ export const SingleRequestView: React.FC<SingleRequestViewProps> = ({
 
   // A saved request also sees its folder's and collection's variables, and may inherit their auth.
   const vault = useVault();
-  const scope = useMemo(() => scopeOf(workspace.collections, activeTab?.originalRequestId), [workspace.collections, activeTab?.originalRequestId]);
+  const scope = useMemo(() => scopeOf(workspace.collections, activeTab?.originalRequestId ?? activeTab?.scopeId), [workspace.collections, activeTab?.originalRequestId, activeTab?.scopeId]);
   const allVariables = useMemo(() => {
     const activeEnv = environments.find((e) => e.id === activeEnvironmentId);
     // Vault secrets appear masked: enough for autocomplete and "resolves" hints, never the value.

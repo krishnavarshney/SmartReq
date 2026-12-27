@@ -107,11 +107,16 @@ export interface SendHooks {
 
 const MAX_REDIRECTS = 10;
 
+/**
+ * Send a built request, following redirects only within its own origin.
+ * @param beforeRedirect Called with each follow-up request. Throw to stop it.
+ * @param call What sends one request, e.g. the app's agent-aware sender.
+ */
 export const callSameOrigin = async (
   final: FinalApiRequest,
   options: Parameters<typeof realApiCall>[1],
   beforeRedirect?: (next: FinalApiRequest) => void,
-  call = realApiCall
+  call: typeof realApiCall = realApiCall
 ): Promise<ApiResponse> => {
   const follow = final.settings?.followRedirects !== false;
   let request: FinalApiRequest = { ...final, settings: { ...final.settings, followRedirects: false } };

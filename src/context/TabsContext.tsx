@@ -31,8 +31,8 @@ interface TabsContextType {
   activeTab?: Tab;
   activeRequest?: ApiRequest;
   openTab: (requestItem: RequestItem | 'new', name?: string) => void;
-  /** Open `request` in a new unsaved tab. `name` defaults to the URL. */
-  addTab: (request: ApiRequest, name?: string) => void;
+  /** Open `request` in a new unsaved tab. `name` defaults to the URL. See Tab.scopeId. */
+  addTab: (request: ApiRequest, name?: string, scopeId?: string) => void;
   closeTab: (tabId: string) => void;
   /** Close every tab except `tabId`. */
   closeOtherTabs: (tabId: string) => void;
@@ -143,12 +143,13 @@ export const TabsProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActiveTabId(newTab.id);
     }, [nextOrder, setActiveTabId]);
 
-    const addTab = useCallback((request: ApiRequest, name?: string) => {
+    const addTab = useCallback((request: ApiRequest, name?: string, scopeId?: string) => {
         const newTab: Tab = {
             id: uuidv4(),
             name: name || request.url || 'cURL Import',
             request: request,
             isDirty: true,
+            ...(scopeId ? { scopeId } : {}),
         };
         const order = nextOrder(tabsRef.current);
         writeTab(newTab, order);
@@ -187,6 +188,7 @@ export const TabsProvider: React.FC<{ children: React.ReactNode }> = ({ children
             name: `${source.name} copy`,
             request: JSON.parse(JSON.stringify(source.request)),
             isDirty: true,
+            ...(source.scopeId ? { scopeId: source.scopeId } : {}),
         };
         const leftOrder = getTabOrder(source.id) ?? idx;
         const rightTab = current[idx + 1];

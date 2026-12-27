@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { NodeSettingsModal } from '../modals/NodeSettingsModal';
 import { FolderSyncButton } from '../FolderSyncPanel';
 import { GitBranch } from 'lucide-react';
@@ -18,6 +18,8 @@ import { useTabs } from '../../context/TabsContext';
 import { Input } from '../ui/Input';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useShareRequest } from '../../hooks/useShareLink';
+
+const FuzzSheet = lazy(() => import('../fuzz/FuzzSheet'));
 
 interface CollectionsViewProps {
   workspace: Workspace;
@@ -54,7 +56,7 @@ const PanelHeader: React.FC<{ title: string; children?: React.ReactNode }> = ({ 
 export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInTab, selectedNodeId, setSelectedNodeId }) => {
   const { workspace, setWorkspace, addNode, deleteNode, updateNode, findNode, duplicateNode, moveNode, renamingNodeId, setRenamingNodeId } =
     useWorkspace();
-  const { setIsImportModalOpen, setIsCiOpen, isMobile } = useApp();
+  const { setIsImportModalOpen, setIsCiOpen, isMobile, setIsSidebarOpen } = useApp();
   const { activeTab, setTabs } = useTabs();
   const { addToast } = useToast();
   const shareRequest = useShareRequest();
@@ -62,6 +64,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
   const [collapsedIds, setCollapsedIds] = usePersistentState<string[]>('collectionsCollapsed_v1', []);
   const [pendingDelete, setPendingDelete] = useState<RequestNode | Collection | null>(null);
   const [settingsNodeId, setSettingsNodeId] = useState<string | null>(null);
+  const [fuzzItem, setFuzzItem] = useState<RequestItem | null>(null);
 
   const query = filter.trim().toLowerCase();
   const filteredCollections = useMemo(() => (query ? filterNodes(workspace.collections, query) : workspace.collections), [workspace.collections, query]);
@@ -235,6 +238,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
             onCreateNode={handleCreateNode}
             onDuplicateNode={handleDuplicate}
             onShareNode={(node) => void shareRequest(node.request, node.name)}
+            onFuzzNode={setFuzzItem}
             onOpenSettings={setSettingsNodeId}
             settingsForFolders
             onMoveNode={moveNode}
@@ -246,6 +250,19 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({ openRequestInT
       </div>
 
       <NodeSettingsModal nodeId={settingsNodeId} onClose={() => setSettingsNodeId(null)} />
+
+      {fuzzItem && (
+        <Suspense fallback={null}>
+          <FuzzSheet
+            item={fuzzItem}
+            onClose={() => setFuzzItem(null)}
+            onOpened={() => {
+              setFuzzItem(null);
+              if (isMobile) setIsSidebarOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         show={!!pendingDelete}

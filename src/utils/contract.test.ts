@@ -223,3 +223,9 @@ describe('validateSchema', () => {
     expect(contractTestResult(result)?.passed).toBe(true);
   });
 });
+
+it('rejects other values where only null is allowed', () => {
+  expect(validateSchema({}, { type: 'null' }, null)).toEqual([]);
+  expect(validateSchema({}, { type: 'null' }, 'x').map((i) => i.message)).toEqual(['should be null, got string "x"']);
+  expect(validateSchema({}, { oneOf: [{ type: 'integer' }, { type: ['null'] }] }, 'x')).toHaveLength(1);
+});

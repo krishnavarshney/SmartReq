@@ -232,14 +232,15 @@ const AppContent: React.FC = () => {
         return;
       }
       // A request using {{vault.*}} while the vault is locked: ask for the passphrase instead of sending.
-      if (!ensureVaultFor(scoped(requestToSend, tab.originalRequestId))) return;
+      const scopeId = tab.originalRequestId ?? tab.scopeId;
+      if (!ensureVaultFor(scoped(requestToSend, scopeId))) return;
       const protocol = requestToSend.protocol;
       if (protocol === 'ws' || protocol === 'sse') {
         // Connect / Disconnect toggle for streaming requests.
         const live = getRealtimeSession(tab.id);
         if (live && live.protocol === protocol && live.status !== 'closed') disconnectRealtime(tab.id);
         else {
-          const { request, variables } = scoped(requestToSend, tab.originalRequestId);
+          const { request, variables } = scoped(requestToSend, scopeId);
           connectRealtime(tab.id, protocol, buildFinalRequest(request, {}, variables));
         }
         return;
@@ -250,12 +251,12 @@ const AppContent: React.FC = () => {
       }
       const tabId = tab.id;
       const originalRequestId = tab.originalRequestId;
-      if (!(await confirmProtectedSend(requestToSend, originalRequestId, {}, tabId))) return;
+      if (!(await confirmProtectedSend(requestToSend, scopeId, {}, tabId))) return;
       setIsLoading(true);
       const controller = new AbortController();
       sendControllerRef.current = controller;
       try {
-        const { request, response: rawResponse } = await executeRequest(requestToSend, {}, controller.signal, originalRequestId);
+        const { request, response: rawResponse } = await executeRequest(requestToSend, {}, controller.signal, scopeId);
         const response = registerResponseBody(rawResponse);
         const newLog: SingleRequestLog = {
           id: nextLogId(),
