@@ -88,6 +88,7 @@ test('opens from the command palette', async ({ page }) => {
   await seed(page, { storage: { apiWorkspace_v2: workspace } });
   await openApp(page);
   await page.keyboard.press('Control+k');
+  await expect(page.getByPlaceholder('Search requests and commands')).toBeFocused();
   await page.keyboard.type('gitlab');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Add to CI' })).toBeVisible();
@@ -99,30 +100,4 @@ test('fits a phone', async ({ page }) => {
   await file.scrollIntoViewIfNeeded();
   await expect(file).toBeVisible();
   expect(await dialog.locator('[data-modal-body]').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-});
-
-/** SHOTS=<folder> npx playwright test e2e/ci.e2e.ts -g screenshots */
-test.describe('screenshots', () => {
-  test.skip(!process.env.SHOTS, 'only for taking screenshots');
-  test.use({ deviceScaleFactor: 2 });
-  for (const theme of ['light', 'dark'] as const)
-    for (const [size, width, height] of [['desktop', 1440, 900], ['phone', 390, 844]] as const)
-      test(`${size} ${theme}`, async ({ page }) => {
-        await page.setViewportSize({ width, height });
-        const { dialog, secrets } = await open(page, { theme });
-        await page.waitForTimeout(500);
-        await page.screenshot({ path: `${process.env.SHOTS}/ci-${size}-${theme}.png` });
-        if (size === 'phone') {
-          await secrets.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-          await page.waitForTimeout(200);
-          await page.screenshot({ path: `${process.env.SHOTS}/ci-${size}-file-${theme}.png` });
-        } else {
-          await dialog.getByRole('radio', { name: 'GitLab CI' }).click();
-          await dialog.getByRole('radio', { name: 'On a schedule' }).click();
-          await dialog.getByRole('combobox', { name: 'Environment' }).click();
-          await page.getByRole('option', { name: /Production/ }).click();
-          await page.waitForTimeout(500);
-          await page.screenshot({ path: `${process.env.SHOTS}/ci-monitor-${theme}.png` });
-        }
-      });
 });
