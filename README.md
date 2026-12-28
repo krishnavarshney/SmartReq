@@ -3,11 +3,10 @@
 <img src="public/favicon.svg" width="72" height="72" alt="SmartReq logo">
 
 # SmartReq
-
+<a href="https://www.producthunt.com/products/smartreq?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-smartreq" target="_blank" rel="noopener noreferrer"><img alt="SmartReq - API client in your browser. Collections in Git, tests in CI | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1385881&amp;theme=light&amp;t=1798471698190"></a><br>
 **An API client that runs in your browser, keeps your collections in Git, and runs the same tests in CI.**
 
 Debug a request, run it against a spreadsheet of inputs, and chain requests into flows. Then compare staging with production, fuzz for crashes, publish API docs, and run your tests in CI.
-
 [![CI](https://github.com/krishnavarshney/SmartReq/actions/workflows/ci.yml/badge.svg)](https://github.com/krishnavarshney/SmartReq/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/smartreq?logo=npm&label=smartreq)](https://www.npmjs.com/package/smartreq)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
